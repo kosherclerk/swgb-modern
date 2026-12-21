@@ -12,7 +12,8 @@ namespace swgbm {
 
 // PixelArt (internal, mouse-wheel zoom): crisp texels with 1-pixel
 // anti-aliased edges at any non-integer scale; bilinear below 1x.
-enum class Filter { Nearest = 0, Sharp = 1, Bilinear = 2, PixelArt = 3 };
+enum class Filter { Nearest = 0, Sharp = 1, Bilinear = 2, PixelArt = 3,
+                    Bicubic = 4, Lanczos = 5, Fsr = 6, XbrFsr = 7 };   // shaders/upscale.inc
 enum class ScaleMode { Aspect = 0, Integer = 1, Stretch = 2 };
 
 struct Viewport { int x, y, w, h; };
@@ -41,7 +42,7 @@ struct Region {
 struct PresentOptions {
     Filter filter = Filter::Nearest;
     bool vsync = true;
-    float sharpness = 0.5f;             // unused (kept for the shader constant layout)
+    float sharpness = 0.5f;             // of the FSR filter, 0-1
     // Empty: the whole frame into the viewport. Otherwise these regions.
     std::vector<Region> regions;
 };
@@ -105,9 +106,10 @@ std::unique_ptr<Renderer> CreateD3D12Renderer();
 std::unique_ptr<Renderer> CreateOpenGLRenderer();
 std::unique_ptr<Renderer> CreateVulkanRenderer();
 
-// Shared shader source (HLSL for D3D10/11/12, GLSL for OpenGL; Vulkan uses
-// precompiled SPIR-V generated from the same GLSL at build time).
-extern const char* g_hlslSource;
+// Shaders (sources in src/ddraw/shaders): bytecode for Direct3D 10/11/12, GLSL
+// text for OpenGL; Vulkan includes SPIR-V built from the same GLSL.
+extern const unsigned char kDxVertex[], kDxPalette[], kDxScale[], kDxOverlay[];
+extern const unsigned kDxVertexSize, kDxPaletteSize, kDxScaleSize, kDxOverlaySize;
 extern const char* g_glslVertex;
 extern const char* g_glslPaletteFrag;
 extern const char* g_glslScaleFrag;

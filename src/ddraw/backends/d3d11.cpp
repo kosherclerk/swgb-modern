@@ -34,12 +34,10 @@ public:
         swap_ = dxgi_.swap;
         swap_->AddRef();
 
-        ShaderBlobs sb;
-        if (!CompileHlsl(sb, "vs_4_0", "ps_4_0")) return false;
-        if (FAILED(dev_->CreateVertexShader(sb.vs->GetBufferPointer(), sb.vs->GetBufferSize(), nullptr, &vs_))) return false;
-        if (FAILED(dev_->CreatePixelShader(sb.psPal->GetBufferPointer(), sb.psPal->GetBufferSize(), nullptr, &psPal_))) return false;
-        if (FAILED(dev_->CreatePixelShader(sb.psScale->GetBufferPointer(), sb.psScale->GetBufferSize(), nullptr, &psScale_))) return false;
-        if (FAILED(dev_->CreatePixelShader(sb.psOverlay->GetBufferPointer(), sb.psOverlay->GetBufferSize(), nullptr, &psOverlay_))) return false;
+        if (FAILED(dev_->CreateVertexShader(kDxVertex, kDxVertexSize, nullptr, &vs_))) return false;
+        if (FAILED(dev_->CreatePixelShader(kDxPalette, kDxPaletteSize, nullptr, &psPal_))) return false;
+        if (FAILED(dev_->CreatePixelShader(kDxScale, kDxScaleSize, nullptr, &psScale_))) return false;
+        if (FAILED(dev_->CreatePixelShader(kDxOverlay, kDxOverlaySize, nullptr, &psOverlay_))) return false;
         D3D11_BLEND_DESC bdsc = {};
         auto& rt = bdsc.RenderTarget[0];
         rt.BlendEnable = TRUE; rt.SrcBlend = D3D11_BLEND_ONE; rt.DestBlend = D3D11_BLEND_INV_SRC_ALPHA; rt.BlendOp = D3D11_BLEND_OP_ADD;

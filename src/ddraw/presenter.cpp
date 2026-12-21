@@ -23,7 +23,10 @@ Presenter& Presenter::Get() {
 static Filter ParseFilter(const std::string& s) {
     if (s == "sharp" || s == "sharpbilinear") return Filter::Sharp;
     if (s == "bilinear" || s == "linear") return Filter::Bilinear;
-    if (s == "xbr") return Filter::Sharp;   // xBR was removed in 1.3.1
+    if (s == "bicubic") return Filter::Bicubic;
+    if (s == "lanczos") return Filter::Lanczos;
+    if (s == "fsr") return Filter::Fsr;
+    if (s == "xbrfsr" || s == "xbr") return Filter::XbrFsr;
     if (s == "smooth" || s == "smooth4x") return Filter::Bilinear;
     return Filter::Nearest;
 }
@@ -173,6 +176,7 @@ static void DumpFrameBMP(const Frame& f) {
 
 void Presenter::LoadOptions(PresentOptions& opt, int& maxFps) {
     opt.filter = ParseFilter(CfgStr("Display", "Filter", "nearest"));
+    opt.sharpness = std::max(0, std::min(100, CfgInt("Display", "Sharpness", 50))) / 100.0f;
     opt.vsync = CfgBool("Display", "VSync", true);
     scaleMode_ = (LONG)ParseScale(CfgStr("Display", "ScaleMode", "aspect"));
     rendererName_ = CfgStr("Display", "Renderer", "auto");
@@ -208,6 +212,7 @@ void Presenter::Run() {
     };
     iniTime = iniStamp();
     DWORD lastIniCheck = GetTickCount();
+    bool rereadIni = false;
     LOG("frame limiter: %d fps%s", maxFps, maxFps ? "" : " (off)");
     Capture::Init();
     int totalShown = 0, totalNew = 0;
@@ -234,7 +239,11 @@ void Presenter::Run() {
         if (GetTickCount() - lastIniCheck > 500) {
             lastIniCheck = GetTickCount();
             FILETIME t = iniStamp();
-            if (CompareFileTime(&t, &iniTime) != 0) {
+            // Read once more at the next check: the file may have been half
+            // written or just being replaced, and missing keys read as defaults.
+            const bool changed = CompareFileTime(&t, &iniTime) != 0, again = rereadIni;
+            rereadIni = changed;
+            if (changed || again) {
                 iniTime = t;
                 std::string before = rendererName_;
                 LoadOptions(opt, maxFps);

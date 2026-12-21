@@ -112,9 +112,11 @@ void Zoom::Regions(const Viewport& vp, int frameW, int frameH, Filter filter, st
     field.x = vp.x; field.y = vp.y; field.w = vp.w; field.h = split - vp.y;
     field.u0 = bx / frameW; field.v0 = by / frameH;
     field.u1 = (bx + bw) / frameW; field.v1 = (by + bh) / frameH;
-    // one look at every zoom: the player's filter at exactly 100%, pixel art
-    // (the same at integer scales, crisp in between) otherwise
-    field.filter = filter == Filter::Bilinear ? Filter::Bilinear : Current() == 1.0f ? filter : Filter::PixelArt;
+    // one look at every zoom: nearest and sharp turn into pixel art between
+    // integer scales (the same there, crisp in between); the smooth filters
+    // work at any scale, but only for enlarging
+    const bool smooth = filter == Filter::Bilinear || (filter >= Filter::Bicubic && field.w >= bw);
+    field.filter = smooth || Current() == 1.0f ? filter : Filter::PixelArt;
     panel.x = vp.x; panel.y = split; panel.w = vp.w; panel.h = vp.y + vp.h - split;
     panel.u0 = 0; panel.v0 = (float)(frameH - kPanel) / frameH;
     panel.u1 = (float)g_dw / frameW; panel.v1 = 1;

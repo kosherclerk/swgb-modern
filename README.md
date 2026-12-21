@@ -56,7 +56,8 @@ All settings are in `Game\SWGBModern.ini` (edited by the launcher; manual edits 
 | `[Display] Renderer` | `auto`, `d3d11`, `d3d12`, `d3d10`, `vulkan`, `opengl`, `software` |
 | `[Display] Mode` | `borderless`, `windowed` |
 | `[Display] GameWidth/GameHeight` | in-game resolution (`0` = original 4:3 modes) |
-| `[Display] Filter` | `nearest`, `sharp`, `bilinear` |
+| `[Display] Filter` | `nearest`, `sharp`, `bilinear`; experimental: `bicubic`, `lanczos`, `fsr`, `xbrfsr` |
+| `[Display] Sharpness` | `0`-`100`, for `fsr` |
 | `[Display] ScaleMode` | `aspect`, `integer`, `stretch` |
 | `[Widescreen] PanelStyle` | `stretch`, `center` |
 | `[Fixes] SmoothScroll / ScrollSpeedPct` | `1` / `80` |
@@ -78,6 +79,7 @@ Turn on **Diagnostics** on the launcher's Mod tab. The log (`SWGBModern.log` in 
 - `ddraw.dll` emulates the DirectDraw 1 API the Genie engine uses, with 8-bit surfaces in system memory. A presenter thread uploads each frame and its palette to the GPU, resolves the palette, and scales it in a shader. It also hooks the window and input APIs so the game always sees its own resolution.
 - Engine patches are applied **in memory** and only to executables identified byte-for-byte: Clone Campaigns 1.1 and the base game. Widescreen works through a hook on the engine's resource loader. It rewrites the interface layout table and generates wider panel art at runtime, so nothing is written to the game's data files.
 - HD text hooks `TextOutA` and `DrawTextA`/`DrawTextExA`. The game's own call runs unchanged; around it the mod notes the pixels it wrote, the pixels underneath and the lines GDI drew (hooks on `ExtTextOutW/A`: string, start, character advances, font, colour). On the way to the screen those pixels are put back to the background, and the presenter redraws the lines with the font scaled to the output resolution in an overlay. The rule for showing one: a text is redrawn only where the game's buffer still holds exactly what its draw left there. Everything else is shown as the game drew it, so whatever covers a text (cursor, fog, menus) hides that part. Scores, chat and messages are drawn into small surfaces and copied from there; the text records follow those copies. The same layer keeps interface text unscaled over the zoomed battlefield.
+- Upscaling filters are one shader source (`src/ddraw/shaders/upscale.inc`) shared by all GPU renderers and compiled at build time. FSR 1 (edge-adaptive upscale and sharpening) and xBR run in a single pass; xBR leaves dither patterns such as the fog's checkerboard alone. The Software renderer uses Sharp for the experimental filters.
 - The stretched panel is widened along the plainest connected vertical path through the info panel (found by dynamic programming over colour differences), so no ornament is repeated or cut.
 - Smooth camera: the edge and arrow-key scroll routines rounded the distance down to half a tile and only moved when that much time had passed; instead the view moves the same whole number of pixels on every displayed frame. The view offset steps by 2 px (the period of the fog checkerboard; 1 px with smooth fog) instead of the engine's 8 px, and the ground's slope no longer lifts the view while it scrolls.
 - Smooth fog wraps the engine's sprite blitter: fogged sprites and terrain tiles are drawn with all their pixels and then darkened through a palette lookup table instead of the black checkerboard.
@@ -103,6 +105,10 @@ python tools/test/run.py all     # also in the real game, about 5 minutes; takes
 `quick` drives the built `ddraw.dll` with a small stand-in game whose correct picture is known (random maps, fog, scrolling, texts, panels) and feeds damaged data to the sprite reader. `all` adds camera evenness, the score at every zoom level, all six renderers compared pixel by pixel, windowed mode and a clean exit. The game is expected in `../Game` or the folder in `SWGB_GAME`; its files are put back afterwards. `tools/test/perf.py` measures CPU use, `tools/test/look.py` takes screenshots of chosen scenes, and `tools/crashinfo.py` reads a crash dump.
 
 `tools/sigfind.py` locates engine patch sites in other builds of the game executable using masked byte signatures.
+
+## Credits
+
+The FSR filter implements the algorithm of AMD FidelityFX Super Resolution 1.0 (Copyright (c) 2021 Advanced Micro Devices, Inc., MIT licence); the xBR filter follows Hyllian's xBR shader (Copyright (c) 2011-2016 Hyllian, MIT licence).
 
 ## License
 

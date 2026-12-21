@@ -11,9 +11,10 @@ LDFLAGS="-shared -static -s -Wl,--enable-stdcall-fixup -Wl,--kill-at"
 VKSDK="${VULKAN_SDK:-$(ls -d /c/VulkanSDK/*/ 2>/dev/null | head -1)}"
 DDRAW_SRC="src/common/common.cpp $(ls src/ddraw/*.cpp src/ddraw/backends/*.cpp | grep -v novulkan)"
 if [ -n "$VKSDK" ] && [ -x "$VKSDK/Bin/glslangValidator.exe" ]; then
-  python tools/gen_vk_shaders.py "$VKSDK/Bin/glslangValidator.exe"
+  python tools/gen_shaders.py "$VKSDK/Bin/glslangValidator.exe"
   CXXFLAGS="$CXXFLAGS -Ibuild -I$VKSDK/Include"
 else
+  python tools/gen_shaders.py
   echo "Vulkan SDK not found: building without the Vulkan backend"
   DDRAW_SRC="$(echo $DDRAW_SRC | sed 's#src/ddraw/backends/vulkan.cpp##') src/ddraw/backends/novulkan.cpp"
 fi

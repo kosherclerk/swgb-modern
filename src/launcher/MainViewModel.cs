@@ -75,6 +75,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public List<Choice> Filters { get; } = new()
     {
         new("nearest", "Nearest (lossless pixels)"), new("sharp", "Sharp bilinear"), new("bilinear", "Bilinear (soft)"),
+        new("bicubic", "Bicubic (smooth) - experimental"), new("lanczos", "Lanczos (smooth, crisper) - experimental"),
+        new("fsr", "AMD FSR 1 (smooth edges, sharpened) - experimental"), new("xbrfsr", "xBR + FSR (redrawn edges) - experimental"),
     };
     public List<Choice> ResolutionModes { get; } = new()
     {
@@ -136,7 +138,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string Renderer { get => _renderer; set => Set(ref _renderer, value); }
     public string Mode { get => _mode; set => Set(ref _mode, value); }
     public string ScaleMode { get => _scaleMode; set => Set(ref _scaleMode, value); }
-    public string Filter { get => _filter; set => Set(ref _filter, value); }
+    public string Filter { get => _filter; set { Set(ref _filter, value); On(nameof(IsFsr)); } }
+    public bool IsFsr => Filter == "fsr";
+    private int _sharpness = 50;
+    public int Sharpness { get => _sharpness; set => Set(ref _sharpness, Math.Clamp(value, 0, 100)); }
     private bool _vsync = true, _lockCursor = true;
     public bool VSync { get => _vsync; set => Set(ref _vsync, value); }
     public bool LockCursor { get => _lockCursor; set => Set(ref _lockCursor, value); }
@@ -288,6 +293,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Renderer = Pick(Renderers, ini.GetString("Display", "Renderer", "auto"), "auto");
         Mode = Pick(Modes, ini.GetString("Display", "Mode", "borderless"), "borderless");
         ScaleMode = Pick(ScaleModes, ini.GetString("Display", "ScaleMode", "aspect"), "aspect");
+        Sharpness = ini.GetInt("Display", "Sharpness", 50);
         Filter = Pick(Filters, ini.GetString("Display", "Filter", "nearest"), "nearest");
         VSync = ini.GetBool("Display", "VSync", true);
         MaxFps = ini.GetInt("Display", "MaxFPS", 0);
@@ -352,6 +358,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ini.Set("Display", "Mode", Mode);
         ini.Set("Display", "ScaleMode", ScaleMode);
         ini.Set("Display", "Filter", Filter);
+        ini.Set("Display", "Sharpness", Sharpness);
         ini.Set("Display", "VSync", VSync);
         ini.Set("Display", "MaxFPS", MaxFps);
         ini.Set("Display", "LockCursor", LockCursor);

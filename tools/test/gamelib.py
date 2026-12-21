@@ -162,6 +162,8 @@ class Session:
                 shutil.copy2(os.path.join(self.dlls, f), GAME)
             base = open(os.path.join(ROOT, 'config', 'SWGBModern.ini'), encoding='utf-8').read()
             open(os.path.join(GAME, 'SWGBModern.ini'), 'w', encoding='utf-8').write(ini_with(base, self.settings))
+            log = os.path.join(GAME, 'SWGBModern.log')      # not the last run's
+            if os.path.exists(log): os.remove(log)
             move(SW // 2, SH - 4)
             self.p = subprocess.Popen([os.path.join(GAME, self.exe), 'NOSTARTUP'], cwd=GAME)
             self.wait_log('Renderer: using', 15)

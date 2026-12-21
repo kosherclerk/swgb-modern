@@ -31,12 +31,10 @@ public:
         if (FAILED(hr)) { LOG("D3D10CreateDevice1 failed %08lx", hr); return false; }
         if (!dxgi_.CreateSwapChain(dev_, hwnd)) return false;
 
-        ShaderBlobs sb;
-        if (!CompileHlsl(sb, "vs_4_0", "ps_4_0")) return false;
-        if (FAILED(dev_->CreateVertexShader(sb.vs->GetBufferPointer(), sb.vs->GetBufferSize(), &vs_))) return false;
-        if (FAILED(dev_->CreatePixelShader(sb.psPal->GetBufferPointer(), sb.psPal->GetBufferSize(), &psPal_))) return false;
-        if (FAILED(dev_->CreatePixelShader(sb.psScale->GetBufferPointer(), sb.psScale->GetBufferSize(), &psScale_))) return false;
-        if (FAILED(dev_->CreatePixelShader(sb.psOverlay->GetBufferPointer(), sb.psOverlay->GetBufferSize(), &psOverlay_))) return false;
+        if (FAILED(dev_->CreateVertexShader(kDxVertex, kDxVertexSize, &vs_))) return false;
+        if (FAILED(dev_->CreatePixelShader(kDxPalette, kDxPaletteSize, &psPal_))) return false;
+        if (FAILED(dev_->CreatePixelShader(kDxScale, kDxScaleSize, &psScale_))) return false;
+        if (FAILED(dev_->CreatePixelShader(kDxOverlay, kDxOverlaySize, &psOverlay_))) return false;
         D3D10_BLEND_DESC bdsc = {};
         bdsc.BlendEnable[0] = TRUE; bdsc.SrcBlend = D3D10_BLEND_ONE; bdsc.DestBlend = D3D10_BLEND_INV_SRC_ALPHA; bdsc.BlendOp = D3D10_BLEND_OP_ADD;
         bdsc.SrcBlendAlpha = D3D10_BLEND_ONE; bdsc.DestBlendAlpha = D3D10_BLEND_INV_SRC_ALPHA; bdsc.BlendOpAlpha = D3D10_BLEND_OP_ADD;

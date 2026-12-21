@@ -340,11 +340,9 @@ private:
         SafeRelease(blob); SafeRelease(err);
         if (FAILED(hr)) return false;
 
-        ShaderBlobs sb;
-        if (!CompileHlsl(sb, "vs_5_0", "ps_5_0")) return false;
         D3D12_GRAPHICS_PIPELINE_STATE_DESC pd = {};
         pd.pRootSignature = rootSig_;
-        pd.VS = {sb.vs->GetBufferPointer(), sb.vs->GetBufferSize()};
+        pd.VS = {kDxVertex, kDxVertexSize};
         pd.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
         pd.SampleMask = UINT_MAX;
         pd.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
@@ -353,13 +351,13 @@ private:
         pd.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
         pd.NumRenderTargets = 1;
         pd.SampleDesc.Count = 1;
-        pd.PS = {sb.psPal->GetBufferPointer(), sb.psPal->GetBufferSize()};
+        pd.PS = {kDxPalette, kDxPaletteSize};
         pd.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
         if (FAILED(dev_->CreateGraphicsPipelineState(&pd, IID_ID3D12PipelineState, (void**)&psoPal_))) return false;
-        pd.PS = {sb.psScale->GetBufferPointer(), sb.psScale->GetBufferSize()};
+        pd.PS = {kDxScale, kDxScaleSize};
         pd.RTVFormats[0] = DXGI_FORMAT_B8G8R8A8_UNORM;
         if (FAILED(dev_->CreateGraphicsPipelineState(&pd, IID_ID3D12PipelineState, (void**)&psoScale_))) return false;
-        pd.PS = {sb.psOverlay->GetBufferPointer(), sb.psOverlay->GetBufferSize()};
+        pd.PS = {kDxOverlay, kDxOverlaySize};
         auto& bt = pd.BlendState.RenderTarget[0];
         bt.BlendEnable = TRUE; bt.SrcBlend = D3D12_BLEND_ONE; bt.DestBlend = D3D12_BLEND_INV_SRC_ALPHA; bt.BlendOp = D3D12_BLEND_OP_ADD;
         bt.SrcBlendAlpha = D3D12_BLEND_ONE; bt.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA; bt.BlendOpAlpha = D3D12_BLEND_OP_ADD;

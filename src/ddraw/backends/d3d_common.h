@@ -3,42 +3,10 @@
 #include "../renderer.h"
 #include <dxgi1_6.h>
 #include <d3d11.h>
-#include <d3dcompiler.h>
 
 namespace swgbm {
 
 template <class T> inline void SafeRelease(T*& p) { if (p) { p->Release(); p = nullptr; } }
-
-struct ShaderBlobs {
-    ID3DBlob* vs = nullptr;
-    ID3DBlob* psPal = nullptr;
-    ID3DBlob* psScale = nullptr;
-    ID3DBlob* psOverlay = nullptr;
-    ~ShaderBlobs() { SafeRelease(vs); SafeRelease(psPal); SafeRelease(psScale); SafeRelease(psOverlay); }
-};
-
-inline bool CompileHlsl(ShaderBlobs& out, const char* vsProfile, const char* psProfile) {
-    static pD3DCompile compile = [] {
-        HMODULE m = LoadLibraryW(L"d3dcompiler_47.dll");
-        if (!m) m = LoadLibraryW(L"d3dcompiler_43.dll");
-        return m ? (pD3DCompile)GetProcAddress(m, "D3DCompile") : nullptr;
-    }();
-    if (!compile) { LOG("d3dcompiler not available"); return false; }
-    auto one = [&](const char* entry, const char* profile, ID3DBlob** blob) {
-        ID3DBlob* err = nullptr;
-        HRESULT hr = compile(g_hlslSource, strlen(g_hlslSource), "swgbm.hlsl", nullptr, nullptr, entry, profile,
-                             D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, blob, &err);
-        if (FAILED(hr)) {
-            LOG("HLSL compile %s (%s) failed: %s", entry, profile, err ? (const char*)err->GetBufferPointer() : "?");
-            SafeRelease(err);
-            return false;
-        }
-        SafeRelease(err);
-        return true;
-    };
-    return one("VSMain", vsProfile, &out.vs) && one("PSPalette", psProfile, &out.psPal) && one("PSScale", psProfile, &out.psScale) &&
-           one("PSOverlay", psProfile, &out.psOverlay);
-}
 
 inline ScaleConstants MakeScaleConstants(const Frame& f, const Region& r, const PresentOptions& opt) {
     ScaleConstants c = {};

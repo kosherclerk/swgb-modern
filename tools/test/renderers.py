@@ -1,5 +1,5 @@
 """Every renderer must show the same picture, and the game must quit cleanly.
-For each renderer: the main menu (HD text on) in three filters, switched while
+For each renderer: the main menu (HD text on) in every filter, switched while
 the game runs, compared pixel by pixel with the reference (Direct3D 11); windowed
 mode and Alt+Enter; then Exit from the menu - the process must end by itself,
 without a crash dump.   usage: renderers.py [names...]"""
@@ -38,13 +38,13 @@ for name in names:
         used = [l for l in s.log().splitlines() if 'Renderer: using' in l][-1].split('using ')[1]
         ok &= 'fallback' not in used
         ini = os.path.join(GAME, 'SWGBModern.ini')
-        for f in ('nearest', 'sharp', 'bilinear'):
+        for f in ('nearest', 'sharp', 'bilinear', 'bicubic', 'lanczos', 'fsr', 'xbrfsr'):
             text = ini_with(open(ini, encoding='utf-8').read(), {'Display.Filter': f})
             open(ini + '.new', 'w', encoding='utf-8').write(text)
             for _ in range(20):                      # in one step: the game may be reading it
                 try: os.replace(ini + '.new', ini); break
                 except PermissionError: time.sleep(.05)
-            time.sleep(1.3)
+            time.sleep(1.6)
             pic = grab()
             if name == 'd3d11': reference[f] = (pic.w, pic.h, pic.data)
             elif f in reference:
