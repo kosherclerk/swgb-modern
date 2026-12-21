@@ -132,12 +132,35 @@ public partial class MainWindow : Window
                 // the mod plays the intros itself ([Video] PlayIntro).
                 Arguments = "NOSTARTUP",
             };
-            Process.Start(psi);
+            var game = Process.Start(psi);
+            if (game != null) await GiveFocus(game);
             _vm.Status = $"Started {_vm.SelectedGame.Name}.";
             if (_vm.CloseOnPlay) Close();   // settings are saved on closing
             else WindowState = WindowState.Minimized;
         }
         catch (Exception ex) { Error("Could not start the game", ex); }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int processId);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
+
+    /// <summary>
+    /// Hands the focus to the game's window. Closing or minimising the launcher
+    /// before that window is there would give it to whatever is behind.
+    /// </summary>
+    private static async Task GiveFocus(Process game)
+    {
+        try
+        {
+            AllowSetForegroundWindow(game.Id);
+            for (int i = 0; i < 100 && !game.HasExited; i++)   // up to 10 s
+            {
+                game.Refresh();
+                if (game.MainWindowHandle != IntPtr.Zero) { SetForegroundWindow(game.MainWindowHandle); return; }
+                await Task.Delay(100);
+            }
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }   // it ended meanwhile
     }
 
     private void Browse_Click(object sender, RoutedEventArgs e)

@@ -2,6 +2,7 @@
 #include "patches.h"
 #include "zoom.h"
 #include "hook.h"
+#include "ddraw_impl.h"
 #include "resources.h"
 #include "effects.h"
 #include <vector>
@@ -74,12 +75,15 @@ struct ExeLayout {
     uintptr_t keyScroll;                   // the same for the arrow keys (different stack layout)
     uintptr_t scrollAlign;                 // map view: scroll shift rounded to 8 px ("test cl,7")
     uintptr_t viewFrac;                    // map view: camera position inside its tile -> pixels (two ftol calls)
+    uintptr_t fade;                        // palette fade (blocks for its whole duration)
+    uintptr_t panelSystem;                 // "mov ecx, panel system" before asking for the panel on top
+    uintptr_t techTree;                    // technology tree: first "cmp height,768"
     uint32_t layoutTableId;                // "Resolution Specific Rects" table
     std::vector<ImmSite> sites;            // 1280x1024 mode identification
 };
 
 const ExeLayout kCloneCampaigns = {
-    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 53290,
+    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x463922, 53290,
     {
         {0x45a364, 0x500, 'W'},                          // in-game mode select from config
         {0x45acb9, 0x500, 'W'}, {0x45acbe, 0x400, 'H'},  // options screen apply
@@ -93,7 +97,7 @@ const ExeLayout kCloneCampaigns = {
     }};
 
 const ExeLayout kBaseGame = {
-    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 50006,
+    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x462ef2, 50006,
     {
         {0x459a04, 0x500, 'W'},
         {0x45a359, 0x500, 'W'}, {0x45a35e, 0x400, 'H'},
@@ -320,6 +324,64 @@ void ApplySmoothScroll(const ExeLayout& L) {
     LOG("smooth scroll: %d of 3 scroll routines patched, view steps %s, speed %d%%", ok, how, (int)(g_scrollScale * 100 + 0.5f));
 }
 
+// Palette fades. The engine changes the palette in a busy loop for 130 ms per
+// fade and does nothing else meanwhile. Leaving a mission runs four of them,
+// two on a screen that is already empty: a quarter of a second in which
+// nothing visible happens. With one colour on the whole screen the fade goes
+// straight to its last step.
+typedef void(__fastcall* FadeFn)(void* self, int direction, int colour, float seconds, const void* target, int first, int last);
+FadeFn g_fade = nullptr;
+void __fastcall FadeHook(void* self, int direction, int colour, float seconds, const void* target, int first, int last) {
+    const bool blank = PrimaryIsBlank();
+    LOG("fade %s, %d ms%s", (direction & 255) == 1 ? "out" : "in", (int)(seconds * 1000), blank ? ": empty screen, skipped" : "");
+    g_fade(self, direction, colour, blank ? 0.0f : seconds, target, first, last);
+}
+
+// The engine's panel system: the screen shown (+10h) and the dialog over it
+// (+1Ch, null if there is none). Panels have names (+1Ch in the panel).
+const uint8_t* g_panels = nullptr;
+
+const char* PanelName(int field) {
+    const uint8_t* panel = nullptr;
+    const char* name = nullptr;
+    if (g_panels) memcpy(&panel, g_panels + field, sizeof(panel));
+    if (panel) memcpy(&name, panel + 0x1C, sizeof(name));
+    return name;
+}
+const char* ScreenName() { return PanelName(0x10); }
+const char* DialogName() { return PanelName(0x1C); }
+
+// Technology tree. Art and row spacing exist for 600, 768 and 1024 lines; any
+// other height got the art of one size with the spacing of another (1080: art
+// for 1024, spacing for 1200): the rows drifted away from their levels and the
+// last one was off the screen. Up to 1023 lines the 768 set is used, above it
+// the 1024 set, both stretched to the height of the screen (resources.cpp
+// does the art). 600 lines, the menu's size, stays as it is.
+void ApplyTechTree(const ExeLayout& L, int H) {
+    float spacing = Resources::TechTreeHeight(H) / 600.0f;
+    uint32_t f;
+    memcpy(&f, &spacing, 4);
+    const uintptr_t m = L.techTree;
+    int n = 0;
+    for (uintptr_t at : {m, m + 0x562}) n += PatchImm(at, 0x300, 0x3FF);
+    for (uintptr_t at : {m + 0xD8, m + 0x57C}) n += PatchImm(at, 0x400, 0x7FFFFFFF);
+    n += PatchImm(m + 0x56B, 0x3FA3D70A, f);   // spacing with the 768 set
+    n += PatchImm(m + 0x585, 0x3FDA740E, f);   // ... and the 1024 set
+    LOG("technology tree: %d of 6 places patched, spacing %.3f", n, spacing);
+}
+
+void ApplyScreens(const ExeLayout& L) {
+    static const uint8_t prologue[] = {0x81, 0xEC, 0x10, 0x08, 0x00, 0x00};
+    g_fade = (FadeFn)HookFunction(L.fade, prologue, sizeof(prologue), (void*)&FadeHook);
+    LOG("fades: %s", g_fade ? "empty ones skipped" : "not found");
+    static const uint8_t mov = 0xB9, after[] = {0x33, 0xFF, 0xE8};   // mov ecx,imm32; xor edi,edi; call
+    if (PatchCheck(L.panelSystem, &mov, 1) && PatchCheck(L.panelSystem + 5, after, sizeof(after))) {
+        uint32_t sys;
+        memcpy(&sys, (void*)(L.panelSystem + 1), 4);
+        g_panels = (const uint8_t*)(uintptr_t)sys;
+    }
+}
+
 // [Debug] CameraTrace=1: the map view's pixel position at every screen copy,
 // for tools/test (camera.csv: ms, x, y).
 bool g_trace = false;
@@ -329,6 +391,7 @@ void ApplyEngine(const ExeLayout& L) {
     ApplyFrameRate(L);
     ApplySmoothScroll(L);
     ApplyViewRounding(L);
+    ApplyScreens(L);
     g_trace = CfgBool("Debug", "CameraTrace", false);
     Effects::InstallEngineHooks(L.blitter, L.blitState);
     Zoom::Init();
@@ -364,6 +427,7 @@ void ApplyEngine(const ExeLayout& L) {
     Detour(L.enterGameRes, {0x8B, 0x41, 0x24, 0x8B, 0x11}, e, "widescreen: enter game resolution");
     int ok = 0;
     for (auto& site : L.sites) ok += PatchImm(site.at, site.oldv, site.kind == 'W' ? W : H);
+    ApplyTechTree(L, H);
     LOG("widescreen: %d/%d immediate sites patched for %dx%d", ok, (int)L.sites.size(), W, H);
 }
 
@@ -373,6 +437,24 @@ namespace Patches {
 void Apply(GameExe exe) {
     if (exe == GameExe::CloneCampaigns) ApplyEngine(kCloneCampaigns);
     else if (exe == GameExe::BaseGame) ApplyEngine(kBaseGame);
+}
+// Is the battlefield on top, with no menu, dialog or question over it?
+bool OnBattlefield() {
+    const char* name = ScreenName();
+    return name && strcmp(name, "Game Screen") == 0 && !DialogName();
+}
+
+void TrackScreen() {
+    const char *name = ScreenName(), *dialog = DialogName();
+    if (!name) return;
+    if (!dialog) dialog = "";
+    static char last[40], lastDialog[40];
+    if (strncmp(last, name, sizeof(last) - 1) == 0 && strncmp(lastDialog, dialog, sizeof(last) - 1) == 0) return;
+    snprintf(last, sizeof(last), "%s", name);
+    snprintf(lastDialog, sizeof(lastDialog), "%s", dialog);
+    LOG("screen: %s%s%s", last, *dialog ? " / " : "", lastDialog);
+    if (strcmp(name, "Game Screen") == 0) Zoom::SetWhole(false);
+    else if (strcmp(name, "One Button Tech Tree Screen") == 0 || strcmp(name, "Status Screen") == 0) Zoom::SetWhole(true);
 }
 } // namespace Patches
 void Patches::TraceCamera() {

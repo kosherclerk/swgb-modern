@@ -8,6 +8,7 @@
 #include "resources.h"
 #include "hook.h"
 #include "slp.h"
+#include "ddraw_impl.h"
 #include <string>
 #include <vector>
 #include <map>
@@ -97,6 +98,7 @@ std::string RewriteLayout(const std::string& src, int W, int H, int PW) {
 // it can't be loaded, then pixels only compare equal / different.
 std::vector<uint32_t> g_pal;
 void LoadPalette();
+std::vector<uint32_t> ReadPalette(uint32_t id);
 
 int PixDist(int16_t a, int16_t b) {
     if (a == b) return 0;
@@ -166,6 +168,72 @@ std::string WidenPanel(const uint8_t* data, size_t size, int W, int H) {
     return SlpEncode({n});
 }
 
+// Full-screen art of the 1280x1024 mode (background of the loading screens).
+// The engine draws it unscaled and repeats it to fill a larger screen: with
+// 1920x1080 the picture sat at the left with a second, cut-off copy beside it.
+// Scaled to the height of the screen in the 4:3 shape the menus have (whole
+// width with ScaleMode=stretch), black at the sides, it looks like the menu it
+// replaces.
+constexpr uint32_t kLoadingArt = 50102, kLoadingPalette = 50532;
+
+std::string FitScreenArt(const uint8_t* data, size_t size, int W, int H) {
+    std::vector<SlpFrame> fr;
+    if (!SlpDecode(data, size, fr) || fr.size() != 1 || fr[0].w != 1280 || fr[0].h != 1024) return std::string();
+    const std::vector<uint32_t> pal = ReadPalette(kLoadingPalette);
+    if (pal.empty()) return std::string();
+    SlpFrame& o = fr[0];
+    int w = W, h = H;
+    if (CfgStr("Display", "ScaleMode", "aspect") != "stretch") { w = std::min(W, H * 4 / 3); h = std::min(H, W * 3 / 4); }
+    const int x0 = (W - w) / 2, y0 = (H - h) / 2;
+    std::vector<int16_t> cache(1 << 18, -1);   // colour (6 bits each) -> nearest palette entry
+    auto nearest = [&](int r, int g, int b) {
+        int16_t& c = cache[(size_t)(r >> 2) << 12 | (g >> 2) << 6 | b >> 2];
+        if (c < 0) {
+            int best = INT_MAX;
+            for (int i = 0; i < 256; i++) {
+                const int dr = (int)(pal[i] >> 16 & 255) - r, dg = (int)(pal[i] >> 8 & 255) - g, db = (int)(pal[i] & 255) - b;
+                const int d = dr * dr * 3 + dg * dg * 6 + db * db;
+                if (d < best) { best = d; c = (int16_t)i; }
+            }
+        }
+        return c;
+    };
+    SlpFrame n;
+    n.w = W; n.h = H;
+    n.px.assign((size_t)W * H, nearest(0, 0, 0));
+    for (int y = 0; y < h; y++) {
+        const int fy = std::max(0, (int)(((int64_t)(2 * y + 1) * o.h * 128) / h) - 128), sy = std::min(o.h - 1, fy >> 8), sy1 = std::min(o.h - 1, sy + 1), v = fy & 255;
+        for (int x = 0; x < w; x++) {
+            const int fx = std::max(0, (int)(((int64_t)(2 * x + 1) * o.w * 128) / w) - 128), sx = std::min(o.w - 1, fx >> 8), sx1 = std::min(o.w - 1, sx + 1), u = fx & 255;
+            const int16_t p[4] = {o.at(sx, sy), o.at(sx1, sy), o.at(sx, sy1), o.at(sx1, sy1)};
+            const int k[4] = {(256 - u) * (256 - v), u * (256 - v), (256 - u) * v, u * v};
+            int c[3] = {};
+            for (int i = 0; i < 4; i++)
+                if (p[i] >= 0) for (int j = 0; j < 3; j++) c[j] += (int)(pal[p[i]] >> (16 - 8 * j) & 255) * k[i];
+            n.at(x0 + x, y0 + y) = nearest(c[0] >> 16, c[1] >> 16, c[2] >> 16);
+        }
+    }
+    return SlpEncode({n});
+}
+
+// Technology tree: the art drawn behind the rows (152 pixels wide columns, one
+// set per original height) stretched to the height the rows are spaced for.
+bool IsTreeArt(uint32_t id) { return id == 50341 || id == 50342; }
+std::string FitTreeArt(const uint8_t* data, size_t size, int H) {
+    std::vector<SlpFrame> fr;
+    if (!SlpDecode(data, size, fr)) return std::string();
+    const int from = H < 1024 ? 768 : 1024, to = Resources::TechTreeHeight(H);
+    for (SlpFrame& f : fr) {
+        if (f.w != 152 || f.h != from) continue;
+        SlpFrame n;
+        n.w = f.w; n.h = to; n.hx = f.hx; n.hy = f.hy * to / from;
+        n.px.resize((size_t)n.w * n.h);
+        for (int y = 0; y < to; y++) memcpy(&n.at(0, y), &f.at(0, (2 * y + 1) * from / (2 * to)), n.w * sizeof(int16_t));
+        f = n;
+    }
+    return SlpEncode(fr);
+}
+
 // Every load gets its own copy, allocated with the engine's own malloc() and
 // marked as allocated (allocFlag 1): the engine edits loaded data in place and
 // frees resources with its own free() when it leaves a screen. Handing it
@@ -181,15 +249,13 @@ void* Fresh(const std::string& data, int* allocFlag, int* size) {
     return m;
 }
 
-// The interface palette (JASC text, bina 50500) fetched through the engine's
-// own getter, once.
-void LoadPalette() {
-    static bool done = false;
-    if (done) return;
-    done = true;
+// A palette (JASC text) fetched through the engine's own getter; empty if it
+// is missing or damaged.
+std::vector<uint32_t> ReadPalette(uint32_t id) {
+    std::vector<uint32_t> out;
     int alloc = 0, size = 0;
-    const char* p = (const char*)g_orig(0x62696e61 /* 'bina' */, 50500, &alloc, &size);
-    if (!p || size <= 0) return;
+    const char* p = (const char*)g_orig(0x62696e61 /* 'bina' */, id, &alloc, &size);
+    if (!p || size <= 0) return out;
     std::istringstream in(std::string(p, (size_t)size));
     std::string magic, ver; int count = 0;
     in >> magic >> ver >> count;
@@ -197,9 +263,18 @@ void LoadPalette() {
         std::vector<uint32_t> pal(256);
         bool ok = true;
         for (int i = 0; i < 256 && ok; i++) { int r, g, b; ok = (bool)(in >> r >> g >> b); pal[i] = (uint32_t)(r << 16 | g << 8 | b); }
-        if (ok) g_pal = pal;
+        if (ok) out = pal;
     }
     if (alloc == 1 && g_gameFree) g_gameFree((void*)p);
+    return out;
+}
+
+// The interface palette, once.
+void LoadPalette() {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    g_pal = ReadPalette(50500);
     LOG("widescreen: interface palette %s", g_pal.empty() ? "not found (seam by index)" : "loaded");
 }
 
@@ -210,13 +285,13 @@ void* __fastcall ResGetHook(uint32_t type, uint32_t id, int* allocFlag, int* siz
     if (type == 0x736c7020 /* 'slp ' */ && g_W > 0 && id >= 51151 && id <= 51158) id -= 10;
     void* p = g_orig(type, id, allocFlag, size);
     if (!p) return p;
-    if (type == 0x736c7020 /* 'slp ' */ && g_W > 0 && id >= 51141 && id <= 51148) {
+    if (type == 0x736c7020 /* 'slp ' */ && g_W > 0 && ((id >= 51141 && id <= 51148) || id == kLoadingArt || (IsTreeArt(id) && State().modeH == g_H))) {
         EnterCriticalSection(&g_lock);
         uint64_t key = ((uint64_t)type << 32) | id;
         auto it = g_cache.find(key);
         if (it == g_cache.end()) {
-            std::string w = WidenPanel((const uint8_t*)p, (size_t)*size, g_PW, g_H);
-            LOG("widescreen: panel slp %u -> %s", id, w.empty() ? "unchanged (decode failed)" : "widened");
+            std::string w = IsTreeArt(id) ? FitTreeArt((const uint8_t*)p, (size_t)*size, g_H) : id == kLoadingArt ? FitScreenArt((const uint8_t*)p, (size_t)*size, g_W, g_H) : WidenPanel((const uint8_t*)p, (size_t)*size, g_PW, g_H);
+            LOG("widescreen: %s slp %u -> %s", IsTreeArt(id) ? "technology tree" : id == kLoadingArt ? "loading screen" : "panel", id, w.empty() ? "unchanged (decode failed)" : "fitted");
             it = g_cache.emplace(key, w).first;
         }
         std::string copy = it->second;
@@ -244,6 +319,9 @@ void* __fastcall ResGetHook(uint32_t type, uint32_t id, int* allocFlag, int* siz
 }
 
 } // namespace
+
+// The art looks odd stretched much further than to 1200 lines.
+int Resources::TechTreeHeight(int H) { return std::min(H, 1200); }
 
 bool Resources::Install(uintptr_t getter, uintptr_t gameFree, uintptr_t gameMalloc, const uint8_t* prologue, size_t prologueLen, int W, int H, int PW,
                         std::initializer_list<uint32_t> layoutIds) {

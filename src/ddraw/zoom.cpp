@@ -50,6 +50,9 @@ void Zoom::Init() {
 }
 
 bool Zoom::On() { return g_on; }
+static volatile LONG g_whole = 0;
+void Zoom::SetWhole(bool whole) { g_whole = whole; }
+bool Zoom::Splits(int w, int h) { return g_on && !g_whole && w == g_iw && h == g_ih; }
 int Zoom::DisplayW() { return g_dw; }
 int Zoom::DisplayH() { return g_dh; }
 int Zoom::InternalW() { return g_iw; }

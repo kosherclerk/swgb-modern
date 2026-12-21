@@ -51,6 +51,9 @@ void Forget(const DDSurface* s);   // the surface is being destroyed
 // the copy, End after it.
 bool TransferBegin(const DDSurface* src, DDSurface* dst, const RECT& d, const RECT& s, bool keyed, int keyLo, int keyHi);
 void TransferEnd(DDSurface* dst);
+// the picture inside d is about to be replaced by the one at d - (dx, dy) of
+// the same surface (scrolling in place): texts move along. Before the copy.
+void Shift(const DDSurface* s, const RECT& d, int dx, int dy);
 // Screen blit src(s) -> primary(d), 1:1. Prepare decides which texts are
 // visible; Patch returns the source row to copy for display row y (texts
 // replaced by their background), or the row itself. The rectangles may be

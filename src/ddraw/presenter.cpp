@@ -84,7 +84,7 @@ Viewport Presenter::CurrentViewport() {
     RECT rc;
     GetClientRect(h, &rc);
     int gw = State().modeW, gh = State().modeH;
-    if (Zoom::On() && gw == Zoom::InternalW() && gh == Zoom::InternalH()) { gw = Zoom::DisplayW(); gh = Zoom::DisplayH(); }
+    if (Zoom::Splits(gw, gh)) { gw = Zoom::DisplayW(); gh = Zoom::DisplayH(); }
     return ComputeViewport(rc.right, rc.bottom, gw, gh);
 }
 
@@ -282,7 +282,7 @@ void Presenter::Run() {
         {   // text layer (HD text, zoom): drawn at the viewport's resolution
             RECT crc;
             GetClientRect(hwnd_, &crc);
-            const bool zf = Zoom::On() && frame.width == Zoom::InternalW() && frame.height == Zoom::InternalH();
+            const bool zf = Zoom::Splits(frame.width, frame.height);
             Viewport tvp = zf ? ComputeViewport(crc.right, crc.bottom, Zoom::DisplayW(), Zoom::DisplayH())
                               : ComputeViewport(crc.right, crc.bottom, frame.width, frame.height);
             int ty0 = 0, ty1 = 0;
@@ -350,7 +350,7 @@ void Presenter::Run() {
         r->SetOverlay(use);
         // zoom: the game frame is larger than what is shown; the battlefield
         // and the panel are drawn as two regions (see zoom.h)
-        const bool zoomed = Zoom::On() && frame.width == Zoom::InternalW() && frame.height == Zoom::InternalH();
+        const bool zoomed = Zoom::Splits(frame.width, frame.height);
         const bool zoomMoving = zoomed && Zoom::Animate();
         if (zoomMoving) SetEvent(frameEvent_);   // keep presenting until the zoom settles
         bool skip = !show->Dirty() && !resized && !ovDirty && !zoomMoving && r->SkipIdenticalFrames();

@@ -25,6 +25,10 @@ int DisplayW();
 int DisplayH();
 int InternalW();     // the size the game runs at (== display size when off)
 int InternalH();
+// Full-screen panels (technology tree, loading screens) have no battlefield:
+// their picture is shown whole. Splits: is a w x h frame shown in two parts?
+void SetWhole(bool whole);
+bool Splits(int w, int h);
 int PanelH();        // bottom panel rows (same in both)
 // current zoom (1 = original scale, < 1 zoomed out); animated towards the target
 float Current();

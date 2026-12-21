@@ -106,8 +106,8 @@ static int shiftTest() {
     for (int run = 0; run < 1500; run++) {
         int dx = rnd(49) - 24, dy = rnd(3) ? 0 : rnd(33) - 16, w = 1 + rnd(24), top = 30 + rnd(60), h = 20 + rnd(300), n = 1 + rnd(24);
         bool right = rnd(8) ? dx <= 0 : dx > 0;
-        int x = right ? 30 : W - 30 - w;
-        for (int i = 0; i < n && x >= 26 && x + w <= W - 26; i++, x += right ? w : -w) {
+        int x = right ? 30 : W - 30 - w, over = rnd(3) ? 0 : rnd(std::min(w, abs(dx) + 3));   // strips overlapping a little
+        for (int i = 0; i < n && x >= 26 && x + w <= W - 26; i++, x += right ? w - over : over - w) {
             if (rnd(40) == 0) x += right ? 1 : -1;                              // a gap
             RECT d = {x, top, x + w, top + h}, s = {x - dx, top - dy, x + w - dx, top + h - dy};
             aux->Blt(&d, aux, &s, DDBLT_WAIT, nullptr);

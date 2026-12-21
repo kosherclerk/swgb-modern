@@ -69,7 +69,7 @@ struct Guard {
 };
 
 bool IsZoomScreen(const DDSurface* s) {
-    return s && !s->IsPrimary() && s->w_ == Zoom::InternalW() && s->h_ == Zoom::InternalH();
+    return s && !s->IsPrimary() && Zoom::Splits(s->w_, s->h_);
 }
 
 double Now() {
@@ -272,6 +272,21 @@ inline void Blend(uint32_t& d, uint32_t rgb, int a) {   // premultiplied "over"
     d = da << 24 | dr << 16 | dg << 8 | db;
 }
 
+// The same colour again over itself (a text whose parts came one by one while
+// it was scrolled in): the stronger of both, not both added up, which made
+// the smoothed edges bolder.
+inline void BlendText(uint32_t& d, uint32_t rgb, int a) {
+    const uint32_t da = d >> 24;
+    if (da) {
+        const uint32_t r = (rgb >> 16) & 255, g = (rgb >> 8) & 255, b = rgb & 255;
+        if (d == (da << 24 | (r * da / 255) << 16 | (g * da / 255) << 8 | (b * da / 255))) {
+            if ((uint32_t)a <= da) return;
+            d = 0;
+        }
+    }
+    Blend(d, rgb, a);
+}
+
 // zoom level indicator (top right), drawn with GDI once per value and size
 struct Label {
     int value = -1, size = 0, w = 0, h = 0;
@@ -463,7 +478,8 @@ bool TextOverlay::TransferBegin(const DDSurface* src, DDSurface* dst, const RECT
         if (o.x + r.left < s.left || o.y + r.top < s.top || o.x + r.right > s.right || o.y + r.bottom > s.bottom) continue;
         Crop(m.it, std::max<int>(0, s.left - o.x), std::max<int>(0, s.top - o.y), std::min<int>(o.w, s.right - o.x), std::min<int>(o.h, s.bottom - o.y));
         Item& it = m.it;
-        m.srcX = it.x; m.srcY = it.y;
+        // lines are relative to the look's box; the text may have moved since (Shift)
+        m.srcX = it.x - (o.x - o.look->x); m.srcY = it.y - (o.y - o.look->y);
         it.surf = dst; it.x += dx; it.y += dy;
         if (it.x < 0 || it.y < 0 || it.x + it.w > dst->w_ || it.y + it.h > dst->h_) continue;
         m.mask.resize(it.letter.size());
@@ -491,6 +507,38 @@ void TextOverlay::TransferEnd(DDSurface* dst) {
         Insert(std::move(fresh), m.before.data(), after.data(), m.mask.data(), known.data(), std::move(d));
     }
     g_moving.clear();
+}
+
+void TextOverlay::Shift(const DDSurface* s, const RECT& d, int dx, int dy) {
+    if (g_items.empty() || (!dx && !dy)) return;
+    const RECT from = {d.left - dx, d.top - dy, d.right - dx, d.bottom - dy};
+    for (Item& it : g_items) {
+        if (it.surf != s) continue;
+        const RECT part = {std::max<LONG>(0, from.left - it.x), std::max<LONG>(0, from.top - it.y),
+                           std::min<LONG>(it.w, from.right - it.x), std::min<LONG>(it.h, from.bottom - it.y)};
+        if (part.right <= part.left || part.bottom <= part.top) continue;
+        if (!SameBox(it, s->bits_ + (size_t)it.y * s->pitch_ + it.x, s->pitch_)) continue;   // no longer (only) the text's
+        if (part.left > 0 || part.top > 0 || part.right < it.w || part.bottom < it.h) {
+            // cut off at the edge of the scrolled area: from now on only that part of the text
+            int letters = 0;
+            for (LONG y = part.top; y < part.bottom; y++) for (LONG x = part.left; x < part.right; x++) letters += it.letter[(size_t)y * it.w + x];
+            if (!letters) continue;
+            auto l = std::make_shared<Look>();
+            l->d = it.look->d;
+            l->x = it.look->x + part.left; l->y = it.look->y + part.top;
+            l->w = part.right - part.left; l->h = part.bottom - part.top;
+            const RECT box = {l->x, l->y, l->x + l->w, l->y + l->h};
+            for (Line& line : l->d.lines) {
+                RECT c = box;
+                if (line.opts & ETO_CLIPPED) IntersectRect(&c, &line.clip, &box);
+                line.clip = c; line.opts |= ETO_CLIPPED;
+            }
+            Crop(it, part.left, part.top, part.right, part.bottom);
+            it.look = std::move(l); it.letters = letters;
+        }
+        it.x += dx; it.y += dy;   // the look (and its image) stays: it is relative to its box
+        it.sig = Mix(Mix(it.sig, (uint64_t)(uint32_t)it.x << 32 | (uint32_t)it.y), (uint64_t)(uint32_t)it.w << 32 | (uint32_t)it.h);
+    }
 }
 
 void TextOverlay::Forget(const DDSurface* s) {
@@ -605,7 +653,7 @@ void TextOverlay::Latch() {
 
 bool TextOverlay::Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, int frameH, const uint32_t* palette, int& y0, int& y1, bool& any) {
     if (cw <= 0 || ch <= 0 || frameW <= 0 || frameH <= 0) return false;
-    const bool zoomed = Zoom::On() && frameW == Zoom::InternalW() && frameH == Zoom::InternalH();
+    const bool zoomed = Zoom::Splits(frameW, frameH);
     if (!g_hd && !zoomed) {   // the layer is not used (no memory for it either)
         bool had = !px.empty();
         std::vector<uint32_t>().swap(px);
@@ -670,7 +718,7 @@ bool TextOverlay::Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, i
                     if (!a[x]) continue;
                     // hidden where the game drew something over the text
                     if (gone && gone[(size_t)gy * it.w + std::max(0, std::min(it.w - 1, (int)floorf((bx + x - ox) / tkx)))]) continue;
-                    Blend(d[x], ink, a[x]);
+                    BlendText(d[x], ink, a[x]);
                 }
             }
         } else if (v.letter) {

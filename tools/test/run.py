@@ -1,6 +1,6 @@
 """Runs the tests.   usage: run.py [quick|all]
   quick  without the game, about 20 s: text layer against known pictures, sprite reader
-  all    also in the real game (takes over mouse and screen, about 5 minutes)"""
+  all    also in the real game (takes over mouse and screen, about 8 minutes)"""
 import os
 import subprocess
 import sys
@@ -14,6 +14,8 @@ game = lambda name, *a: [sys.executable, os.path.join(here, name), *map(str, a)]
 offline = [('text layer, screens like the game', script('textlayer.sh', 500, 2, 4, 6, 8)), ('text layer, overlapping texts', script('textlayer.sh', 500, 1, 3, 5, 7)),
            ('sprite reader with damaged data', script('slpfuzz.sh', 10))]
 ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', game('camera.py', 1)), ('zoom', game('zoom.py', 0)), ('zoom with HD text', game('zoom.py', 1)),
+          ('technology tree', game('techtree.py', 0)), ('technology tree, HD text', game('techtree.py', 1)),
+          ('focus and screens', game('screens.py')), ('focus and screens with zoom, base game', game('screens.py', 'Battlegrounds.exe', 1)),
           ('renderers and quitting', game('renderers.py'))]
 failed = []
 

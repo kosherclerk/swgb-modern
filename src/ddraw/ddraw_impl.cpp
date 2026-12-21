@@ -325,13 +325,14 @@ static void CopyRect(uint8_t* db, int dp, const RECT& d, const uint8_t* sb, int 
 // vertical strips, 16 px wide and as tall as the battlefield: 60-90 blits per
 // frame, each touching every row. Strips that continue each other are joined
 // and done as one copy, a row at a time (the same result: a strip never reads
-// what an earlier one of the row wrote). Anything else that looks at a surface
+// what an earlier one of the row wrote). Texts move along. Anything else that looks at a surface
 // calls FlushShift() first; nothing is joined while the game holds a lock or a DC.
 void DDSurface::FlushShift() {
     if (!g_shift.s) return;
     DDSurface* t = g_shift.s;
     g_shift.s = nullptr;
     const RECT d = g_shift.d, s = {d.left - g_shift.dx, d.top - g_shift.dy, d.right - g_shift.dx, d.bottom - g_shift.dy};
+    TextOverlay::Shift(t, d, g_shift.dx, g_shift.dy);
     CopyRect(t->bits_, t->pitch_, d, t->bits_, t->pitch_, s, true);
 }
 
@@ -341,8 +342,10 @@ bool DDSurface::JoinShift(const RECT& d, const RECT& s) {
     const int dx = d.left - s.left, dy = d.top - s.top;
     RECT& p = g_shift.d;
     if (g_shift.s == this && g_shift.dx == dx && g_shift.dy == dy && p.top == d.top && p.bottom == d.bottom) {
-        if (dx <= 0 && d.left == p.right) { p.right = d.right; return true; }
-        if (dx >= 0 && d.right == p.left) { p.left = d.left; return true; }
+        // strips may overlap by up to the distance (the technology tree's do, by
+        // 1 px): both then write the same there, from columns not yet written
+        if (dx <= 0 && d.left <= p.right && p.right - d.left <= -dx && d.left >= p.left && d.right >= p.right) { p.right = d.right; return true; }
+        if (dx >= 0 && d.right >= p.left && d.right - p.left <= dx && d.right <= p.right && d.left <= p.left) { p.left = d.left; return true; }
     }
     FlushShift();
     g_shift.s = this; g_shift.d = d; g_shift.dx = dx; g_shift.dy = dy;
@@ -454,6 +457,7 @@ HRESULT DDSurface::Blt(LPRECT dstRect, LPDIRECTDRAWSURFACE srcI, LPRECT srcRect,
     // boundary, treated like Flip() for pacing.
     if (IsPrimary()) {
         bool frame = (int64_t)(d.right - d.left) * (d.bottom - d.top) * 2 >= (int64_t)w_ * h_;
+        Patches::TrackScreen();   // dialogs are copied on their own
         if (frame) Patches::TraceCamera();
         if (exactRows) { if (!exactRows->empty()) MarkPrimaryRows(*exactRows, h_); }
         else MarkPrimaryDirty(d.top, d.bottom, false);
@@ -642,6 +646,17 @@ HRESULT DDSurface::Unlock(LPVOID) {
 HRESULT DDSurface::UpdateOverlay(LPRECT, LPDIRECTDRAWSURFACE, LPRECT, DWORD, LPDDOVERLAYFX) { return DDERR_NOTAOVERLAYSURFACE; }
 HRESULT DDSurface::UpdateOverlayDisplay(DWORD) { return DDERR_NOTAOVERLAYSURFACE; }
 HRESULT DDSurface::UpdateOverlayZOrder(DWORD, LPDIRECTDRAWSURFACE) { return DDERR_NOTAOVERLAYSURFACE; }
+
+bool PrimaryIsBlank() {
+    Lock_ l;
+    DDSurface::FlushShift();
+    const DDSurface* p = State().primary;
+    if (!p || !p->bits_) return false;
+    const uint8_t* first = p->bits_;
+    if (memcmp(first, first + 1, p->w_ - 1)) return false;
+    for (int y = 1; y < p->h_; y++) if (memcmp(first, first + (size_t)y * p->pitch_, p->w_)) return false;
+    return true;
+}
 
 bool SnapshotPrimary(Frame& out) {
     Lock_ l;

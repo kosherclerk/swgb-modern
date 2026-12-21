@@ -9,6 +9,7 @@
 #include "hook.h"
 #include "capture.h"
 #include "zoom.h"
+#include "patches.h"
 #include <windowsx.h>
 #include <algorithm>
 
@@ -20,7 +21,7 @@ WNDPROC g_gameProc = nullptr;
 int g_gw = 800, g_gh = 600;
 // Zoom: the game runs larger than what is shown; window sizing, fonts and
 // mouse mapping work with the shown (display) size.
-bool Zoomed() { return Zoom::On() && g_gw == Zoom::InternalW() && g_gh == Zoom::InternalH(); }
+bool Zoomed() { return Zoom::Splits(g_gw, g_gh); }
 int ShownW() { return Zoomed() ? Zoom::DisplayW() : g_gw; }
 int ShownH() { return Zoomed() ? Zoom::DisplayH() : g_gh; }
 bool g_windowed = false;
@@ -146,7 +147,8 @@ void ApplyWindowMode() {
         SetWindowLongW(g_hwnd, GWL_STYLE, WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN);
         SetWindowLongW(g_hwnd, GWL_EXSTYLE, WS_EX_APPWINDOW);
         RECT r = mi.rcMonitor;
-        pSetWindowPos(g_hwnd, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+        // a screen change while the player is in another program must not cover it
+        pSetWindowPos(g_hwnd, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW | (g_active ? 0 : SWP_NOACTIVATE | SWP_NOZORDER));
     } else {
         int ww = CfgInt("Display", "WindowWidth", 0), wh = CfgInt("Display", "WindowHeight", 0);
         RECT work = mi.rcWork;
@@ -167,6 +169,31 @@ void ApplyWindowMode() {
         pSetWindowPos(g_hwnd, HWND_NOTOPMOST, x, y, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
     }
     ApplyCursorClip();
+}
+
+// Focus at start. Windows gives a new window the focus only if nothing else
+// took it in the meantime, and the launcher closing or minimising hands it to
+// the window behind. Asked for until we have it, for the first seconds only.
+constexpr UINT_PTR kFocusTimer = 0x5157;
+int g_focusTries = 0;
+void TakeFocus() {
+    const HWND front = GetForegroundWindow();
+    if (front == g_hwnd || ++g_focusTries > 12) {
+        LOG("focus at start: %s (attempt %d)", front == g_hwnd ? "ok" : "not given", g_focusTries);
+        KillTimer(g_hwnd, kFocusTimer);
+        return;
+    }
+    if (!SetForegroundWindow(g_hwnd) || GetForegroundWindow() != g_hwnd) {
+        // refused: allowed again while sharing the input queue of the window in
+        // front (never with a program that does not respond: we would hang too)
+        const DWORD other = front ? GetWindowThreadProcessId(front, nullptr) : 0, self = GetCurrentThreadId();
+        if (other && other != self && !IsHungAppWindow(front) && AttachThreadInput(self, other, TRUE)) {
+            BringWindowToTop(g_hwnd);
+            SetForegroundWindow(g_hwnd);
+            AttachThreadInput(self, other, FALSE);
+        }
+    }
+    pSetTimer(g_hwnd, kFocusTimer, 250, nullptr);
 }
 
 // --------------------------------------------------------------- hooks
@@ -311,6 +338,7 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         n++;
         if (GetTickCount() - t0 >= 5000) { LOG("WM_TIMER(1): %.1f/s", n * 1000.0 / (GetTickCount() - t0)); n = 0; t0 = GetTickCount(); }
     }
+    if (msg == WM_TIMER && wp == kFocusTimer) { TakeFocus(); return 0; }
     if (msg == WM_APP + 0x5157) { // settings changed on disk
         g_windowed = CfgStr("Display", "Mode", "borderless") == "windowed";
         g_lockCursor = CfgBool("Display", "LockCursor", true);
@@ -358,6 +386,14 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_ACTIVATEAPP:
         g_active = wp != 0;
         ApplyCursorClip();
+        // Switching to another program: open the game's menu, which pauses a
+        // single-player game. Only over the bare battlefield (F10 would close
+        // an open menu).
+        if (!wp && CfgBool("Fixes", "PauseOnFocusLoss", true) && Patches::OnBattlefield()) {
+            LOG("focus lost: opening the game menu");
+            PostMessageA(h, WM_SYSKEYDOWN, VK_F10, 0x00440001);
+            PostMessageA(h, WM_SYSKEYUP, VK_F10, (LPARAM)0xC0440001);
+        }
         break;
     case WM_ACTIVATE:
         ApplyCursorClip();
@@ -415,6 +451,7 @@ void Window::Attach(HWND hwnd) {
     g_hwnd = hwnd;
     g_gameProc = (WNDPROC)SetWindowLongPtrA(hwnd, GWLP_WNDPROC, (LONG_PTR)SubclassProc);
     ApplyWindowMode();
+    TakeFocus();
 }
 
 void Window::SetGameSize(int w, int h) {

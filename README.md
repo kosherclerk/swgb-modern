@@ -60,6 +60,7 @@ All settings are in `Game\SWGBModern.ini` (edited by the launcher; manual edits 
 | `[Display] Sharpness` | `0`-`100`, for `fsr` |
 | `[Display] ScaleMode` | `aspect`, `integer`, `stretch` |
 | `[Widescreen] PanelStyle` | `stretch`, `center` |
+| `[Fixes] PauseOnFocusLoss` | `1`: switching to another program opens the game menu |
 | `[Fixes] SmoothScroll / ScrollSpeedPct` | `1` / `80` |
 | `[Fixes] GameFPS` | battlefield redraw rate (original 20) |
 | `[Audio] Resampler` | `sinc`, `cubic`, `linear` |

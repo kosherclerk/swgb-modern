@@ -245,3 +245,43 @@ class Session:
         time.sleep(1.2)
         key(0x0D); time.sleep(.8)                 # Objectives: OK
         return self
+
+
+class Film:
+    """Records small pictures of the screen with their times while the game is
+    driven (with Film() as f: ...); f.shots = [(seconds, Image)], changed ones only."""
+    def __init__(self, w=480, h=270):
+        self.w, self.h, self.shots, self.end = w, h, [], False
+
+    def small(self):
+        screen = C.c_void_p(user.GetDC(None)); dc = C.c_void_p(gdi.CreateCompatibleDC(screen))
+        info = struct.pack('<IiiHHIIiiII', 40, self.w, -self.h, 1, 32, 0, 0, 0, 0, 0, 0); bits = C.c_void_p()
+        bmp = C.c_void_p(gdi.CreateDIBSection(dc, info, 0, C.byref(bits), None, 0)); old = C.c_void_p(gdi.SelectObject(dc, bmp))
+        gdi.SetStretchBltMode(dc, 3)
+        gdi.StretchBlt(dc, 0, 0, self.w, self.h, screen, 0, 0, SW, SH, 0x00CC0020); gdi.GdiFlush()
+        data = C.string_at(bits, self.w * self.h * 4)
+        gdi.SelectObject(dc, old); gdi.DeleteObject(bmp); gdi.DeleteDC(dc); user.ReleaseDC(None, screen)
+        return Image(self.w, self.h, data)
+
+    def run(self):
+        while not self.end:
+            p = self.small(); t = time.time() - self.t0
+            if not self.shots or p.data != self.shots[-1][1].data: self.shots.append((t, p))
+            time.sleep(.03)
+
+    def __enter__(self):
+        import threading
+        self.t0 = time.time(); self.thread = threading.Thread(target=self.run); self.thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.end = True; self.thread.join()
+
+    def sheet(self, name, a=0, b=1e9, cols=5):
+        """the shots between a and b seconds, side by side; prints their times"""
+        s = [x for x in self.shots if a <= x[0] <= b]
+        rows = (len(s) + cols - 1) // cols; blank = bytes(self.w * 4)
+        out = b''.join(b''.join(s[r * cols + c][1].data[y * self.w * 4:(y + 1) * self.w * 4] if r * cols + c < len(s) else blank for c in range(cols))
+                       for r in range(rows) for y in range(self.h))
+        print(name, [round(x[0], 2) for x in s])
+        return Image(self.w * cols, self.h * rows, out).save(name)

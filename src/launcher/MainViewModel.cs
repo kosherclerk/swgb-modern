@@ -144,6 +144,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int Sharpness { get => _sharpness; set => Set(ref _sharpness, Math.Clamp(value, 0, 100)); }
     private bool _vsync = true, _lockCursor = true;
     public bool VSync { get => _vsync; set => Set(ref _vsync, value); }
+    private bool _pauseOnFocusLoss = true;
+    public bool PauseOnFocusLoss { get => _pauseOnFocusLoss; set => Set(ref _pauseOnFocusLoss, value); }
     public bool LockCursor { get => _lockCursor; set => Set(ref _lockCursor, value); }
     private int _maxFps;
     public int MaxFps { get => _maxFps; set => Set(ref _maxFps, value); }
@@ -298,6 +300,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         VSync = ini.GetBool("Display", "VSync", true);
         MaxFps = ini.GetInt("Display", "MaxFPS", 0);
         LockCursor = ini.GetBool("Display", "LockCursor", true);
+        PauseOnFocusLoss = ini.GetBool("Fixes", "PauseOnFocusLoss", true);
         CustomWidth = ini.GetInt("Display", "GameWidth", 1920);
         CustomHeight = ini.GetInt("Display", "GameHeight", 1080);
         PanelStyle = Pick(PanelStyles, ini.GetString("Widescreen", "PanelStyle", "stretch"), "stretch");
@@ -362,6 +365,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ini.Set("Display", "VSync", VSync);
         ini.Set("Display", "MaxFPS", MaxFps);
         ini.Set("Display", "LockCursor", LockCursor);
+        ini.Set("Fixes", "PauseOnFocusLoss", PauseOnFocusLoss);
         bool widescreen = ResolutionMode != "classic";
         var (w, h) = EffectiveResolution();
         ini.Set("Display", "GameWidth", widescreen ? w : 0);

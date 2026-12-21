@@ -170,6 +170,7 @@
               <TextBox Width="70" Text="{Binding MaxFps, UpdateSourceTrigger=PropertyChanged}"/>
             </StackPanel>
             <CheckBox Content="Keep the mouse inside the game while it is focused" IsChecked="{Binding LockCursor}" Margin="0,8,0,0"/>
+            <CheckBox Content="Open the game menu when you switch to another program (pauses single player)" IsChecked="{Binding PauseOnFocusLoss}"/>
           </StackPanel>
         </ScrollViewer>
       </TabItem>

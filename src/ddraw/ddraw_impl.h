@@ -168,6 +168,7 @@ DDState& State();
 // Copies changed rows of the front buffer (+palette) into `out` and sets its
 // dirty range. Returns false if there is no primary surface yet.
 bool SnapshotPrimary(struct Frame& out);
+bool PrimaryIsBlank();   // every pixel of the front buffer has the same colour
 DDSurface* SurfaceFromDC(HDC dc);
 void MarkPrimaryDirty(int y0, int y1, bool palette);
 
