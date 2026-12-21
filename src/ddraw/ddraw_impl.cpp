@@ -218,12 +218,17 @@ DDSurface::DDSurface(int w, int h, DWORD caps) : w_(w), h_(h), caps_(caps) {
     State().surfaces.push_back(this);
 }
 
+// a picture shift not done yet, see DDSurface::JoinShift
+struct Shift { DDSurface* s = nullptr; RECT d = {}; int dx = 0, dy = 0; };
+static Shift g_shift;
+
 DDSurface::~DDSurface() {
     {
         Lock_ l;
         auto& v = State().surfaces;
         v.erase(std::remove(v.begin(), v.end(), this), v.end());
         if (State().primary == this) State().primary = nullptr;
+        if (g_shift.s == this) g_shift.s = nullptr;
     }
     TextOverlay::Forget(this);
     if (pal_) pal_->Release();
@@ -316,6 +321,34 @@ static void CopyRect(uint8_t* db, int dp, const RECT& d, const uint8_t* sb, int 
     }
 }
 
+// When the camera moves, the engine shifts its picture in place as a row of
+// vertical strips, 16 px wide and as tall as the battlefield: 60-90 blits per
+// frame, each touching every row. Strips that continue each other are joined
+// and done as one copy, a row at a time (the same result: a strip never reads
+// what an earlier one of the row wrote). Anything else that looks at a surface
+// calls FlushShift() first; nothing is joined while the game holds a lock or a DC.
+void DDSurface::FlushShift() {
+    if (!g_shift.s) return;
+    DDSurface* t = g_shift.s;
+    g_shift.s = nullptr;
+    const RECT d = g_shift.d, s = {d.left - g_shift.dx, d.top - g_shift.dy, d.right - g_shift.dx, d.bottom - g_shift.dy};
+    CopyRect(t->bits_, t->pitch_, d, t->bits_, t->pitch_, s, true);
+}
+
+// d, s: a clipped plain copy of a surface onto itself. False: not joinable.
+bool DDSurface::JoinShift(const RECT& d, const RECT& s) {
+    if (IsPrimary() || dcOut_ > 0 || locks_ > 0) return false;
+    const int dx = d.left - s.left, dy = d.top - s.top;
+    RECT& p = g_shift.d;
+    if (g_shift.s == this && g_shift.dx == dx && g_shift.dy == dy && p.top == d.top && p.bottom == d.bottom) {
+        if (dx <= 0 && d.left == p.right) { p.right = d.right; return true; }
+        if (dx >= 0 && d.right == p.left) { p.left = d.left; return true; }
+    }
+    FlushShift();
+    g_shift.s = this; g_shift.d = d; g_shift.dx = dx; g_shift.dy = dy;
+    return true;
+}
+
 // 1:1 copy to the screen surface that writes only what changed and reports
 // the changed rows (see CopyRowIfChanged).
 // With the text layer, rows holding visible texts are copied with the texts
@@ -376,6 +409,7 @@ HRESULT DDSurface::Blt(LPRECT dstRect, LPDIRECTDRAWSURFACE srcI, LPRECT srcRect,
     const std::vector<int>* exactRows = nullptr;   // screen blits: the rows that changed
     {
         Lock_ l;
+        if (src != this || (flags & DDBLT_COLORFILL)) FlushShift();
         if (flags & DDBLT_COLORFILL) {
             uint8_t c = fx ? (uint8_t)fx->dwFillColor : 0;
             RECT s = d;
@@ -395,6 +429,10 @@ HRESULT DDSurface::Blt(LPRECT dstRect, LPDIRECTDRAWSURFACE srcI, LPRECT srcRect,
             bool mirLR = fx && (flags & DDBLT_DDFX) && (fx->dwDDFX & DDBLTFX_MIRRORLEFTRIGHT);
             bool mirUD = fx && (flags & DDBLT_DDFX) && (fx->dwDDFX & DDBLTFX_MIRRORUPDOWN);
             bool plain = !stretch && !key.on && !mirLR && !mirUD;
+            if (src == this) {
+                if (plain && JoinShift(d, s)) return DD_OK;
+                FlushShift();
+            }
             if (plain && IsPrimary() && src != this) {
                 // texts go to the text layer instead (HD text, zoom)
                 bool patched = TextOverlay::Prepare(src, d, s, w_, h_);
@@ -460,6 +498,7 @@ HRESULT DDSurface::Flip(LPDIRECTDRAWSURFACE, DWORD) {
     if (!IsPrimary() || chain_.size() < 2) return DDERR_NOTFLIPPABLE;
     {
         Lock_ l;
+        FlushShift();
         // rotate contents: front <- back1 <- back2 ... <- front
         for (size_t i = 0; i + 1 < chain_.size(); i++) chain_[i]->SwapContents(chain_[i + 1]);
         for (auto* s : chain_) s->SyncColorTable();
@@ -497,6 +536,7 @@ HRESULT DDSurface::GetColorKey(DWORD flags, LPDDCOLORKEY k) {
 HRESULT DDSurface::GetDC(HDC* out) {
     if (!out) return DDERR_INVALIDPARAMS;
     if (!dc_) return DDERR_CANTCREATEDC;
+    { Lock_ l; FlushShift(); }
     SyncColorTable();
     dcOut_++;
     *out = dc_;
@@ -548,6 +588,7 @@ HRESULT DDSurface::IsLost() { return DD_OK; }
 HRESULT DDSurface::Lock(LPRECT r, LPDDSURFACEDESC d, DWORD, HANDLE) {
     if (!d) return DDERR_INVALIDPARAMS;
     DWORD sz = d->dwSize ? d->dwSize : sizeof(DDSURFACEDESC);
+    { Lock_ l; FlushShift(); locks_++; }
     DDSURFACEDESC t;
     FillDesc(&t);
     t.dwFlags |= DDSD_LPSURFACE;
@@ -594,6 +635,7 @@ HRESULT DDSurface::SetPalette(LPDIRECTDRAWPALETTE p) {
     return DD_OK;
 }
 HRESULT DDSurface::Unlock(LPVOID) {
+    { Lock_ l; if (locks_ > 0) locks_--; }
     if (IsPrimary()) { MarkPrimaryDirty(0, h_, false); NotifyPrimaryChanged(false); }
     return DD_OK;
 }
@@ -714,6 +756,7 @@ HRESULT DDraw::DuplicateSurface(LPDIRECTDRAWSURFACE src, LPDIRECTDRAWSURFACE* ou
     auto* s = (DDSurface*)src;
     if (!s || !out) return DDERR_INVALIDPARAMS;
     auto* d = new DDSurface(s->w_, s->h_, s->caps_ & ~DDSCAPS_PRIMARYSURFACE);
+    DDSurface::FlushShift();
     memcpy(d->bits_, s->bits_, (size_t)s->pitch_ * s->h_);
     d->hasSrcKey_ = s->hasSrcKey_; d->srcKeyLo_ = s->srcKeyLo_; d->srcKeyHi_ = s->srcKeyHi_;
     *out = d;

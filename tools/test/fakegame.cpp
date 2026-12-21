@@ -96,6 +96,33 @@ static void drawTip() {
     drawTextGdi(tip);
 }
 
+// The engine scrolls by copying strips of a surface onto itself; ddraw.dll joins
+// them. Random runs of strips (in order, against it, with gaps, mixed with
+// other access) must give what copying them one at a time gives.
+static int shiftTest() {
+    std::vector<BYTE> want(W * H), row(W * H);
+    { Pix p(aux); for (int i = 0; i < W * H; i++) p.at(i % W, i / W) = want[i] = (BYTE)rnd(256); }
+    int wrong = 0;
+    for (int run = 0; run < 1500; run++) {
+        int dx = rnd(49) - 24, dy = rnd(3) ? 0 : rnd(33) - 16, w = 1 + rnd(24), top = 30 + rnd(60), h = 20 + rnd(300), n = 1 + rnd(24);
+        bool right = rnd(8) ? dx <= 0 : dx > 0;
+        int x = right ? 30 : W - 30 - w;
+        for (int i = 0; i < n && x >= 26 && x + w <= W - 26; i++, x += right ? w : -w) {
+            if (rnd(40) == 0) x += right ? 1 : -1;                              // a gap
+            RECT d = {x, top, x + w, top + h}, s = {x - dx, top - dy, x + w - dx, top + h - dy};
+            aux->Blt(&d, aux, &s, DDBLT_WAIT, nullptr);
+            for (int y = 0; y < h; y++) memcpy(&row[y * w], &want[(s.top + y) * W + s.left], w);
+            for (int y = 0; y < h; y++) memcpy(&want[(top + y) * W + x], &row[y * w], w);
+            if (rnd(60) == 0) { DDBLTFX fx = {}; fx.dwSize = sizeof(fx); fx.dwFillColor = 7; RECT f = {50, 50, 90, 90}; aux->Blt(&f, nullptr, nullptr, DDBLT_COLORFILL, &fx); for (int y = 50; y < 90; y++) memset(&want[y * W + 50], 7, 40); }
+        }
+        if (rnd(3)) continue;                                                   // straight on to the next run
+        Pix p(aux); bool same = true;
+        for (int y = 0; y < H && same; y++) same = !memcmp(&p.at(0, y), &want[y * W], W);
+        if (!same) { wrong++; for (int y = 0; y < H; y++) memcpy(&want[y * W], &p.at(0, y), W); }
+    }
+    return wrong;
+}
+
 int main(int argc, char** argv) {
     int steps = argc > 1 ? atoi(argv[1]) : 2000;
     rngState = argc > 2 ? (unsigned)atoi(argv[2]) : 1;
@@ -131,6 +158,7 @@ int main(int argc, char** argv) {
         DDCOLORKEY ck = {1, 1}; panels[i].s->SetColorKey(DDCKEY_SRCBLT, &ck);
         panels[i].x = 370; panels[i].y = apart ? 60 + i * 158 : 100 + i * 23; panels[i].on = false;
     }
+    if (int bad = shiftTest()) { printf("FAIL shifts in place: %d of 1500 differ\n", bad); fflush(stdout); TerminateProcess(GetCurrentProcess(), 1); }
     drawMap({0, 0, W, H});
     long long ghostPx = 0, ghostSteps = 0, badTexts = 0, textPx = 0, lowPx = 0, dirtPx = 0; int firstBad = -1; const char* op = ""; char firstOp[64] = "";
     for (int step = 0; step < steps; step++) {

@@ -70,6 +70,9 @@ public:
     HGDIOBJ oldBmp_ = nullptr;
     HDC dc_ = nullptr;
     int dcOut_ = 0;
+    int locks_ = 0;           // Lock() calls not yet undone
+    static void FlushShift();                      // does a joined picture shift now (see ddraw_impl.cpp)
+    bool JoinShift(const RECT& d, const RECT& s);
     DDPalette* pal_ = nullptr;
     DDClipper* clipper_ = nullptr;
     bool hasSrcKey_ = false;
