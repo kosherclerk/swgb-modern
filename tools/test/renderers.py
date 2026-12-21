@@ -1,0 +1,71 @@
+"""Every renderer must show the same picture, and the game must quit cleanly.
+For each renderer: the main menu (HD text on) in three filters, switched while
+the game runs, compared pixel by pixel with the reference (Direct3D 11); windowed
+mode and Alt+Enter; then Exit from the menu - the process must end by itself,
+without a crash dump.   usage: renderers.py [names...]"""
+import os
+import pickle
+import sys
+import time
+
+from gamelib import GAME, OUT, SH, SW, Session, grab, ini_with, key, move
+
+names = sys.argv[1:] or ['d3d11', 'software', 'd3d10', 'd3d12', 'opengl', 'vulkan']
+REF = os.path.join(OUT, 'reference.pickle')
+failed = 0
+
+
+def differ(a, b, limit):
+    """part of the pixels that differ by more than limit (0-255), in %"""
+    if a.data == b.data:
+        return 0.0
+    n = bad = 0
+    for i in range(0, len(a.data), 4 * 13):          # every 13th pixel
+        n += 1
+        bad += max(abs(a.data[i] - b.data[i]), abs(a.data[i + 1] - b.data[i + 1]), abs(a.data[i + 2] - b.data[i + 2])) > limit
+    return bad * 100.0 / n
+
+
+def dumps():
+    d = os.path.join(GAME, 'CrashDumps')
+    return set(os.listdir(d)) if os.path.isdir(d) else set()
+
+
+reference = pickle.load(open(REF, 'rb')) if os.path.exists(REF) and names[0] != 'd3d11' else {}
+for name in names:
+    before, notes, ok = dumps(), [], True
+    with Session(Display__Renderer=name, Display__Filter='nearest', Enhancements__HDText=1) as s:
+        used = [l for l in s.log().splitlines() if 'Renderer: using' in l][-1].split('using ')[1]
+        ok &= 'fallback' not in used
+        ini = os.path.join(GAME, 'SWGBModern.ini')
+        for f in ('nearest', 'sharp', 'bilinear'):
+            text = ini_with(open(ini, encoding='utf-8').read(), {'Display.Filter': f})
+            open(ini + '.new', 'w', encoding='utf-8').write(text)
+            for _ in range(20):                      # in one step: the game may be reading it
+                try: os.replace(ini + '.new', ini); break
+                except PermissionError: time.sleep(.05)
+            time.sleep(1.3)
+            pic = grab()
+            if name == 'd3d11': reference[f] = (pic.w, pic.h, pic.data)
+            elif f in reference:
+                from gamelib import Image
+                d = differ(pic, Image(*reference[f]), 2 if f != 'bilinear' else 12)
+                notes.append('%s %.2f%%' % (f, d)); ok &= d < 0.3 or (name == 'software' and f != 'nearest')   # GDI only approximates the other two
+                if d >= 0.3: pic.save('%s_%s.png' % (name, f))
+        for n in range(2):                           # windowed and back
+            key(0x12, True); key(0x0D); key(0x12, False); time.sleep(1.3)
+            if n == 0: windowed = grab().data != pic.data
+        back = differ(grab(), pic, 12)
+        notes.append('windowed %s, back %.2f%%' % ('yes' if windowed else 'NO', back)); ok &= windowed and back < (1 if name == 'software' else 0.3)
+        s.menu(54, 567)                              # Exit
+        for _ in range(60):
+            if s.p.poll() is not None: break
+            time.sleep(.1)
+        code, log = s.p.poll(), s.log()
+        clean = code is not None and 'CRASH' not in log and 'present failed' not in log and dumps() == before
+        notes.append('quit clean' if clean else 'QUIT: exit code %s%s' % (code, ', crashed' if 'CRASH' in log or dumps() != before else ''))
+        ok &= clean
+    failed += not ok
+    print('%-5s %-9s [%s] %s' % ('ok' if ok else 'FAIL', name, used, ', '.join(notes)), flush=True)
+if 'd3d11' in names: pickle.dump(reference, open(REF, 'wb'))
+sys.exit(1 if failed else 0)

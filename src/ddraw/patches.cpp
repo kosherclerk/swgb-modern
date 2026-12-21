@@ -6,6 +6,7 @@
 #include "effects.h"
 #include <vector>
 #include <algorithm>
+#include <math.h>
 
 namespace swgbm {
 namespace {
@@ -129,19 +130,31 @@ void ApplyFrameRate(const ExeLayout& L) {
         std::max<uint32_t>(10, view), c ? "ok" : "skipped", view, a ? "ok" : "skipped", map, b ? "ok" : "skipped");
 }
 
-// Smooth camera. Three things made scrolling jump:
-//  - the scroll routines (mouse at the screen edge, arrow keys) compute the
-//    distance as elapsed / scroll interval, then round it DOWN to a multiple
-//    of half a tile and only remember the time when they moved: half a tile
-//    (48 px) about every 50 ms whatever the frame rate. The rounding is
-//    skipped, so the camera moves the exact distance every frame (scaled by
-//    ScrollSpeedPct, since the rounding used to lose some distance);
-//  - the first frame of a scroll jumped a whole tile; now a small fraction;
-//  - the map view shifts its already drawn image in steps of 8 px and keeps
-//    the rest as an offset (it keeps the screen-anchored fog checkerboard
-//    aligned; smaller steps leave seams in it). With smooth fog there is no
-//    checkerboard, so the view moves in 1 px steps.
+// Smooth camera. The scroll routines (mouse at the screen edge, arrow keys)
+// compute a distance in tiles from the elapsed milliseconds, rounded down to
+// half tiles: 48 px about every 50 ms whatever the frame rate. Replaced by a
+// distance that is the same whole number of pixels for every displayed frame:
+// anything tied to the millisecond clock (16 or 17 ms per frame) or to
+// fractions of a pixel shows as jitter.
+//  - One axis of the map moves 96 px per tile of distance, on screen, for both
+//    routines and both directions.
+//  - The map view shifts its already drawn image in steps of 8 px and keeps
+//    the rest for later, so the screen-anchored fog checkerboard stays
+//    aligned. The pattern repeats every 2 px, so steps of 2 px do; smooth fog
+//    has no pattern (1 px).
 float g_scrollStart = 0.1f, g_scrollScale = 0.80f;
+double g_framePeriod = 1000.0 / 60;   // ms between displayed game frames
+int g_viewStep = 1;                   // px
+
+extern "C" float __cdecl SwgbmScrollDistance(float ratio, int intervalMs) {
+    const double elapsed = (double)ratio * intervalMs;
+    if (intervalMs <= 0 || elapsed < g_framePeriod * 0.6) return 0;   // once per frame: not moved, the time keeps counting
+    const double frames = std::max(1.0, std::min(4.0, floor(elapsed / g_framePeriod + 0.5)));
+    const double px = 96.0 * g_scrollScale * g_framePeriod / intervalMs;
+    const double step = std::max(1.0, floor(px / g_viewStep + 0.5)) * g_viewStep;
+    g_scrollStart = (float)(step / 96.0);   // the first frame of a scroll moves the same
+    return (float)(frames * step / 96.0);
+}
 
 // ftol replacement that rounds DOWN (the CRT's rounds toward zero). The map
 // view turns the camera's position inside its tile into a pixel offset along
@@ -151,11 +164,17 @@ float g_scrollStart = 0.1f, g_scrollScale = 0.80f;
 // crossed such a line: a wobble across the scroll direction, "stairs" when
 // scrolling diagonally. Same calling convention as the CRT's _ftol (value in
 // st0, popped; result in edx:eax).
-extern "C" void SwgbmFloorFtol();
+extern "C" {
+void SwgbmFloorFtol();
+uint8_t* SwgbmMapView = nullptr;       // the map view whose offsets were computed last
+float SwgbmViewBias = 0.125f;          // keeps positions that are whole pixels away from the rounding edge
+}
 __asm__(
     ".text\n"
     ".globl _SwgbmFloorFtol\n"
     "_SwgbmFloorFtol:\n"
+    "    movl %esi, _SwgbmMapView\n"
+    "    fadds _SwgbmViewBias\n"
     "    subl $12, %esp\n"
     "    fnstcw (%esp)\n"
     "    movw (%esp), %ax\n"
@@ -170,6 +189,56 @@ __asm__(
     "    addl $12, %esp\n"
     "    ret\n");   // rounding mode 01 = down
 
+// The view's vertical position is taken from the map tile under the camera:
+// the tile's place on screen plus its elevation, which gives the same as flat
+// ground - except on slopes, whose tiles are placed half a tile higher or
+// lower. Scrolling over hills, the whole picture hopped 24 px up and down each
+// time the camera crossed a slope. The flat position follows from the tile's
+// coordinates alone; its origin is the one most tiles of the map agree on.
+extern "C" int __cdecl SwgbmFlatY(const uint8_t* view, int y) {
+    auto s16 = [&](int off) { int16_t v; memcpy(&v, view + off, 2); return (int)v; };
+    const uint8_t* map; memcpy(&map, view + 0x110, 4);
+    const int tx = s16(0x12E), ty = s16(0x130), half = s16(0x11A), rise = s16(0x11C);
+    static const uint8_t* lastMap = nullptr; static uint8_t* const* lastRows = nullptr;
+    static int origin = 0, age = 0; static bool known = false;
+    if (!map) return y;
+    uint8_t* const* rows; memcpy(&rows, map + 0xBF18, 4);
+    if (map != lastMap || rows != lastRows || !known || ++age > 2000) {
+        lastMap = map; lastRows = rows; age = 0; known = false;
+        float w, h; memcpy(&w, map + 0xBF24, 4); memcpy(&h, map + 0xBF28, 4);   // map size in tiles
+        if (!rows || !(w >= 8 && w <= 1000 && h >= 8 && h <= 1000)) return y;
+        int value[256], n = 0;
+        for (int i = 0; i < 16; i++)
+            for (int j = 0; j < 16; j++) {
+                const int x = (int)(w * (i + 0.5f) / 16), yy = (int)(h * (j + 0.5f) / 16);
+                const uint8_t* t = rows[yy] + x * 32;
+                int16_t py; memcpy(&py, t + 2, 2);
+                value[n++] = py + t[6] * rise - (yy - x) * half;
+            }
+        std::sort(value, value + n);
+        int best = 0;
+        for (int i = 0, run = 0; i < n; i++) { run = i && value[i] == value[i - 1] ? run + 1 : 1; if (run > best) { best = run; origin = value[i]; } }
+        known = best * 3 >= n;   // otherwise not the layout expected: left alone
+    }
+    const int flat = origin + (ty - tx) * half;
+    return known && abs(flat - y) <= 2 * abs(half) ? flat : y;
+}
+extern "C" void SwgbmFlatYStub();      // edx = rise, ebx = elevation, ecx = tile y, esi = view; result in edx
+__asm__(
+    ".text\n"
+    ".globl _SwgbmFlatYStub\n"
+    "_SwgbmFlatYStub:\n"
+    "    imull %ebx, %edx\n"
+    "    addl %ecx, %edx\n"
+    "    pushl %eax\n"
+    "    pushl %edx\n"
+    "    pushl %esi\n"
+    "    call _SwgbmFlatY\n"
+    "    addl $8, %esp\n"
+    "    movl %eax, %edx\n"
+    "    popl %eax\n"
+    "    ret\n");
+
 void ApplyViewRounding(const ExeLayout& L) {
     // "faddp; sub ebx,ecx; mov [esi+128h],bx; call ftol" ... "fsubp; call ftol"
     static const uint8_t a[] = {0xDE, 0xC1, 0x2B, 0xD9, 0x66, 0x89, 0x9E, 0x28, 0x01, 0x00, 0x00, 0xE8};
@@ -181,33 +250,51 @@ void ApplyViewRounding(const ExeLayout& L) {
         int32_t rel = (int32_t)((uintptr_t)&SwgbmFloorFtol - (call + 5));
         n += PatchBytes((void*)(call + 1), &rel, 4) ? 1 : 0;
     }
-    LOG("view rounding: camera offsets rounded down (%d of 2)", n);
+    static const uint8_t tileY[] = {0x0F, 0xAF, 0xD3, 0x03, 0xD1};   // imul edx,ebx; add edx,ecx
+    bool flat = false;
+    if (PatchCheck(m + 0x95, tileY, sizeof(tileY))) {
+        uint8_t call[5] = {0xE8};
+        int32_t rel = (int32_t)((uintptr_t)&SwgbmFlatYStub - (m + 0x95 + 5));
+        memcpy(call + 1, &rel, 4);
+        flat = PatchBytes((void*)(m + 0x95), call, sizeof(call));
+    }
+    LOG("view position: offsets rounded down (%d of 2), slopes %s", n, flat ? "ignored" : "not found");
 }
 
 void ApplySmoothScroll(const ExeLayout& L) {
     if (!CfgBool("Fixes", "SmoothScroll", true)) return;
-    g_scrollStart = std::max(0.02f, std::min(1.0f, CfgInt("Fixes", "ScrollStartPct", 10) / 100.0f));
+    DEVMODEW dm = {};
+    dm.dmSize = sizeof(dm);
+    double hz = std::max(20, std::min(100, CfgInt("Fixes", "GameFPS", 60)));
+    if (EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency >= 30 && dm.dmDisplayFrequency < hz) hz = dm.dmDisplayFrequency;
+    g_framePeriod = 1000.0 / hz;
     g_scrollScale = std::max(0.25f, std::min(4.0f, CfgInt("Fixes", "ScrollSpeedPct", 80) / 100.0f));
     // Each site: the distance calculation ("fildll elapsed; fidivl interval;
     // fld st0; call ftol" then rounding to half tiles), the "fld [1.0]" of the
     // first step, and the clamp the rounded value flows into. The rounding is
-    // replaced by a jump to a stub that scales the exact distance and continues
-    // at the clamp.
-    struct Site { uintptr_t calc; const uint8_t* bytes; size_t len; int firstStep, clamp; };
+    // replaced by a jump to a stub that calls SwgbmScrollDistance and continues
+    // at the clamp (which skips the move for 0).
+    struct Site { uintptr_t calc; const uint8_t* bytes; size_t len; int firstStep, clamp, interval; };
     static const uint8_t edge[] = {0xDF, 0x6C, 0x24, 0x10, 0x89, 0x44, 0x24, 0x10, 0x89, 0x4C, 0x24, 0x14, 0xDA, 0x74, 0x24, 0x10, 0xD9, 0xC0, 0xE8};
     static const uint8_t keys[] = {0xDF, 0x6C, 0x24, 0x14, 0x8B, 0x82, 0xD4, 0x08, 0x00, 0x00, 0x89, 0x4C, 0x24, 0x18, 0x89, 0x44, 0x24, 0x14,
                                    0xDA, 0x74, 0x24, 0x14, 0xD9, 0xC0, 0xE8};
-    const Site sites[] = {{L.scroll[0], edge, sizeof(edge), -0x16, 0x46}, {L.scroll[1], edge, sizeof(edge), -0x16, 0x46},
-                          {L.keyScroll, keys, sizeof(keys), -0x14, 0x4c}};
+    const Site sites[] = {{L.scroll[0], edge, sizeof(edge), -0x16, 0x46, 0x10}, {L.scroll[1], edge, sizeof(edge), -0x16, 0x46, 0x10},
+                          {L.keyScroll, keys, sizeof(keys), -0x14, 0x4c, 0x14}};
     int ok = 0;
     for (const Site& st : sites) {
         static const uint8_t fldStart[] = {0xD9, 0x05};
         const uintptr_t m = st.calc, fldSt0 = m + st.len - 3;   // "fld st0; call" ends the pattern
         if (!m || !PatchCheck(m, st.bytes, st.len) || !PatchCheck(m + st.firstStep, fldStart, 2)) continue;
-        auto stub = ExecAlloc(16);
-        uint32_t scaleAddr = (uint32_t)(uintptr_t)&g_scrollScale;
-        stub[0] = 0xD8; stub[1] = 0x0D; memcpy(stub + 2, &scaleAddr, 4);             // fmul dword [g_scrollScale]
-        stub[6] = 0xE9; int32_t back = (int32_t)((m + st.clamp) - ((uintptr_t)stub + 11)); memcpy(stub + 7, &back, 4);
+        // push interval; push ratio (st0); call; result in st0; on to the clamp
+        auto stub = ExecAlloc(32);
+        uint8_t* c = stub;
+        auto put = [&](std::initializer_list<uint8_t> bytes) { for (uint8_t v : bytes) *c++ = v; };
+        auto rel = [&](uintptr_t target) { int32_t r = (int32_t)(target - ((uintptr_t)c + 4)); memcpy(c, &r, 4); c += 4; };
+        put({0xFF, 0x74, 0x24, (uint8_t)st.interval});   // push dword [esp+interval]
+        put({0x83, 0xEC, 0x04, 0xD9, 0x1C, 0x24});       // sub esp,4; fstp dword [esp]
+        put({0xE8}); rel((uintptr_t)&SwgbmScrollDistance);
+        put({0x83, 0xC4, 0x08});                         // add esp,8
+        put({0xE9}); rel(m + st.clamp);
         uint8_t jmp[7] = {0xE9, 0, 0, 0, 0, 0x90, 0x90};                            // replaces "fld st0; call ftol"
         int32_t to = (int32_t)((uintptr_t)stub - (fldSt0 + 5)); memcpy(jmp + 1, &to, 4);
         uint32_t startAddr = (uint32_t)(uintptr_t)&g_scrollStart;
@@ -222,16 +309,27 @@ void ApplySmoothScroll(const ExeLayout& L) {
             PatchBytes((void*)(L.scrollAlign + 3), &j, 1);
             PatchBytes((void*)(L.scrollAlign + 43), &j, 1);
             how = "1 px";
-        } else how = "8 px (kept for the fog checkerboard)";
+        } else {                                                   // round to 2 instead of 8
+            const uint8_t one = 1, mask = 0xFE;
+            for (int o : {2, 14, 42, 54}) PatchBytes((void*)(L.scrollAlign + o), &one, 1);
+            for (int o : {17, 56}) PatchBytes((void*)(L.scrollAlign + o), &mask, 1);
+            g_viewStep = 2;
+            how = "2 px (the fog checkerboard's period)";
+        }
     }
     LOG("smooth scroll: %d of 3 scroll routines patched, view steps %s, speed %d%%", ok, how, (int)(g_scrollScale * 100 + 0.5f));
 }
+
+// [Debug] CameraTrace=1: the map view's pixel position at every screen copy,
+// for tools/test (camera.csv: ms, x, y).
+bool g_trace = false;
 
 void ApplyEngine(const ExeLayout& L) {
     LOG("engine patches for %s", L.name);
     ApplyFrameRate(L);
     ApplySmoothScroll(L);
     ApplyViewRounding(L);
+    g_trace = CfgBool("Debug", "CameraTrace", false);
     Effects::InstallEngineHooks(L.blitter, L.blitState);
     Zoom::Init();
     int W = Zoom::InternalW(), H = Zoom::InternalH();   // == GameWidth x GameHeight unless zooming
@@ -277,4 +375,17 @@ void Apply(GameExe exe) {
     else if (exe == GameExe::BaseGame) ApplyEngine(kBaseGame);
 }
 } // namespace Patches
+void Patches::TraceCamera() {
+    if (!g_trace || !SwgbmMapView) return;
+    static FILE* f = _wfopen((GameDir() + L"\\camera.csv").c_str(), L"w");
+    static LARGE_INTEGER q = [] { LARGE_INTEGER x; QueryPerformanceFrequency(&x); return x; }();
+    if (!f) return;
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    int x, y;
+    memcpy(&x, SwgbmMapView + 0xF8, 4); memcpy(&y, SwgbmMapView + 0xFC, 4);
+    fprintf(f, "%.2f,%d,%d\n", t.QuadPart * 1000.0 / q.QuadPart, x, y);
+    fflush(f);
+}
+
 } // namespace swgbm

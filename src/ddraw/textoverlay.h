@@ -24,7 +24,7 @@ class DDSurface;
 // when the game erases or overdraws it, it disappears (pixels drawn over it -
 // a cursor, a menu - hide that part of it). The overlay also shows the zoom
 // level for a moment after it changes.
-namespace FloatText {
+namespace TextOverlay {
 
 struct Line {                 // one ExtTextOut call (surface coordinates)
     int x = 0, y = 0;
@@ -37,7 +37,6 @@ struct Draw {                 // one TextOut / DrawText call
     LOGFONTW font = {};
     UINT align = 0;           // GetTextAlign of the DC
     int charExtra = 0;
-    uint32_t rgb = 0;         // 0xRRGGBB (signature only; shown in the palette colour of `ink`)
     int ink = 0;              // palette index of the text's pixels
     uint32_t blend = 0;       // 0xFF000000 | RGB: shown in this colour instead (a text fading in)
     std::vector<Line> lines;
@@ -45,21 +44,25 @@ struct Draw {                 // one TextOut / DrawText call
 
 void Configure(bool hd);
 bool Wanted(const DDSurface* s);   // record text drawn into this surface?
-// text drawn into surface s; box in s's pixels, arrays w*h: cov = pixel was
-// written by the text, written = value after, bg = value before
-void Record(DDSurface* s, int x, int y, int w, int h, const uint8_t* cov, const uint8_t* written, const uint8_t* bg, Draw&& d);
+// text drawn into surface s; before/after = the box's pixels around the call
+void Record(DDSurface* s, int x, int y, int w, int h, const uint8_t* before, const uint8_t* after, Draw&& d);
+void Forget(const DDSurface* s);   // the surface is being destroyed
 // 1:1 copy src(s) -> dst(d) between surfaces: texts move along. Begin before
 // the copy, End after it.
 bool TransferBegin(const DDSurface* src, DDSurface* dst, const RECT& d, const RECT& s, bool keyed, int keyLo, int keyHi);
 void TransferEnd(DDSurface* dst);
 // Screen blit src(s) -> primary(d), 1:1. Prepare decides which texts are
 // visible; Patch returns the source row to copy for display row y (texts
-// replaced by their background), or the row itself.
-bool Prepare(const DDSurface* src, const RECT& d, const RECT& s, int primaryW, int primaryH);
+// replaced by their background), or the row itself. The rectangles may be
+// enlarged to the whole screen when texts outside them changed.
+bool Prepare(const DDSurface* src, RECT& d, RECT& s, int primaryW, int primaryH);
 const uint8_t* Patch(int dy, const uint8_t* row, int dx0, int w);
+// presenter, with the frame snapshot (same lock): the texts of that frame
+void Latch();
 // presenter: (re)draw the overlay (cw x ch, premultiplied BGRA) covering the
 // whole frame; returns false when nothing changed; y0..y1 = changed rows
 bool Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, int frameH, const uint32_t* palette, int& y0, int& y1, bool& any);
-} // namespace FloatText
+int Shown(RECT* out, int max);   // boxes of the visible texts (tests)
+} // namespace TextOverlay
 
 } // namespace swgbm

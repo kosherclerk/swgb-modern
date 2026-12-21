@@ -62,7 +62,7 @@ All settings are in `Game\SWGBModern.ini` (edited by the launcher; manual edits 
 | `[Fixes] SmoothScroll / ScrollSpeedPct` | `1` / `80` |
 | `[Fixes] GameFPS` | battlefield redraw rate (original 20) |
 | `[Audio] Resampler` | `sinc`, `cubic`, `linear` |
-| `[Enhancements] HDText / SmoothFog` | `0` / `1` |
+| `[Enhancements] HDText / SmoothFog` | `0` / `0` |
 | `[Zoom] Enabled / MaxOut / MaxIn` | `0` / `70` / `125` |
 | `[Video] PlayIntro` | `0` / `1` |
 | `[Debug] Diagnostics / CaptureKey` | `0` / `1`, default key `ctrl+shift+f12` |
@@ -77,9 +77,9 @@ Turn on **Diagnostics** on the launcher's Mod tab. The log (`SWGBModern.log` in 
 
 - `ddraw.dll` emulates the DirectDraw 1 API the Genie engine uses, with 8-bit surfaces in system memory. A presenter thread uploads each frame and its palette to the GPU, resolves the palette, and scales it in a shader. It also hooks the window and input APIs so the game always sees its own resolution.
 - Engine patches are applied **in memory** and only to executables identified byte-for-byte: Clone Campaigns 1.1 and the base game. Widescreen works through a hook on the engine's resource loader. It rewrites the interface layout table and generates wider panel art at runtime, so nothing is written to the game's data files.
-- HD text hooks `TextOutA` and `DrawTextA`/`DrawTextExA`. The game's own call runs unchanged; around it the mod notes the pixels it wrote, the pixels underneath and the lines GDI drew (hooks on `ExtTextOutW/A`: string, start, character advances, font, colour). On the way to the screen those pixels are put back to the background, and the presenter redraws the lines with the font scaled to the output resolution in an overlay. A text stays while the game's buffer still holds its pixels; whatever the game draws over it (cursor, menus) hides that part. The same layer keeps interface text unscaled over the zoomed battlefield.
+- HD text hooks `TextOutA` and `DrawTextA`/`DrawTextExA`. The game's own call runs unchanged; around it the mod notes the pixels it wrote, the pixels underneath and the lines GDI drew (hooks on `ExtTextOutW/A`: string, start, character advances, font, colour). On the way to the screen those pixels are put back to the background, and the presenter redraws the lines with the font scaled to the output resolution in an overlay. The rule for showing one: a text is redrawn only where the game's buffer still holds exactly what its draw left there. Everything else is shown as the game drew it, so whatever covers a text (cursor, fog, menus) hides that part. Scores, chat and messages are drawn into small surfaces and copied from there; the text records follow those copies. The same layer keeps interface text unscaled over the zoomed battlefield.
 - The stretched panel is widened along the plainest connected vertical path through the info panel (found by dynamic programming over colour differences), so no ornament is repeated or cut.
-- Smooth camera: the edge and arrow-key scroll routines rounded the distance down to half a tile and only moved when that much time had passed; the exact distance is used instead. With smooth fog the map view also shifts in 1 px steps instead of the engine's 8 px.
+- Smooth camera: the edge and arrow-key scroll routines rounded the distance down to half a tile and only moved when that much time had passed; instead the view moves the same whole number of pixels on every displayed frame. The view offset steps by 2 px (the period of the fog checkerboard; 1 px with smooth fog) instead of the engine's 8 px, and the ground's slope no longer lifts the view while it scrolls.
 - Smooth fog wraps the engine's sprite blitter: fogged sprites and terrain tiles are drawn with all their pixels and then darkened through a palette lookup table instead of the black checkerboard.
 - `dsound.dll` implements DirectSound buffers on top of a WASAPI mixer.
 - The launcher is a self-contained .NET 10 WPF app that embeds both DLLs.
@@ -92,6 +92,15 @@ Requirements: [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) (i686 target)
 ./build.sh            # ddraw.dll + dsound.dll -> build/out
 ./package.sh 1.0.0    # launcher with embedded DLLs -> dist/SWGBModern.exe
 ```
+
+## Testing
+
+```bash
+python tools/test/run.py quick   # about 20 s, without the game
+python tools/test/run.py all     # also in the real game, about 5 minutes; takes over mouse and screen
+```
+
+`quick` drives the built `ddraw.dll` with a small stand-in game whose correct picture is known (random maps, fog, scrolling, texts, panels) and feeds damaged data to the sprite reader. `all` adds camera evenness, the score at every zoom level, all six renderers compared pixel by pixel, windowed mode and a clean exit. The game is expected in `../Game` or the folder in `SWGB_GAME`; its files are put back afterwards. `tools/test/perf.py` measures CPU use, `tools/test/look.py` takes screenshots of chosen scenes, and `tools/crashinfo.py` reads a crash dump.
 
 `tools/sigfind.py` locates engine patch sites in other builds of the game executable using masked byte signatures.
 

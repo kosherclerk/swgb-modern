@@ -105,12 +105,12 @@ public sealed class Installer
         var m = LoadManifest();
         if (m != null)
         {
-            foreach (var f in m.Files.Keys) TryDelete(Path.Combine(GameDir, f));
-            foreach (var g in m.Generated) TryDelete(Path.Combine(GameDir, g));
+            foreach (var f in m.Files.Keys) TryDelete(Path.Combine(GameDir, Path.GetFileName(f)));   // names only: the manifest is a plain file
+            foreach (var g in m.Generated) TryDelete(Path.Combine(GameDir, Path.GetFileName(g)));
             foreach (var b in m.BackedUp)
             {
-                var src = Path.Combine(BackupDir, b);
-                if (File.Exists(src)) File.Copy(src, Path.Combine(GameDir, b), true);
+                var src = Path.Combine(BackupDir, Path.GetFileName(b));
+                if (File.Exists(src)) File.Copy(src, Path.Combine(GameDir, Path.GetFileName(b)), true);
             }
         }
         foreach (var f in new[] { "SWGBModern.log", "SWGBModern_frame.bmp" }) TryDelete(Path.Combine(GameDir, f));

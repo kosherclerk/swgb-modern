@@ -8,3 +8,4 @@ EXPORTS
     DirectDrawEnumerateExA = DirectDrawEnumerateExA@12
     DllCanUnloadNow = DllCanUnloadNow@0 PRIVATE
     DllGetClassObject = DllGetClassObject@12 PRIVATE
+    SwgbmTextShown = SwgbmTextShown@8

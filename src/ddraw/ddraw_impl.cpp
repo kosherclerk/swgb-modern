@@ -2,8 +2,9 @@
 #include "ddraw_impl.h"
 #include "capture.h"
 #include "zoom.h"
-#include "floattext.h"
-#include <emmintrin.h>
+#include "patches.h"
+#include "textoverlay.h"
+#include <immintrin.h>
 #include "presenter.h"
 #include "window.h"
 #include "renderer.h"
@@ -37,7 +38,19 @@ static void NotifyPrimaryChanged(bool flip) {
 // differ; returns whether anything changed. One pass instead of a copy here
 // plus a compare and a copy in the presenter (the engine re-sends mostly
 // identical frames).
+__attribute__((target("avx2"))) static bool CopyRowIfChangedAvx2(uint8_t* d, const uint8_t* s, int n) {
+    bool changed = false;
+    int i = 0;
+    for (; i + 32 <= n; i += 32) {
+        __m256i a = _mm256_loadu_si256((const __m256i*)(s + i)), b = _mm256_loadu_si256((const __m256i*)(d + i));
+        if (_mm256_movemask_epi8(_mm256_cmpeq_epi8(a, b)) != -1) { _mm256_storeu_si256((__m256i*)(d + i), a); changed = true; }
+    }
+    for (; i < n; i++) if (d[i] != s[i]) { d[i] = s[i]; changed = true; }
+    return changed;
+}
 __attribute__((target("sse2"))) static bool CopyRowIfChanged(uint8_t* d, const uint8_t* s, int n) {
+    static const bool avx2 = __builtin_cpu_supports("avx2");
+    if (avx2) return CopyRowIfChangedAvx2(d, s, n);
     bool changed = false;
     int i = 0;
     for (; i + 16 <= n; i += 16) {
@@ -65,26 +78,6 @@ void MarkPrimaryDirty(int y0, int y1, bool palette) {
     if (palette) st.paletteDirty = true;
     InterlockedIncrement(&st.version);
     LeaveCriticalSection(&st.lock);
-}
-
-// Debug: heuristic stack scan for return addresses into the game's code.
-static void LogStackScan(const char* tag) {
-    static int budget = 4, skip = 400;
-    static const bool enabled = CfgBool("Debug", "StackScan", false);   // read once, not per blit
-    if (!enabled || skip-- > 0 || budget <= 0) return;
-    budget--;
-    NT_TIB* tib = (NT_TIB*)NtCurrentTeb();
-    uintptr_t* sp = (uintptr_t*)__builtin_frame_address(0);
-    char buf[2048];
-    int n = snprintf(buf, sizeof(buf), "stack[%s]:", tag);
-    for (int i = 0; i < 1024 && (void*)(sp + i) < tib->StackBase && n < 2000; i++) {
-        uintptr_t v = sp[i];
-        if (v > 0x401000 && v < 0x648000) {
-            auto p = (const uint8_t*)v;
-            if (p[-5] == 0xE8 || p[-2] == 0xFF || p[-3] == 0xFF || p[-6] == 0xFF) n += snprintf(buf + n, sizeof(buf) - n, " %06x", (unsigned)v);
-        }
-    }
-    LOG("%s", buf);
 }
 
 // ------------------------------------------------------------------ palette
@@ -232,6 +225,7 @@ DDSurface::~DDSurface() {
         v.erase(std::remove(v.begin(), v.end(), this), v.end());
         if (State().primary == this) State().primary = nullptr;
     }
+    TextOverlay::Forget(this);
     if (pal_) pal_->Release();
     if (clipper_) clipper_->Release();
     if (dc_) { if (oldBmp_) SelectObject(dc_, oldBmp_); DeleteDC(dc_); }
@@ -325,14 +319,14 @@ static void CopyRect(uint8_t* db, int dp, const RECT& d, const uint8_t* sb, int 
 // 1:1 copy to the screen surface that writes only what changed and reports
 // the changed rows (see CopyRowIfChanged).
 // With the text layer, rows holding visible texts are copied with the texts
-// replaced by their background (FloatText::Patch).
+// replaced by their background (TextOverlay::Patch).
 static std::vector<int>& CopyToScreen(uint8_t* db, int dp, const RECT& d, const uint8_t* sb, int sp, const RECT& s, bool patched) {
     static std::vector<int> rows;
     rows.clear();
     const int dw = d.right - d.left, dh = d.bottom - d.top;
     for (int y = 0; y < dh; y++) {
         const uint8_t* sr = sb + (size_t)(s.top + y) * sp + s.left;
-        if (patched) sr = FloatText::Patch(d.top + y, sr, d.left, dw);
+        if (patched) sr = TextOverlay::Patch(d.top + y, sr, d.left, dw);
         if (CopyRowIfChanged(db + (size_t)(d.top + y) * dp + d.left, sr, dw)) rows.push_back(d.top + y);
     }
     return rows;
@@ -403,15 +397,15 @@ HRESULT DDSurface::Blt(LPRECT dstRect, LPDIRECTDRAWSURFACE srcI, LPRECT srcRect,
             bool plain = !stretch && !key.on && !mirLR && !mirUD;
             if (plain && IsPrimary() && src != this) {
                 // texts go to the text layer instead (HD text, zoom)
-                bool patched = FloatText::Prepare(src, d, s, w_, h_);
+                bool patched = TextOverlay::Prepare(src, d, s, w_, h_);
                 exactRows = &CopyToScreen(bits_, pitch_, d, src->bits_, src->pitch_, s, patched);
             }
             else {
                 // texts drawn elsewhere move along with 1:1 copies (text layer)
-                bool moving = !stretch && !mirLR && !mirUD && !IsPrimary() && FloatText::TransferBegin(src, this, d, s, key.on, key.lo, key.hi);
+                bool moving = !stretch && !mirLR && !mirUD && !IsPrimary() && TextOverlay::TransferBegin(src, this, d, s, key.on, key.lo, key.hi);
                 if (plain) CopyRect(bits_, pitch_, d, src->bits_, src->pitch_, s, src == this);
                 else CopyGeneral(this, d, src, s, stretch, mirLR, mirUD, key);
-                if (moving) FloatText::TransferEnd(this);
+                if (moving) TextOverlay::TransferEnd(this);
             }
         } else {
             return DDERR_INVALIDPARAMS;
@@ -422,7 +416,7 @@ HRESULT DDSurface::Blt(LPRECT dstRect, LPDIRECTDRAWSURFACE srcI, LPRECT srcRect,
     // boundary, treated like Flip() for pacing.
     if (IsPrimary()) {
         bool frame = (int64_t)(d.right - d.left) * (d.bottom - d.top) * 2 >= (int64_t)w_ * h_;
-        if (h_ > 600) LogStackScan(frame ? "blt-frame" : "blt-partial");
+        if (frame) Patches::TraceCamera();
         if (exactRows) { if (!exactRows->empty()) MarkPrimaryRows(*exactRows, h_); }
         else MarkPrimaryDirty(d.top, d.bottom, false);
         NotifyPrimaryChanged(frame);   // also for unchanged frames: paces the game loop
@@ -612,6 +606,7 @@ bool SnapshotPrimary(Frame& out) {
     auto& st = State();
     DDSurface* p = st.primary;
     if (!p || !p->bits_) return false;
+    TextOverlay::Latch();   // the texts of exactly this picture
     bool resized = out.width != p->w_ || out.height != p->h_;
     out.width = p->w_;
     out.height = p->h_;

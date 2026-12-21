@@ -1,0 +1,66 @@
+"""Camera movement test in the real game: every displayed frame of a scroll must
+move the picture by the same number of pixels, and only in the scroll direction.
+Uses the exact view positions the DLL records ([Debug] CameraTrace), so it needs
+no guessing from screenshots.   usage: camera.py [smoothfog 0|1] [renderer]"""
+import os
+import sys
+import time
+from collections import Counter
+
+from gamelib import GAME, SH, SW, Session, key, move
+
+fog = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+renderer = sys.argv[2] if len(sys.argv) > 2 else 'auto'
+RUNS = [('mouse right', (SW - 1, SH // 2 - 100)), ('mouse left', (0, SH // 2 - 100)), ('mouse down', (SW // 2, SH - 1)), ('mouse up', (SW // 2, 0)),
+        ('mouse up-right', (SW - 1, 0)), ('mouse down-left', (0, SH - 1)),
+        ('keys right', (0x27,)), ('keys left', (0x25,)), ('keys down', (0x28,)), ('keys up', (0x26,)), ('keys down-right', (0x28, 0x27, 1)), ('keys up-left', (0x26, 0x25, 1))]
+
+
+def rows():
+    out = []
+    for line in open(os.path.join(GAME, 'camera.csv')).read().splitlines():
+        a = line.split(',')
+        if len(a) == 3:
+            out.append((float(a[0]), int(a[1]), int(a[2])))
+    return out
+
+
+failed = 0
+with Session(Enhancements__SmoothFog=fog, Display__Renderer=renderer, Debug__CameraTrace=1) as s:
+    s.campaign()
+    mid = (SW // 2, SH // 2 - 200)
+    move(*mid); time.sleep(.5)
+    for name, how in RUNS:
+        start = len(rows())
+        if name.startswith('mouse'):
+            move(*how); time.sleep(.75); move(*mid)
+        else:
+            keys = how[:2] if len(how) == 3 else how
+            for k in keys: key(k, True)
+            time.sleep(.75)
+            for k in keys: key(k, False)
+        time.sleep(.25)
+        r = rows()[max(0, start - 1):]
+        steps = [(b[1] - a[1], b[2] - a[2]) for a, b in zip(r, r[1:])]
+        gaps = [b[0] - a[0] for a, b in zip(r, r[1:])]
+        moving = [i for i, d in enumerate(steps) if d != (0, 0)]
+        cut = slice(moving[0], moving[-1] + 1) if moving else slice(0, 0)
+        steps, gaps = steps[cut], gaps[cut]
+        body, gaps = steps[5:-5], gaps[5:-5]                         # two keys go down (and up) a few frames apart
+        common = Counter(body).most_common(1)[0] if body else ((0, 0), 0)
+        usual = sorted(gaps)[len(gaps) // 2] if gaps else 0
+        # A frame that came n frame times after the last one must move n steps
+        # (the speed stays the same): late, but not uneven. Anything else is jitter.
+        late, odd = [], []
+        for d, g in zip(body, gaps):
+            if d == common[0]: continue
+            n = next((n for n in (2, 3, 4) if d == (common[0][0] * n, common[0][1] * n)), 0)
+            (late if n and g > usual * (n - .5) else odd).append((d, round(g)))
+        ok = len(body) >= 20 and len(odd) <= len(body) // 25 and len(late) <= len(body) // 10
+        failed += not ok
+        print('%-5s %-16s %2d frames, step %s, different: %d %s late: %d %s' % ('ok' if ok else 'FAIL', name, len(body), common[0], len(odd), dict(Counter(odd).most_common(4)) if odd else '', len(late), dict(Counter(late).most_common(4)) if late else ''))
+    if not s.alive():
+        failed += 1
+        print('FAIL the game crashed')
+print('camera (SmoothFog=%d, %s): %s' % (fog, renderer, 'FAIL' if failed else 'ok'))
+sys.exit(1 if failed else 0)

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace SWGBModern.Core;
@@ -50,6 +51,19 @@ public static class Intros
                 done += n;
                 int pct = total > 0 ? (int)(done * 100 / total) : -1;
                 if (pct != last) { last = pct; log.Report(total > 0 ? $"Downloading FFmpeg... {pct}%" : $"Downloading FFmpeg... {done / 1048576} MB"); }
+            }
+        }
+        log.Report("Checking FFmpeg...");
+        using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) })
+        {
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("SWGBModern-Launcher");
+            string want = (await http.GetStringAsync(FfmpegUrl + ".sha256", ct)).Trim().Split(' ', '\t')[0];
+            string got;
+            await using (var f = File.OpenRead(zip)) got = Convert.ToHexString(await SHA256.HashDataAsync(f, ct));
+            if (!got.Equals(want, StringComparison.OrdinalIgnoreCase))
+            {
+                try { File.Delete(zip); } catch { }
+                throw new InvalidDataException("The FFmpeg download is damaged (checksum mismatch). Please try again.");
             }
         }
         log.Report("Extracting FFmpeg...");

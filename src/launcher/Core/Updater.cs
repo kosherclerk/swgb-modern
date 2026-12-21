@@ -1,11 +1,12 @@
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace SWGBModern.Core;
 
-public sealed record ReleaseInfo(string Tag, Version Version, string Notes, string DownloadUrl, string PageUrl, DateTime Published = default);
+public sealed record ReleaseInfo(string Tag, Version Version, string Notes, string DownloadUrl, string PageUrl, DateTime Published = default, string Sha256 = "");
 
 /// <summary>Checks GitHub Releases and replaces the launcher executable in place.</summary>
 public static class Updater
@@ -32,12 +33,24 @@ public static class Updater
         var root = doc.RootElement;
         string tag = root.GetProperty("tag_name").GetString() ?? "";
         if (!Version.TryParse(tag.TrimStart('v', 'V'), out var ver)) return null;
-        string url = "";
-        foreach (var a in root.GetProperty("assets").EnumerateArray())
-            if (string.Equals(a.GetProperty("name").GetString(), AssetName, StringComparison.OrdinalIgnoreCase))
-                url = a.GetProperty("browser_download_url").GetString() ?? "";
+        var (url, sha) = Asset(root);
         return new ReleaseInfo(tag, ver, root.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "",
-                               url, root.TryGetProperty("html_url", out var h) ? h.GetString() ?? "" : "");
+                               url, root.TryGetProperty("html_url", out var h) ? h.GetString() ?? "" : "", Sha256: sha);
+    }
+
+    /// <summary>The launcher download of a release and the SHA-256 GitHub states for it.</summary>
+    private static (string Url, string Sha256) Asset(JsonElement release)
+    {
+        foreach (var a in release.GetProperty("assets").EnumerateArray())
+        {
+            if (!string.Equals(a.GetProperty("name").GetString(), AssetName, StringComparison.OrdinalIgnoreCase)) continue;
+            string url = a.GetProperty("browser_download_url").GetString() ?? "";
+            // only this repository's own releases
+            if (!url.StartsWith($"https://github.com/{Repository}/releases/download/", StringComparison.OrdinalIgnoreCase)) return ("", "");
+            string digest = a.TryGetProperty("digest", out var g) ? g.GetString() ?? "" : "";
+            return (url, digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? digest[7..] : "");
+        }
+        return ("", "");
     }
 
     /// <summary>Every published release that has a launcher download, newest first.</summary>
@@ -52,14 +65,11 @@ public static class Updater
             if (r.TryGetProperty("draft", out var d) && d.GetBoolean()) continue;
             string tag = r.GetProperty("tag_name").GetString() ?? "";
             if (!Version.TryParse(tag.TrimStart('v', 'V'), out var ver)) continue;
-            string url = "";
-            foreach (var a in r.GetProperty("assets").EnumerateArray())
-                if (string.Equals(a.GetProperty("name").GetString(), AssetName, StringComparison.OrdinalIgnoreCase))
-                    url = a.GetProperty("browser_download_url").GetString() ?? "";
+            var (url, sha) = Asset(r);
             if (url.Length == 0) continue;
             DateTime.TryParse(r.TryGetProperty("published_at", out var p) ? p.GetString() : null, out var when);
             list.Add(new ReleaseInfo(tag, ver, r.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "", url,
-                                     r.TryGetProperty("html_url", out var h) ? h.GetString() ?? "" : "", when));
+                                     r.TryGetProperty("html_url", out var h) ? h.GetString() ?? "" : "", when, sha));
         }
         return list.OrderByDescending(x => x.Version).ToList();
     }
@@ -98,6 +108,17 @@ public static class Updater
                 await dst.WriteAsync(buf.AsMemory(0, n));
                 done += n;
                 if (total > 0) progress?.Report((double)done / total);
+            }
+        }
+        // never start a file that is not exactly the published one
+        if (r.Sha256.Length > 0)
+        {
+            string got;
+            await using (var f = File.OpenRead(tmp)) got = Convert.ToHexString(await SHA256.HashDataAsync(f));
+            if (!got.Equals(r.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                try { File.Delete(tmp); } catch { }
+                throw new InvalidDataException("The downloaded file is damaged (its checksum does not match the release). Nothing was changed; please try again.");
             }
         }
         string old = self + ".old";

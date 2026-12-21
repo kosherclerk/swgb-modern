@@ -6,13 +6,13 @@
 // around it we note which pixels it wrote and what was under them, and - via
 // hooks on gdi32's ExtTextOutW/A, which TextOut and DrawText use for every
 // line - the lines GDI drew: string, start, character advances, clipping, plus
-// the DC's font, alignment and colour. FloatText then shows the text in its
-// own layer, redrawn at the output resolution (see floattext.h).
+// the DC's font, alignment and colour. TextOverlay then shows the text in its
+// own layer, redrawn at the output resolution (see textoverlay.h).
 #include "textlayer.h"
 #include "ddraw_impl.h"
 #include "hook.h"
 #include "zoom.h"
-#include "floattext.h"
+#include "textoverlay.h"
 #include <vector>
 #include <algorithm>
 #include <climits>
@@ -35,13 +35,13 @@ ExtTextOutAFn pExtTextOutA = nullptr;
 struct CaptureState {
     HDC dc = nullptr;
     bool on = false, busy = false, bad = false;
-    std::vector<FloatText::Line> lines;
+    std::vector<TextOverlay::Line> lines;
 } g_cap;
 
 void AddLine(HDC dc, int x, int y, UINT opts, const RECT* rc, const wchar_t* s, UINT n, const INT* dx) {
     if (!n || !s) return;
     if (opts & ETO_OPAQUE) { g_cap.bad = true; return; }   // background box: left to the game's picture
-    FloatText::Line l;
+    TextOverlay::Line l;
     l.x = x; l.y = y; l.opts = opts & (ETO_CLIPPED | ETO_GLYPH_INDEX | ETO_RTLREADING);
     if (rc && (opts & ETO_CLIPPED)) l.clip = *rc; else l.opts &= ~ETO_CLIPPED;
     l.text.assign(s, s + n);
@@ -100,11 +100,6 @@ void InstallLineHooks() {
     LOG("text layer: line capture %s", (w && pExtTextOutW != (ExtTextOutWFn)w) ? "on" : "unavailable");
 }
 
-const PALETTEENTRY* PaletteOf(DDSurface* s) {
-    DDPalette* p = s->pal_ ? s->pal_ : State().primaryPal;
-    return p ? p->entries_ : nullptr;
-}
-
 // Runs the game's own call (`call`) and records what it drew inside the box
 // (surface pixels; clipped to the surface and the DC's clip box).
 template <class Call, class Synth>
@@ -119,7 +114,7 @@ auto Capture(HDC dc, DDSurface* s, int bx0, int by0, int bx1, int by1, Call call
     }
     if (ct == NULLREGION || bx1 <= bx0 || by1 <= by0) return call();
     const int bw = bx1 - bx0, bh = by1 - by0;
-    static std::vector<uint8_t> before, after, cov;
+    static std::vector<uint8_t> before, after;
     before.resize((size_t)bw * bh);
     GdiFlush();
     for (int y = 0; y < bh; y++) memcpy(&before[(size_t)y * bw], s->bits_ + (size_t)(by0 + y) * s->pitch_ + bx0, bw);
@@ -130,11 +125,7 @@ auto Capture(HDC dc, DDSurface* s, int bx0, int by0, int bx1, int by1, Call call
     if (!g_cap.bad && g_cap.lines.empty()) synth();   // the line from the call itself
     if (g_cap.bad || g_cap.lines.empty()) return result;   // left as the game drew it
     after.resize(before.size());
-    cov.assign(before.size(), 0);
-    // GDI writes 8-bit text in one colour: the most common changed value. The
-    // text's pixels are all pixels of that colour that it wrote or that already
-    // had it (the game draws texts over earlier ones without clearing; the
-    // background of those comes from the earlier text's record).
+    // GDI writes 8-bit text in one colour: the most common changed value.
     int hist[256] = {};
     for (int y = 0; y < bh; y++) {
         const uint8_t* r = s->bits_ + (size_t)(by0 + y) * s->pitch_ + bx0;
@@ -144,31 +135,21 @@ auto Capture(HDC dc, DDSurface* s, int bx0, int by0, int bx1, int by1, Call call
     int ink = 0;
     for (int v = 1; v < 256; v++) if (hist[v] > hist[ink]) ink = v;
     if (!hist[ink]) return result;   // nothing changed: the same text again, already recorded
-    for (size_t i = 0; i < after.size(); i++) if (after[i] == ink) cov[i] = 255;
-    FloatText::Draw d;
+    TextOverlay::Draw d;
     d.ink = ink;
     GetObjectW(GetCurrentObject(dc, OBJ_FONT), sizeof(d.font), &d.font);
     d.align = GetTextAlign(dc);
     d.charExtra = GetTextCharacterExtra(dc);
-    COLORREF tc = GetTextColor(dc);
-    if ((tc >> 24) == 1) {
-        const PALETTEENTRY* pal = PaletteOf(s);
-        if (!pal) return result;
-        const PALETTEENTRY& e = pal[tc & 0xFF];
-        d.rgb = (uint32_t)e.peRed << 16 | e.peGreen << 8 | e.peBlue;
-    } else {
-        d.rgb = (uint32_t)GetRValue(tc) << 16 | GetGValue(tc) << 8 | GetBValue(tc);
-    }
     d.lines = std::move(g_cap.lines);
     g_cap.lines = {};
-    FloatText::Record(s, bx0, by0, bw, bh, cov.data(), after.data(), before.data(), std::move(d));
+    TextOverlay::Record(s, bx0, by0, bw, bh, before.data(), after.data(), std::move(d));
     return result;
 }
 
 DDSurface* Target(HDC dc) {
     if (!g_enabled) return nullptr;
     DDSurface* s = SurfaceFromDC(dc);
-    return FloatText::Wanted(s) ? s : nullptr;
+    return TextOverlay::Wanted(s) ? s : nullptr;
 }
 
 BOOL WINAPI H_TextOutA(HDC dc, int x, int y, LPCSTR str, int len) {
@@ -215,7 +196,7 @@ int WINAPI H_DrawTextExA(HDC dc, LPSTR str, int len, LPRECT rc, UINT fmt, LPDRAW
 
 void TextLayer::Install() {
     g_hd = CfgBool("Enhancements", "HDText", false);
-    FloatText::Configure(g_hd);
+    TextOverlay::Configure(g_hd);
     g_enabled = g_hd || CfgBool("Zoom", "Enabled", false);   // zoom needs the text draws too
     if (!g_enabled) return;
     void* o = HookIAT(nullptr, "GDI32.dll", "TextOutA", (void*)H_TextOutA);
@@ -226,7 +207,5 @@ void TextLayer::Install() {
     if (o) InstallLineHooks();
     if (!o) g_enabled = false;
 }
-
-bool TextLayer::Enabled() { return g_hd; }
 
 } // namespace swgbm

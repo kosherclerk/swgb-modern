@@ -11,6 +11,7 @@ bool SlpDecode(const uint8_t* d, size_t size, std::vector<SlpFrame>& out) {
     int n = (int)U32(d + 4);
     if (n <= 0 || n > 4096 || 32 + (size_t)n * 32 > size) return false;
     out.resize(n);
+    size_t pixels = 0;
     for (int k = 0; k < n; k++) {
         const uint8_t* fi = d + 32 + k * 32;
         uint32_t cmdo = U32(fi), outo = U32(fi + 4);
@@ -18,32 +19,35 @@ bool SlpDecode(const uint8_t* d, size_t size, std::vector<SlpFrame>& out) {
         f.w = (int)U32(fi + 16); f.h = (int)U32(fi + 20);
         f.hx = (int)U32(fi + 24); f.hy = (int)U32(fi + 28);
         if (f.w <= 0 || f.h <= 0 || f.w > 8192 || f.h > 8192) return false;
+        if ((pixels += (size_t)f.w * f.h) > 64u << 20) return false;   // no real sprite is that big
         f.px.assign((size_t)f.w * f.h, -1);
         for (int y = 0; y < f.h; y++) {
-            if (outo + y * 4 + 4 > size || cmdo + y * 4 + 4 > size) return false;
+            if ((uint64_t)outo + y * 4 + 4 > size || (uint64_t)cmdo + y * 4 + 4 > size) return false;
             int16_t l = S16(d + outo + y * 4), r = S16(d + outo + y * 4 + 2);
             if (l == -32768 || r == -32768) continue;
             size_t p = U32(d + cmdo + y * 4);
             int x = l;
             auto put = [&](int v) { if (x >= 0 && x < f.w) f.at(x, y) = (int16_t)v; x++; };
+            // the data can be cut short or damaged (mods): past the end reads as 0x0F, end of row
+            auto next = [&]() -> int { return p < size ? d[p++] : 0x0F; };
             while (p < size) {
                 uint8_t c = d[p++];
                 if (c == 0x0F) break;
                 int lo2 = c & 3, lo4 = c & 0xF;
-                if (lo2 == 0) { int cnt = c >> 2; for (int i = 0; i < cnt; i++) put(d[p++]); }
+                if (lo2 == 0) { int cnt = c >> 2; for (int i = 0; i < cnt; i++) put(next()); }
                 else if (lo2 == 1) { x += c >> 2; }
-                else if (lo4 == 2) { int cnt = ((c & 0xF0) << 4) + d[p++]; for (int i = 0; i < cnt; i++) put(d[p++]); }
-                else if (lo4 == 3) { x += ((c & 0xF0) << 4) + d[p++]; }
+                else if (lo4 == 2) { int cnt = ((c & 0xF0) << 4) + next(); for (int i = 0; i < cnt; i++) put(next()); }
+                else if (lo4 == 3) { x += ((c & 0xF0) << 4) + next(); }
                 else if (lo4 == 6 || lo4 == 7 || lo4 == 0xA || lo4 == 0xB) {
                     int cnt = c >> 4;
-                    if (!cnt) cnt = d[p++];
-                    if (lo4 == 6) for (int i = 0; i < cnt; i++) put(d[p++] + 16);
-                    else if (lo4 == 7) { int v = d[p++]; for (int i = 0; i < cnt; i++) put(v); }
-                    else if (lo4 == 0xA) { int v = d[p++] + 16; for (int i = 0; i < cnt; i++) put(v); }
+                    if (!cnt) cnt = next();
+                    if (lo4 == 6) for (int i = 0; i < cnt; i++) put(next() + 16);
+                    else if (lo4 == 7) { int v = next(); for (int i = 0; i < cnt; i++) put(v); }
+                    else if (lo4 == 0xA) { int v = next() + 16; for (int i = 0; i < cnt; i++) put(v); }
                     else x += cnt; // shadow: treat as transparent
                 } else if (lo4 == 0xE) {
                     if (c == 0x4E || c == 0x6E) x++;
-                    else if (c == 0x5E || c == 0x7E) x += d[p++];
+                    else if (c == 0x5E || c == 0x7E) x += next();
                 } else {
                     return false;
                 }

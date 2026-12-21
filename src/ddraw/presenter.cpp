@@ -3,7 +3,7 @@
 #include "window.h"
 #include "capture.h"
 #include "zoom.h"
-#include "floattext.h"
+#include "textoverlay.h"
 #include <algorithm>
 #include <math.h>
 
@@ -46,7 +46,16 @@ void Presenter::Start(HWND hwnd) {
 void Presenter::Stop() {
     if (!InterlockedExchange(&running_, 0)) return;
     SetEvent(frameEvent_);
-    WaitForSingleObject(thread_, 2000);
+    // keep answering messages the render thread's API may send to the window
+    const DWORD until = GetTickCount() + 2000;
+    while (GetTickCount() < until) {
+        DWORD w = MsgWaitForMultipleObjects(1, &thread_, FALSE, 50, QS_SENDMESSAGE);
+        if (w == WAIT_OBJECT_0) break;
+        MSG m;
+        PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+    }
+    CloseHandle(thread_);
+    thread_ = nullptr;
 }
 
 void Presenter::FrameReady(bool flip) {
@@ -269,7 +278,7 @@ void Presenter::Run() {
                               : ComputeViewport(crc.right, crc.bottom, frame.width, frame.height);
             int ty0 = 0, ty1 = 0;
             bool any = false;
-            if (FloatText::Build(textOv_.pixels, tvp.w, tvp.h, frame.width, frame.height, frame.palette, ty0, ty1, any)) {
+            if (TextOverlay::Build(textOv_.pixels, tvp.w, tvp.h, frame.width, frame.height, frame.palette, ty0, ty1, any)) {
                 bool wasVisible = textOv_.visible;
                 textOv_.visible = any;
                 textOv_.width = tvp.w; textOv_.height = tvp.h;
@@ -288,8 +297,9 @@ void Presenter::Run() {
             lastPresentMs = 0;
         }
 
-        RECT rc;
-        GetClientRect(hwnd_, &rc);
+        RECT rc = {};
+        if (!GetClientRect(hwnd_, &rc)) break;            // the window is gone
+        if (rc.right <= 0 || rc.bottom <= 0) continue;    // minimized: nothing to draw on
         bool resized = rc.right != lastCw || rc.bottom != lastCh;
         if (forceFull) frame.MarkAll();
         if (dumpEvery > 0 && GetTickCount() - lastDump > (DWORD)dumpEvery * 1000) {
@@ -356,6 +366,7 @@ void Presenter::Run() {
         if (!presOk) {
             LOG("Renderer %s: present failed, recreating", r->Name());
             r.reset();
+            if (!running_ || !IsWindow(hwnd_)) break;
             r = CreateBackend();
             backendName_ = r ? r->Name() : "none";
             forceFull = true;

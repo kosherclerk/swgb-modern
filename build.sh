@@ -17,10 +17,18 @@ else
   echo "Vulkan SDK not found: building without the Vulkan backend"
   DDRAW_SRC="$(echo $DDRAW_SRC | sed 's#src/ddraw/backends/vulkan.cpp##') src/ddraw/backends/novulkan.cpp"
 fi
+JOBS=${JOBS:-$(( $(nproc) / 2 > 1 ? $(nproc) / 2 : 1 ))}   # half the cores
+export CXX CXXFLAGS
+# compile <folder> <sources...>: objects side by side, any error stops the build
+compile() {
+  local dir=build/obj/$1; shift
+  rm -rf "$dir"; mkdir -p "$dir"
+  printf '%s\n' "$@" | xargs -P "$JOBS" -I{} sh -c '$CXX $CXXFLAGS -c "{}" -o "'"$dir"'/$(basename "{}" .cpp).o"'
+}
 echo "== ddraw.dll"
-$CXX $CXXFLAGS $DDRAW_SRC src/ddraw/ddraw.def -o $OUT/ddraw.dll $LDFLAGS -Wl,-Map=$OUT/ddraw.map -lgdi32 -luser32 -lole32 -luuid -ldxguid -lwinmm -ldwmapi -ldxguid -lopengl32 -lpsapi -lvfw32 -lmfuuid -lwindowscodecs -lcabinet
-if [ -d src/dsound ] && ls src/dsound/*.cpp >/dev/null 2>&1; then
-  echo "== dsound.dll"
-  $CXX $CXXFLAGS src/common/common.cpp src/dsound/*.cpp src/dsound/dsound.def -o $OUT/dsound.dll $LDFLAGS -lole32 -luuid -lwinmm -lavrt -lksuser -ldxguid -luuid
-fi
+compile ddraw $DDRAW_SRC
+$CXX build/obj/ddraw/*.o src/ddraw/ddraw.def -o $OUT/ddraw.dll $LDFLAGS -Wl,-Map=$OUT/ddraw.map -lgdi32 -luser32 -lole32 -luuid -ldxguid -lwinmm -ldwmapi -ldxguid -lopengl32 -lpsapi -lvfw32 -lmfuuid -lwindowscodecs -lcabinet
+echo "== dsound.dll"
+compile dsound src/common/common.cpp src/dsound/*.cpp
+$CXX build/obj/dsound/*.o src/dsound/dsound.def -o $OUT/dsound.dll $LDFLAGS -lole32 -luuid -lwinmm -lavrt -lksuser -ldxguid -luuid
 ls -la $OUT

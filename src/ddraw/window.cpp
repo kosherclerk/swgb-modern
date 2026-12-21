@@ -318,6 +318,12 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     switch (msg) {
+    case WM_DESTROY:
+        // The game is quitting. The render thread must be done with the window
+        // before it is gone: drawing to a dead window made every renderer fail
+        // and the last fallback crash inside the graphics driver.
+        Presenter::Get().Stop();
+        break;
     case WM_MOUSEMOVE: case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_LBUTTONDBLCLK:
     case WM_RBUTTONDOWN: case WM_RBUTTONUP: case WM_RBUTTONDBLCLK:
     case WM_MBUTTONDOWN: case WM_MBUTTONUP: case WM_MBUTTONDBLCLK:

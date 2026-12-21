@@ -1,0 +1,245 @@
+"""Drives the real game for tests (Windows, Python standard library only).
+
+Session(settings) installs the built DLLs and the settings into the test game
+folder, starts the game and puts everything back afterwards. The player's own
+settings are never used or changed; it refuses to run while a game is open.
+SWGB_GAME = game folder (default: ../Game next to the repository).
+"""
+import ctypes as C
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import zlib
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+GAME = os.environ.get('SWGB_GAME') or os.path.join(ROOT, '..', 'Game')
+OUT = os.path.join(tempfile.gettempdir(), 'swgbm-test')
+os.makedirs(OUT, exist_ok=True)
+user, gdi, kernel = C.windll.user32, C.windll.gdi32, C.windll.kernel32
+user.SetProcessDpiAwarenessContext(C.c_void_p(-4))
+SW, SH = user.GetSystemMetrics(0), user.GetSystemMetrics(1)
+for f in (user.GetDC, gdi.CreateCompatibleDC, gdi.CreateDIBSection, gdi.SelectObject):
+    f.restype = C.c_void_p
+
+
+class _Key(C.Structure):
+    _fields_ = [('vk', C.c_ushort), ('scan', C.c_ushort), ('flags', C.c_ulong), ('time', C.c_ulong), ('extra', C.c_void_p)]
+
+
+class _Mouse(C.Structure):
+    _fields_ = [('dx', C.c_long), ('dy', C.c_long), ('data', C.c_long), ('flags', C.c_ulong), ('time', C.c_ulong), ('extra', C.c_void_p)]
+
+
+class _U(C.Union):
+    _fields_ = [('k', _Key), ('m', _Mouse)]
+
+
+class _Input(C.Structure):
+    _fields_ = [('type', C.c_ulong), ('u', _U)]
+
+
+def _send(i):
+    user.SendInput(1, C.byref(i), C.sizeof(_Input))
+
+
+def move(x, y):
+    user.SetCursorPos(int(x), int(y))
+
+
+def _button(flag, data=0):
+    i = _Input(type=0)
+    i.u.m = _Mouse(0, 0, data, flag, 0, None)
+    _send(i)
+
+
+def click(x, y):
+    move(x, y); time.sleep(.12); _button(2); time.sleep(.06); _button(4); time.sleep(.12)
+
+
+def wheel(n):
+    _button(0x800, 120 * n)
+
+
+def key(vk, down=None):
+    for up in ((False, True) if down is None else (not down,)):
+        i = _Input(type=1)
+        i.u.k = _Key(vk, user.MapVirtualKeyW(vk, 0), (2 if up else 0) | (1 if vk in (0x25, 0x26, 0x27, 0x28) else 0), 0, None)
+        _send(i); time.sleep(.04)
+
+
+def text(s):
+    for c in s.upper():
+        key(ord(c))
+
+
+class Image:
+    """Screen pixels, 4 bytes each (BGRA)."""
+    def __init__(self, w, h, data):
+        self.w, self.h, self.data = w, h, data
+
+    def at(self, x, y):
+        o = (y * self.w + x) * 4
+        return self.data[o + 2], self.data[o + 1], self.data[o]
+
+    def crop(self, x, y, w, h):
+        return Image(w, h, b''.join(self.data[((y + r) * self.w + x) * 4:((y + r) * self.w + x + w) * 4] for r in range(h)))
+
+    def save(self, name):
+        rows = bytearray()
+        for y in range(self.h):
+            r = self.data[y * self.w * 4:(y + 1) * self.w * 4]
+            o = bytearray(self.w * 3)
+            o[0::3], o[1::3], o[2::3] = r[2::4], r[1::4], r[0::4]
+            rows += b'\0' + o
+        def chunk(t, d):
+            return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+        path = os.path.join(OUT, name)
+        open(path, 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', self.w, self.h, 8, 2, 0, 0, 0)) +
+                               chunk(b'IDAT', zlib.compress(bytes(rows), 1)) + chunk(b'IEND', b''))
+        return path
+
+
+def grab(x=0, y=0, w=None, h=None):
+    w, h = w or SW, h or SH
+    screen = user.GetDC(None); dc = C.c_void_p(gdi.CreateCompatibleDC(C.c_void_p(screen)))
+    info = struct.pack('<IiiHHIIiiII', 40, w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
+    bits = C.c_void_p()
+    bmp = C.c_void_p(gdi.CreateDIBSection(dc, info, 0, C.byref(bits), None, 0))
+    old = C.c_void_p(gdi.SelectObject(dc, bmp))
+    gdi.BitBlt(dc, 0, 0, w, h, C.c_void_p(screen), x, y, 0x00CC0020)
+    gdi.GdiFlush()
+    data = C.string_at(bits, w * h * 4)
+    gdi.SelectObject(dc, old); gdi.DeleteObject(bmp); gdi.DeleteDC(dc); user.ReleaseDC(None, C.c_void_p(screen))
+    return Image(w, h, data)
+
+
+def running():
+    out = subprocess.run(['tasklist', '/fo', 'csv', '/nh'], capture_output=True, text=True).stdout.lower()
+    return 'battlegrounds' in out
+
+
+def ini_with(text_, settings):
+    """settings: {'Section.Key': value}"""
+    for k, v in settings.items():
+        sec, name = k.split('.')
+        m = re.search(r'(?ms)^\[%s\]\s*$(.*?)(?=^\[|\Z)' % sec, text_)
+        if not m:
+            text_ = text_.rstrip() + '\n\n[%s]\n%s=%s\n' % (sec, name, v)
+            continue
+        body = m.group(1)
+        new, n = re.subn(r'(?m)^%s=[^\n]*' % name, lambda _: '%s=%s' % (name, v), body, count=1)
+        if not n:
+            new = '\n%s=%s' % (name, v) + body
+        text_ = text_[:m.start(1)] + new + text_[m.end(1):]
+    return text_
+
+
+class Session:
+    DEFAULTS = {'Display.GameWidth': 1920, 'Display.GameHeight': 1080, 'Display.Renderer': 'auto', 'Display.Filter': 'sharp',
+                'Display.Mode': 'borderless', 'Display.ScaleMode': 'aspect', 'Display.VSync': 1, 'Fixes.GameFPS': 60,
+                'Enhancements.HDText': 0, 'Enhancements.SmoothFog': 0, 'Zoom.Enabled': 0, 'Video.PlayIntro': 0, 'Debug.Log': 1, 'Debug.Diagnostics': 0}
+
+    def __init__(self, exe='battlegrounds_x1.exe', dlls=None, **settings):
+        self.dlls = dlls or os.path.join(ROOT, 'build', 'out')
+        self.settings = dict(self.DEFAULTS, **{k.replace('__', '.'): v for k, v in settings.items()})
+        self.exe = exe
+        self.gw, self.gh = int(self.settings['Display.GameWidth']), int(self.settings['Display.GameHeight'])
+
+    def __enter__(self):
+        if running():
+            sys.exit('a game is running: close it first')
+        self.keep = tempfile.mkdtemp(prefix='swgbm-keep-')
+        for f in ('ddraw.dll', 'dsound.dll', 'SWGBModern.ini', 'camera.csv'):
+            if os.path.exists(os.path.join(GAME, f)):
+                shutil.copy2(os.path.join(GAME, f), self.keep)
+        try:
+            for f in ('ddraw.dll', 'dsound.dll'):
+                shutil.copy2(os.path.join(self.dlls, f), GAME)
+            base = open(os.path.join(ROOT, 'config', 'SWGBModern.ini'), encoding='utf-8').read()
+            open(os.path.join(GAME, 'SWGBModern.ini'), 'w', encoding='utf-8').write(ini_with(base, self.settings))
+            move(SW // 2, SH - 4)
+            self.p = subprocess.Popen([os.path.join(GAME, self.exe), 'NOSTARTUP'], cwd=GAME)
+            self.wait_log('Renderer: using', 15)
+            self.settle(6)
+        except BaseException:
+            self.__exit__(None, None, None)
+            raise
+        return self
+
+    def __exit__(self, *exc):
+        if getattr(self, 'p', None):
+            if self.p.poll() is None:
+                self.p.kill()
+            self.p.wait()
+        time.sleep(.3)
+        for f in ('ddraw.dll', 'dsound.dll', 'SWGBModern.ini', 'camera.csv'):
+            kept, there = os.path.join(self.keep, f), os.path.join(GAME, f)
+            if os.path.exists(kept):
+                shutil.copy2(kept, there)
+            elif os.path.exists(there):
+                os.remove(there)
+        shutil.rmtree(self.keep)
+
+    def log(self):
+        return open(os.path.join(GAME, 'SWGBModern.log'), encoding='utf-8', errors='replace').read()
+
+    def wait_log(self, pattern, seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            if self.p.poll() is not None:
+                raise RuntimeError('the game ended during start')
+            try:
+                if re.search(pattern, self.log()):
+                    return True
+            except OSError:
+                pass
+            time.sleep(.1)
+        return False
+
+    def settle(self, limit=5, quiet=.6):
+        """waits until the picture stops changing"""
+        last, since, end = None, time.time(), time.time() + limit
+        while time.time() < end:
+            now = zlib.crc32(grab(SW // 4, SH // 4, SW // 2, SH // 2).data)
+            if now != last:
+                last, since = now, time.time()
+            elif time.time() - since > quiet:
+                return
+            time.sleep(.08)
+
+    def alive(self):
+        return self.p.poll() is None and 'CRASH' not in self.log()
+
+    # positions: menu = the 800x600 screens, game = pixels of the running game
+    def menu(self, x, y):
+        s = min(SW / 800, SH / 600)
+        click((SW - 800 * s) / 2 + x * s, (SH - 600 * s) / 2 + y * s)
+
+    def game(self, x, y):
+        s = min(SW / self.gw, SH / self.gh)
+        return (SW - self.gw * s) / 2 + x * s, (SH - self.gh * s) / 2 + y * s
+
+    def player(self):
+        """Single Player, creating the test player when asked for one"""
+        self.menu(364, 214); self.settle(2, .4)
+        self.menu(422, 299); text('TEST'); self.menu(324, 353); self.settle(2, .4)
+        self.menu(364, 214); self.settle(2, .4)
+
+    def campaign(self):
+        """Episode I, Boss Nass, mission 1: always the same map"""
+        self.player()
+        self.menu(600, 113); self.settle(3, .4)
+        self.menu(271, 123); self.settle(3, .4)
+        self.menu(112, 140); self.settle(2, .4)
+        self.menu(318, 481); time.sleep(2.2)      # the briefing
+        self.briefing = grab()
+        key(0x1B)
+        self.wait_log(r'game (?!800x600)\d+x\d+ ->', 12)
+        time.sleep(1.2)
+        key(0x0D); time.sleep(.8)                 # Objectives: OK
+        return self
