@@ -15,7 +15,7 @@ with Session(Enhancements__HDText=hd, Zoom__Enabled=0) as s:
     k = min(SW / W, SH / H); ox, oy = (SW - W * k) / 2, (SH - H * k) / 2
     y0, h = int(oy + 20 * k), int(300 * k)                      # rows with boxes and names, right of the text panel
     x0, w = int(ox + 700 * k), int((W - 760) * k)
-    move(SW * .6, SH * .8)
+    move(SW * .1, SH * .5)                                      # beside the tree: boxes under the pointer light up
 
     def scroll(vk, seconds):
         key(vk, True); out = []; end = time.time() + seconds

@@ -3,6 +3,7 @@
 #include "presenter.h"
 #include "patches.h"
 #include "audiofix.h"
+#include "netfix.h"
 #include "crash.h"
 #include "textlayer.h"
 
@@ -19,6 +20,7 @@ static void Init() {
     TextLayer::Install();
     Window::InstallHooks();
     AudioFix::Install();
+    NetFix::Install();
     Patches::Apply(exe);
     StartProfiler();
 }

@@ -2,7 +2,8 @@
 #include "../common/common.h"
 
 namespace swgbm {
-// Replace an import of `module` (the main exe if null) from DLL `dll` named `func`.
+// Replace an import of `module` (the main exe if null) from DLL `dll` named
+// `func` (or MAKEINTRESOURCEA(ordinal), if it is imported by ordinal).
 // Returns the original function pointer, or null if not imported.
 void* HookIAT(HMODULE module, const char* dll, const char* func, void* replacement);
 // Write bytes into code/data of the main module (handles page protection).

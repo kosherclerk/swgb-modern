@@ -35,6 +35,7 @@ reference = pickle.load(open(REF, 'rb')) if os.path.exists(REF) and names[0] != 
 for name in names:
     before, notes, ok = dumps(), [], True
     with Session(Display__Renderer=name, Display__Filter='nearest', Enhancements__HDText=1) as s:
+        s.wait_log('screen: Main Menu', 10); s.settle(4)     # not an empty screen while starting
         used = [l for l in s.log().splitlines() if 'Renderer: using' in l][-1].split('using ')[1]
         ok &= 'fallback' not in used
         ini = os.path.join(GAME, 'SWGBModern.ini')

@@ -16,9 +16,10 @@ void* HookIAT(HMODULE module, const char* dll, const char* func, void* replaceme
         auto names = (IMAGE_THUNK_DATA*)(base + imp->OriginalFirstThunk);
         auto addrs = (IMAGE_THUNK_DATA*)(base + imp->FirstThunk);
         for (; names->u1.AddressOfData; names++, addrs++) {
-            if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal)) continue;
-            auto ibn = (IMAGE_IMPORT_BY_NAME*)(base + names->u1.AddressOfData);
-            if (strcmp((char*)ibn->Name, func) != 0) continue;
+            const bool byOrdinal = IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal);
+            if (byOrdinal != IS_INTRESOURCE(func)) continue;
+            if (byOrdinal ? IMAGE_ORDINAL(names->u1.Ordinal) != (uintptr_t)func
+                          : strcmp((char*)((IMAGE_IMPORT_BY_NAME*)(base + names->u1.AddressOfData))->Name, func) != 0) continue;
             DWORD old;
             VirtualProtect(&addrs->u1.Function, sizeof(void*), PAGE_READWRITE, &old);
             orig = (void*)addrs->u1.Function;

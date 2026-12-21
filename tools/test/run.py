@@ -1,6 +1,6 @@
 """Runs the tests.   usage: run.py [quick|all]
   quick  without the game, about 20 s: text layer against known pictures, sprite reader
-  all    also in the real game (takes over mouse and screen, about 8 minutes)"""
+  all    also in the real game (takes over mouse and screen, about 9 minutes)"""
 import os
 import subprocess
 import sys
@@ -16,6 +16,7 @@ offline = [('text layer, screens like the game', script('textlayer.sh', 500, 2, 
 ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', game('camera.py', 1)), ('zoom', game('zoom.py', 0)), ('zoom with HD text', game('zoom.py', 1)),
           ('technology tree', game('techtree.py', 0)), ('technology tree, HD text', game('techtree.py', 1)),
           ('focus and screens', game('screens.py')), ('focus and screens with zoom, base game', game('screens.py', 'Battlegrounds.exe', 1)),
+          ('menus without freezes', game('menus.py')), ('menus without freezes, base game', game('menus.py', 'Battlegrounds.exe')),
           ('renderers and quitting', game('renderers.py'))]
 failed = []
 

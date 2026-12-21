@@ -23,7 +23,7 @@ os.makedirs(OUT, exist_ok=True)
 user, gdi, kernel = C.windll.user32, C.windll.gdi32, C.windll.kernel32
 user.SetProcessDpiAwarenessContext(C.c_void_p(-4))
 SW, SH = user.GetSystemMetrics(0), user.GetSystemMetrics(1)
-for f in (user.GetDC, gdi.CreateCompatibleDC, gdi.CreateDIBSection, gdi.SelectObject):
+for f in (user.GetForegroundWindow, user.GetDC, gdi.CreateCompatibleDC, gdi.CreateDIBSection, gdi.SelectObject):
     f.restype = C.c_void_p
 
 
@@ -43,7 +43,23 @@ class _Input(C.Structure):
     _fields_ = [('type', C.c_ulong), ('u', _U)]
 
 
+_game = 0     # process id of the running test game
+
+
 def _send(i):
+    """Input goes only to the game (or a test's own window). Whatever else came to
+    the front, a firewall or security prompt for example, must never be answered
+    by a test: it stops instead. Releasing a key or button is always allowed."""
+    release = i.u.k.flags & 2 if i.type == 1 else i.u.m.flags & 4
+    if not release:
+        end = time.time() + 1.5
+        while True:
+            pid = C.c_ulong()
+            user.GetWindowThreadProcessId(C.c_void_p(user.GetForegroundWindow()), C.byref(pid))
+            if pid.value and pid.value in (_game, os.getpid()): break
+            if time.time() > end:
+                raise RuntimeError('another window is in front (process %d): no input sent, test stopped' % pid.value)
+            time.sleep(.05)
     user.SendInput(1, C.byref(i), C.sizeof(_Input))
 
 
@@ -166,6 +182,7 @@ class Session:
             if os.path.exists(log): os.remove(log)
             move(SW // 2, SH - 4)
             self.p = subprocess.Popen([os.path.join(GAME, self.exe), 'NOSTARTUP'], cwd=GAME)
+            globals()['_game'] = self.p.pid
             self.wait_log('Renderer: using', 15)
             self.settle(6)
         except BaseException:

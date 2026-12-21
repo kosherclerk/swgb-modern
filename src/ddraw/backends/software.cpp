@@ -71,18 +71,19 @@ public:
         lastMode_ = mode; lastFw_ = f.width; lastFh_ = f.height;
         if (!buf_.bits) return false;
 
-        // map destination rows/cols to source rows/cols (nearest, exact)
+        // map destination rows/cols to source rows/cols (nearest; by pixel centres,
+        // like the graphics card does)
         if ((int)ymap_.size() != th || full) {
             ymap_.resize(th);
             xmap_.resize(tw);
-            for (int y = 0; y < th; y++) ymap_[y] = (int)((int64_t)y * f.height / th);
-            for (int x = 0; x < tw; x++) xmap_[x] = (int)((int64_t)x * f.width / tw);
+            for (int y = 0; y < th; y++) ymap_[y] = (int)((int64_t)(2 * y + 1) * f.height / (2 * th));
+            for (int x = 0; x < tw; x++) xmap_[x] = (int)((int64_t)(2 * x + 1) * f.width / (2 * tw));
         }
         int y0 = full ? 0 : f.dirtyY0, y1 = full ? f.height : f.dirtyY1;
         if (y1 > y0) {
             // destination rows whose source row is in [y0, y1)
-            int d0 = (int)(((int64_t)y0 * th + f.height - 1) / f.height), d1 = (int)(((int64_t)y1 * th + f.height - 1) / f.height);
-            d0 = std::max(0, std::min(th, d0)); d1 = std::max(d0, std::min(th, d1));
+            const int d0 = (int)(std::lower_bound(ymap_.begin(), ymap_.end(), y0) - ymap_.begin());
+            const int d1 = (int)(std::lower_bound(ymap_.begin(), ymap_.end(), y1) - ymap_.begin());
             const uint8_t* px = f.pixels.data();
             const uint32_t* pal = f.palette;
             uint32_t* dst = buf_.bits;
@@ -97,8 +98,16 @@ public:
             });
         }
 
-        HDC dc = GetDC(hwnd_);
-        if (!dc) return true;
+        HDC win = GetDC(hwnd_);
+        if (!win) return true;
+        // Several layers (regions, text) are put together off screen and shown in
+        // one step; drawn straight to the window the text flickered.
+        const bool compose = (regions || (overlay_ && overlay_->visible)) && (back_.Ensure(cw, ch), back_.bits);
+        HDC dc = compose ? back_.dc : win;
+        auto show = [&] {
+            if (compose) BitBlt(win, 0, 0, cw, ch, back_.dc, 0, 0, SRCCOPY);
+            ReleaseDC(hwnd_, win);
+        };
         HBRUSH black = (HBRUSH)GetStockObject(BLACK_BRUSH);
         RECT r;
         if (regions) {
@@ -114,7 +123,7 @@ public:
                     StretchBlt(dc, rg.x, rg.y, rg.w, rg.h, buf_.dc, (int)(rg.u0 * tw + 0.5f), (int)(rg.v0 * th + 0.5f),
                                (int)((rg.u1 - rg.u0) * tw + 0.5f), (int)((rg.v1 - rg.v0) * th + 0.5f), SRCCOPY);
             DrawOverlay(dc, f, vp);
-            ReleaseDC(hwnd_, dc);
+            show();
             if (opt.vsync) {
                 static auto flush2 = (HRESULT(WINAPI*)())GetProcAddress(LoadLibraryW(L"dwmapi.dll"), "DwmFlush");
                 if (flush2) flush2();
@@ -136,7 +145,7 @@ public:
             StretchBlt(dc, vp.x, vp.y, vp.w, vp.h, buf_.dc, 0, 0, tw, th, SRCCOPY);
         }
         DrawOverlay(dc, f, vp);
-        ReleaseDC(hwnd_, dc);
+        show();
         if (opt.vsync) {
             static auto flush = (HRESULT(WINAPI*)())GetProcAddress(LoadLibraryW(L"dwmapi.dll"), "DwmFlush");
             if (flush) flush();
@@ -158,7 +167,7 @@ private:
         GdiAlphaBlend(dc, (int)x, (int)y, (int)(w + 0.5f), (int)(h + 0.5f), ov_.dc, 0, 0, o->width, o->height, bf);
     }
 
-    Dib ov_;
+    Dib ov_, back_;
     HWND hwnd_ = nullptr;
     Dib buf_;
     std::vector<int> xmap_, ymap_;

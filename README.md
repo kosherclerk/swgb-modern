@@ -61,6 +61,7 @@ All settings are in `Game\SWGBModern.ini` (edited by the launcher; manual edits 
 | `[Display] ScaleMode` | `aspect`, `integer`, `stretch` |
 | `[Widescreen] PanelStyle` | `stretch`, `center` |
 | `[Fixes] PauseOnFocusLoss` | `1`: switching to another program opens the game menu |
+| `[Fixes] FastNetworkCheck` | `1`: no 2-3 s freeze when leaving a battle for the main menu |
 | `[Fixes] SmoothScroll / ScrollSpeedPct` | `1` / `80` |
 | `[Fixes] GameFPS` | battlefield redraw rate (original 20) |
 | `[Audio] Resampler` | `sinc`, `cubic`, `linear` |
