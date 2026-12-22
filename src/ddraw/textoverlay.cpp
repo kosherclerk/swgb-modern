@@ -37,6 +37,7 @@ struct Item {
     std::vector<uint8_t> over;             // 1 = a later text's pixel, in another colour (empty: none)
     std::vector<uint8_t> expect, bg;       // buffer content after the draw; picture under the letters
     int letters = 0;
+    bool moved = false;                    // carried along when the picture under it was scrolled
     // result of the last screen copy
     bool shown = false;
     int offX = 0, offY = 0;                // surface -> frame
@@ -121,24 +122,57 @@ Still Kept(const Item& it, const uint8_t* cur, int cp, std::vector<uint8_t>& kee
         return !seen ? Still::Unseen : other ? Still::All : Still::None;
     }
     static std::vector<uint8_t> reach;        // distance to the letters + 1 (0: not reached)
-    static std::vector<int> todo;
+    static std::vector<int> todo, starts;
+    // Most calls end here while the camera moves: the old frame's texts are
+    // looked for in the new picture. So the first test, whether everything
+    // around a letter pixel is as drawn or blacked out, runs on whole rows (the
+    // compiler makes 16 or 32 pixels at a time of it), with a border of ones.
+    static std::vector<uint8_t> equal, fine;
+    const int fw = w + 2;
+    equal.resize((size_t)w * h);
+    fine.assign((size_t)fw * (h + 2), 1);
+    for (int y = 0; y < h; y++) {
+        const uint8_t* __restrict c = cur + (size_t)y * cp;
+        const uint8_t* __restrict e = &it.expect[(size_t)y * w];
+        uint8_t* __restrict q = &equal[(size_t)y * w];
+        uint8_t* __restrict f = &fine[(size_t)(y + 1) * fw + 1];
+        for (int x = 0; x < w; x++) { q[x] = c[x] == e[x]; f[x] = (c[x] == e[x]) | ((c[x] == 0) & (e[x] != 0)); }
+        if (it.lost.empty()) continue;
+        const uint8_t* __restrict l = &it.lost[(size_t)y * w];
+        for (int x = 0; x < w; x++) { const uint8_t there = l[x] == 0; q[x] &= there; f[x] &= there; }
+    }
+    starts.clear();
+    static std::vector<uint8_t> hit;
+    hit.resize(w);
+    for (int y = 0; y < h; y++) {
+        const uint8_t* __restrict a = &fine[(size_t)y * fw];
+        const uint8_t* __restrict b = a + fw;
+        const uint8_t* __restrict c = b + fw;
+        const uint8_t* __restrict q = &equal[(size_t)y * w];
+        const uint8_t* __restrict l = &it.letter[(size_t)y * w];
+        uint8_t* __restrict o = hit.data();
+        uint8_t some = 0;
+        for (int x = 0; x < w; x++) {
+            o[x] = l[x] & q[x] & a[x] & a[x + 1] & a[x + 2] & b[x] & b[x + 2] & c[x] & c[x + 1] & c[x + 2];
+            some |= o[x];
+        }
+        if (some) for (int x = 0; x < w; x++) if (o[x]) starts.push_back(y * w + x);
+    }
+    if (starts.empty()) return Still::None;
     reach.assign((size_t)w * h, 0);
     todo.clear();
-    auto same = [&](int x, int y) { const size_t i = (size_t)y * w + x; return cur[(size_t)y * cp + x] == it.expect[i] && (it.lost.empty() || !it.lost[i]); };
-    for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++) {
-            const size_t i = (size_t)y * w + x;
-            if (!it.letter[i] || !same(x, y)) continue;
-            int bad = 0, dark = 0, proof = 0, text = 0;
-            for (int yy = std::max(0, y - 1); yy <= std::min(h - 1, y + 1); yy++)
-                for (int xx = std::max(0, x - 1); xx <= std::min(w - 1, x + 1); xx++) {
-                    const size_t k = (size_t)yy * w + xx;
-                    if (same(xx, yy)) { proof += it.expect[k] != it.expect[i]; text += !it.over.empty() && it.over[k]; }
-                    else if (it.expect[i] && !cur[(size_t)yy * cp + xx] && (it.lost.empty() || !it.lost[k])) dark++;   // the game darkens boxes and fog by blacking out every other pixel
-                    else bad++;
-                }
-            if (!bad && dark <= 4 && (visible(i) ? proof >= 3 : text > 0)) { reach[i] = 1; todo.push_back((int)i); }
-        }
+    auto same = [&](int x, int y) { return equal[(size_t)y * w + x] != 0; };
+    for (const int i : starts) {
+        const int x = i % w, y = i / w;
+        int dark = 0, proof = 0, text = 0;
+        for (int yy = std::max(0, y - 1); yy <= std::min(h - 1, y + 1); yy++)
+            for (int xx = std::max(0, x - 1); xx <= std::min(w - 1, x + 1); xx++) {
+                const size_t k = (size_t)yy * w + xx;
+                if (same(xx, yy)) { proof += it.expect[k] != it.expect[i]; text += !it.over.empty() && it.over[k]; }
+                else dark++;   // the game darkens boxes and fog by blacking out every other pixel
+            }
+        if ((!dark || it.expect[i]) && dark <= 4 && (visible(i) ? proof >= 3 : text > 0)) { reach[i] = 1; todo.push_back(i); }
+    }
     if (todo.empty()) return Still::None;
     for (size_t n = 0; n < todo.size(); n++) {      // nearest first, but letters start again at 1
         const int i = todo[n], x = i % w, y = i / w, d = reach[i];
@@ -196,10 +230,18 @@ void Crop(Item& it, int x0, int y0, int x1, int y1) {
     }
     it.x += x0; it.y += y0; it.w = w; it.h = h;
 }
+// The part of the box that has letters.
 RECT Letters(const Item& it) {
     RECT r = {it.w, it.h, 0, 0};
-    for (int y = 0; y < it.h; y++) for (int x = 0; x < it.w; x++)
-        if (it.letter[(size_t)y * it.w + x]) { r.left = std::min<LONG>(r.left, x); r.right = std::max<LONG>(r.right, x + 1); r.top = std::min<LONG>(r.top, y); r.bottom = y + 1; }
+    for (int y = 0; y < it.h; y++) {
+        const uint8_t* l = &it.letter[(size_t)y * it.w];
+        const auto* first = (const uint8_t*)memchr(l, 1, it.w);
+        if (!first) continue;
+        int last = it.w - 1;
+        while (!l[last]) last--;
+        r.left = std::min<LONG>(r.left, (LONG)(first - l)); r.right = std::max<LONG>(r.right, last + 1);
+        r.top = std::min<LONG>(r.top, y); r.bottom = y + 1;
+    }
     return r;
 }
 
@@ -461,6 +503,10 @@ static void Insert(Item&& it, const uint8_t* before, const uint8_t* after, const
         const int x0 = std::max(x, o.x), x1 = std::min(x + w, o.x + o.w), y0 = std::max(y, o.y), y1 = std::min(y + h, o.y + o.h);
         if (x1 <= x0 || y1 <= y0) continue;
         DropRepeated(o, d);
+        bool touched = false;
+        for (int yy = y0; yy < y1 && !touched; yy++)
+            touched = std::any_of(mask + (size_t)(yy - y) * w + (x0 - x), mask + (size_t)(yy - y) * w + (x1 - x), [](uint8_t m) { return m != 0; });
+        if (!touched) continue;
         // the earlier text's box as it was before this draw
         static std::vector<uint8_t> was;
         was.resize((size_t)o.w * o.h);
@@ -468,6 +514,9 @@ static void Insert(Item&& it, const uint8_t* before, const uint8_t* after, const
         for (int yy = y0; yy < y1; yy++) memcpy(&was[(size_t)(yy - o.y) * o.w + (x0 - o.x)], before + (size_t)(yy - y) * w + (x0 - x), x1 - x0);
         static std::vector<uint8_t> keep;
         const Still still = Kept(o, was.data(), o.w, keep);
+        // While the camera moves, a text leaves such a record in every frame: the
+        // picture took it along, then the game drew over it and drew the text again.
+        if (still == Still::None && o.moved) { o.letters = 0; continue; }
         for (int yy = y0; yy < y1; yy++)
             for (int xx = x0; xx < x1; xx++) {
                 const size_t i = (size_t)(yy - y) * w + (xx - x), j = (size_t)(yy - o.y) * o.w + (xx - o.x);
@@ -654,6 +703,7 @@ void TextOverlay::Shift(const DDSurface* s, const RECT& d, int dx, int dy) {
             Crop(it, part.left, part.top, part.right, part.bottom);
             it.look = std::move(l); it.letters = letters;
         }
+        it.moved = true;
         it.x += dx; it.y += dy;   // the look (and its image) stays: it is relative to its box
         it.sig = Mix(Mix(it.sig, (uint64_t)(uint32_t)it.x << 32 | (uint32_t)it.y), (uint64_t)(uint32_t)it.w << 32 | (uint32_t)it.h);
     }

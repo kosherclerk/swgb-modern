@@ -160,7 +160,10 @@ class Session:
                 'Display.Mode': 'borderless', 'Display.ScaleMode': 'aspect', 'Display.VSync': 1, 'Fixes.GameFPS': 60,
                 'Enhancements.HDText': 0, 'Enhancements.SmoothFog': 0, 'Zoom.Enabled': 0, 'Video.PlayIntro': 0, 'Debug.Log': 1, 'Debug.Diagnostics': 0}
 
-    def __init__(self, exe='battlegrounds_x1.exe', dlls=None, **settings):
+    FILES = ('ddraw.dll', 'dsound.dll', 'SWGBModern.ini', 'camera.csv', 'ddraw.ini')
+
+    def __init__(self, exe='battlegrounds_x1.exe', dlls=None, wrapper=None, **settings):
+        self.wrapper = wrapper                  # folder of another ddraw.dll + ddraw.ini to run instead of the mod
         self.dlls = dlls or os.path.join(ROOT, 'build', 'out')
         self.settings = dict(self.DEFAULTS, **{k.replace('__', '.'): v for k, v in settings.items()})
         self.exe = exe
@@ -170,20 +173,24 @@ class Session:
         if running():
             sys.exit('a game is running: close it first')
         self.keep = tempfile.mkdtemp(prefix='swgbm-keep-')
-        for f in ('ddraw.dll', 'dsound.dll', 'SWGBModern.ini', 'camera.csv'):
+        for f in self.FILES:
             if os.path.exists(os.path.join(GAME, f)):
                 shutil.copy2(os.path.join(GAME, f), self.keep)
         try:
-            for f in ('ddraw.dll', 'dsound.dll'):
-                shutil.copy2(os.path.join(self.dlls, f), GAME)
-            base = open(os.path.join(ROOT, 'config', 'SWGBModern.ini'), encoding='utf-8').read()
-            open(os.path.join(GAME, 'SWGBModern.ini'), 'w', encoding='utf-8').write(ini_with(base, self.settings))
+            for f in self.FILES:
+                if os.path.exists(os.path.join(GAME, f)): os.remove(os.path.join(GAME, f))
+            for f in ('ddraw.dll', 'ddraw.ini') if self.wrapper else ('ddraw.dll', 'dsound.dll'):
+                shutil.copy2(os.path.join(self.wrapper or self.dlls, f), GAME)
+            if not self.wrapper:
+                base = open(os.path.join(ROOT, 'config', 'SWGBModern.ini'), encoding='utf-8').read()
+                open(os.path.join(GAME, 'SWGBModern.ini'), 'w', encoding='utf-8').write(ini_with(base, self.settings))
             log = os.path.join(GAME, 'SWGBModern.log')      # not the last run's
             if os.path.exists(log): os.remove(log)
             move(SW // 2, SH - 4)
             self.p = subprocess.Popen([os.path.join(GAME, self.exe), 'NOSTARTUP'], cwd=GAME)
             globals()['_game'] = self.p.pid
             if 'x2' in self.exe: self.choose_ef()
+            if self.wrapper: self.to_front()
             self.wait_log('Renderer: using', 15)
             self.settle(6)
         except BaseException:
@@ -197,7 +204,7 @@ class Session:
                 self.p.kill()
             self.p.wait()
         time.sleep(.3)
-        for f in ('ddraw.dll', 'dsound.dll', 'SWGBModern.ini', 'camera.csv'):
+        for f in self.FILES:
             kept, there = os.path.join(self.keep, f), os.path.join(GAME, f)
             if os.path.exists(kept):
                 shutil.copy2(kept, there)
@@ -217,10 +224,27 @@ class Session:
                 if b: time.sleep(.3); user.PostMessageW(C.c_void_p(b), 0xF5, 0, 0); return
             time.sleep(.1)
 
+    def to_front(self):
+        """the game's own window, for a wrapper that leaves it behind others"""
+        found, end = [], time.time() + 15
+        @C.WINFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)
+        def look(w, _):
+            pid = C.c_ulong(); user.GetWindowThreadProcessId(C.c_void_p(w), C.byref(pid))
+            if pid.value == self.p.pid and user.IsWindowVisible(C.c_void_p(w)): found.append(w)
+            return 1
+        while time.time() < end and not found:
+            user.EnumWindows(look, None); time.sleep(.2)
+        if not found: raise RuntimeError('the game shows no window')
+        time.sleep(1.5)
+        user.ShowWindow(C.c_void_p(found[0]), 6); user.ShowWindow(C.c_void_p(found[0]), 9)      # minimize, restore: to the front
+        user.SetForegroundWindow(C.c_void_p(found[0]))
+
     def log(self):
         return open(os.path.join(GAME, 'SWGBModern.log'), encoding='utf-8', errors='replace').read()
 
     def wait_log(self, pattern, seconds):
+        if self.wrapper:                        # writes no log: long enough for any step
+            time.sleep(min(seconds, 7)); return True
         end = time.time() + seconds
         while time.time() < end:
             if self.p.poll() is not None:

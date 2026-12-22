@@ -13,7 +13,6 @@ void LogThreadReport();
 Presenter& Presenter::Get() {
     static Presenter* p = [] {
         auto* x = new Presenter();
-        InitializeCriticalSection(&x->vpLock_);
         InitializeCriticalSection(&x->ovLock_);
         return x;
     }();
@@ -65,7 +64,6 @@ void Presenter::FrameReady(bool flip) {
     if (!running_) return;
     if (flip) {
         Window::NotifyFlip();
-        InterlockedExchange(&pendingFlip_, 1);
         ResetEvent(consumedEvent_);
         SetEvent(frameEvent_);
         // Back-pressure: wait until the presenter has copied this frame so the
@@ -80,7 +78,7 @@ Viewport Presenter::CurrentViewport() {
     // Computed on demand from the live window size and game mode so input
     // mapping is correct even before the first frame of a new mode is shown.
     HWND h = State().hwnd;
-    if (!h) return vp_;
+    if (!h) return {0, 0, 800, 600};
     RECT rc;
     GetClientRect(h, &rc);
     int gw = State().modeW, gh = State().modeH;
@@ -196,6 +194,141 @@ void Presenter::LoadOptions(PresentOptions& opt, int& maxFps) {
 
 DWORD WINAPI Presenter::ThreadMain(void* p) { ((Presenter*)p)->Run(); return 0; }
 
+namespace {
+
+int64_t Ticks() { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
+int64_t TicksPerSecond() { static const int64_t f = [] { LARGE_INTEGER x; QueryPerformanceFrequency(&x); return x.QuadPart; }(); return f; }
+
+// Frame limiter on a high-resolution timer.
+class Pacer {
+public:
+    Pacer() {
+        timer_ = CreateWaitableTimerExW(nullptr, nullptr, 0x00000002 /*HIGH_RESOLUTION*/, TIMER_ALL_ACCESS);
+        if (!timer_) timer_ = CreateWaitableTimerW(nullptr, FALSE, nullptr);
+    }
+    ~Pacer() { if (timer_) CloseHandle(timer_); }
+    void Wait(int maxFps) {
+        if (maxFps <= 0 || !timer_) return;
+        const int64_t now = Ticks(), target = last_ + TicksPerSecond() / maxFps;
+        if (target <= now) { last_ = now; return; }
+        LARGE_INTEGER due;
+        due.QuadPart = -((target - now) * 10000000 / TicksPerSecond());
+        SetWaitableTimer(timer_, &due, 0, nullptr, nullptr, FALSE);
+        WaitForSingleObject(timer_, 1000);
+        last_ = target;
+    }
+private:
+    HANDLE timer_ = nullptr;
+    int64_t last_ = Ticks();
+};
+
+// Tells when the settings file was saved.
+class SettingsWatch {
+public:
+    bool Changed() {
+        if (GetTickCount() - checked_ <= 500) return false;
+        checked_ = GetTickCount();
+        const FILETIME t = Stamp();
+        // True once more at the next check: the file may have been half written
+        // or just being replaced, and missing keys read as defaults.
+        const bool changed = CompareFileTime(&t, &time_) != 0, again = again_;
+        again_ = changed;
+        time_ = t;
+        return changed || again;
+    }
+private:
+    static FILETIME Stamp() {
+        WIN32_FILE_ATTRIBUTE_DATA a;
+        return GetFileAttributesExW(ConfigPath().c_str(), GetFileExInfoStandard, &a) ? a.ftLastWriteTime : FILETIME{};
+    }
+    FILETIME time_ = Stamp();
+    DWORD checked_ = GetTickCount();
+    bool again_ = false;
+};
+
+// What the log says every 5 s.
+struct Stats {
+    DWORD shown = 0, fresh = 0, skipped = 0, since = GetTickCount();
+    int64_t snapshot = 0, present = 0;
+    void Report(const Frame& f, const Viewport& vp, const char* backend) {
+        const DWORD ms = GetTickCount() - since;
+        if (ms < 5000) return;
+        LOG("present: %.1f fps (%.1f with new content, %.1f/s identical skipped), game %dx%d -> viewport %dx%d @%d,%d (%s)",
+            shown * 1000.0 / ms, fresh * 1000.0 / ms, skipped * 1000.0 / ms, f.width, f.height, vp.w, vp.h, vp.x, vp.y, backend);
+        if (CfgBool("Debug", "ThreadReport", false)) {
+            LOG("present: time per 5s: snapshot %.0f ms, present %.0f ms", snapshot * 1000.0 / TicksPerSecond(), present * 1000.0 / TicksPerSecond());
+            LogThreadReport();
+        }
+        *this = Stats();
+    }
+};
+
+} // namespace
+
+Viewport Presenter::ViewportFor(const Frame& f, int cw, int ch) {
+    return Zoom::Splits(f.width, f.height) ? ComputeViewport(cw, ch, Zoom::DisplayW(), Zoom::DisplayH())
+                                           : ComputeViewport(cw, ch, f.width, f.height);
+}
+
+// No primary surface yet (intro videos during startup): the overlay is shown
+// on a black frame of the current mode's size.
+bool Presenter::BlankFrame(Frame& f) {
+    EnterCriticalSection(&ovLock_);
+    const bool ov = ovShared_.visible || ovRender_.visible;
+    LeaveCriticalSection(&ovLock_);
+    if (!ov) return false;
+    const int w = std::max(1, State().modeW), h = std::max(1, State().modeH);
+    if (f.width != w || f.height != h) { f.width = w; f.height = h; f.pixels.assign((size_t)w * h, 0); }
+    memset(f.palette, 0, sizeof(f.palette));
+    f.MarkAll();
+    return true;
+}
+
+// Text layer (HD text, zoom), drawn at the viewport's resolution. Returns
+// whether the picture changes with it.
+bool Presenter::UpdateText(const Frame& f, int cw, int ch) {
+    const Viewport vp = ViewportFor(f, cw, ch);
+    int y0 = 0, y1 = 0;
+    bool any = false;
+    if (!TextOverlay::Build(textOv_.pixels, vp.w, vp.h, f.width, f.height, f.palette, y0, y1, any)) {
+        textOv_.dirtyY0 = textOv_.dirtyY1 = 0;
+        return false;
+    }
+    const bool was = textOv_.visible;
+    textOv_.visible = any;
+    textOv_.width = vp.w; textOv_.height = vp.h;
+    textOv_.x = 0; textOv_.y = 0; textOv_.w = (float)f.width; textOv_.h = (float)f.height;
+    textOv_.hideFrame = false;
+    textOv_.dirtyY0 = was ? y0 : 0;
+    textOv_.dirtyY1 = was ? y1 : vp.h;
+    return was || any;
+}
+
+// Picks up what SetOverlay/ClearOverlay left (copied, so producers never wait
+// for the GPU). Returns whether there was anything.
+bool Presenter::TakeOverlay() {
+    EnterCriticalSection(&ovLock_);
+    const bool changed = ovChanged_;
+    if (changed) {
+        Overlay &s = ovShared_, &d = ovRender_;
+        const bool resized = s.width != d.width || s.height != d.height;
+        if (resized) d.pixels = s.pixels;
+        else if (s.dirtyY1 > s.dirtyY0)
+            memcpy(d.pixels.data() + (size_t)s.dirtyY0 * s.width, s.pixels.data() + (size_t)s.dirtyY0 * s.width,
+                   (size_t)(s.dirtyY1 - s.dirtyY0) * s.width * 4);
+        d.visible = s.visible; d.width = s.width; d.height = s.height;
+        d.x = s.x; d.y = s.y; d.w = s.w; d.h = s.h; d.hideFrame = s.hideFrame;
+        d.dirtyY0 = resized ? 0 : s.dirtyY0;
+        d.dirtyY1 = resized ? s.height : s.dirtyY1;
+        s.dirtyY0 = s.dirtyY1 = 0;
+        ovChanged_ = false;
+    } else {
+        ovRender_.dirtyY0 = ovRender_.dirtyY1 = 0;
+    }
+    LeaveCriticalSection(&ovLock_);
+    return changed;
+}
+
 void Presenter::Run() {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
     std::unique_ptr<Renderer> r = CreateBackend();
@@ -203,222 +336,102 @@ void Presenter::Run() {
     PresentOptions opt;
     int maxFps = 0;
     LoadOptions(opt, maxFps);
-    FILETIME iniTime = {};
-    auto iniStamp = [&]() {
-        WIN32_FILE_ATTRIBUTE_DATA a;
-        FILETIME t = {};
-        if (GetFileAttributesExW(ConfigPath().c_str(), GetFileExInfoStandard, &a)) t = a.ftLastWriteTime;
-        return t;
-    };
-    iniTime = iniStamp();
-    DWORD lastIniCheck = GetTickCount();
-    bool rereadIni = false;
     LOG("frame limiter: %d fps%s", maxFps, maxFps ? "" : " (off)");
     Capture::Init();
-    int totalShown = 0, totalNew = 0;
-    double lastPresentMs = 0;
-    int dumpEvery = CfgInt("Debug", "DumpFrameSeconds", 0);
+    const int dumpEvery = CfgInt("Debug", "DumpFrameSeconds", 0);
     DWORD lastDump = GetTickCount();
+    int totalShown = 0, totalNew = 0;          // for captures
+    double presentMs = 0;
 
-    // High resolution waitable timer for the frame limiter.
-    HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, 0x00000002 /*HIGH_RESOLUTION*/, TIMER_ALL_ACCESS);
-    if (!timer) timer = CreateWaitableTimerW(nullptr, FALSE, nullptr);
-    LARGE_INTEGER freq, last;
-    QueryPerformanceFrequency(&freq);
-    QueryPerformanceCounter(&last);
-
+    SettingsWatch settings;
+    Pacer pacer;
+    Stats stats;
     Frame frame;
-    DWORD frames = 0, uniqueFrames = 0, skipped = 0, fpsTick = GetTickCount();
-    int64_t tSnap = 0, tPres = 0;
-    bool forceFull = true;
+    bool redraw = true;                        // everything, not only what changed
     int lastCw = -1, lastCh = -1;
     while (running_) {
-        DWORD wr = WaitForSingleObject(frameEvent_, 200); // periodic wake keeps resizes smooth
+        WaitForSingleObject(frameEvent_, 200); // periodic wake keeps resizes smooth
         if (!running_) break;
-        // Live settings: the launcher's Save applies while the game runs.
-        if (GetTickCount() - lastIniCheck > 500) {
-            lastIniCheck = GetTickCount();
-            FILETIME t = iniStamp();
-            // Read once more at the next check: the file may have been half
-            // written or just being replaced, and missing keys read as defaults.
-            const bool changed = CompareFileTime(&t, &iniTime) != 0, again = rereadIni;
-            rereadIni = changed;
-            if (changed || again) {
-                iniTime = t;
-                std::string before = rendererName_;
-                LoadOptions(opt, maxFps);
-                LOG("settings reloaded: renderer %s, filter %d, vsync %d, max fps %d", rendererName_.c_str(), (int)opt.filter, opt.vsync, maxFps);
-                // A window keeps traces of the API that drew it (GL pixel format,
-                // DXGI flip-model association), so switching APIs live is not
-                // reliable: the renderer applies on the next game start.
-                if (rendererName_ != before) LOG("renderer change to '%s' applies on next start", rendererName_.c_str());
-                PostMessageW(hwnd_, WM_APP + 0x5157, 0, 0); // window mode / cursor lock, applied on the game thread
-                forceFull = true;
-                lastCw = -1;
-            }
+        if (settings.Changed()) {              // the launcher's Save applies while the game runs
+            const std::string before = rendererName_;
+            LoadOptions(opt, maxFps);
+            LOG("settings reloaded: renderer %s, filter %d, vsync %d, max fps %d", rendererName_.c_str(), (int)opt.filter, opt.vsync, maxFps);
+            // A window keeps traces of the API that drew it (GL pixel format,
+            // DXGI flip-model association), so switching APIs live is not
+            // reliable: the renderer applies on the next game start.
+            if (rendererName_ != before) LOG("renderer change to '%s' applies on next start", rendererName_.c_str());
+            PostMessageW(hwnd_, WM_APP + 0x5157, 0, 0); // window mode / cursor lock, applied on the game thread
+            redraw = true;
         }
         if (r) r->WaitForNextFrame();
-        LARGE_INTEGER tA, tB, tC, tD; QueryPerformanceCounter(&tA);
+        const int64_t t0 = Ticks();
         bool have = SnapshotPrimary(frame);
-        QueryPerformanceCounter(&tB); tSnap += tB.QuadPart - tA.QuadPart;
-        InterlockedExchange(&pendingFlip_, 0);
+        stats.snapshot += Ticks() - t0;
         SetEvent(consumedEvent_);
-        if (!have && r) {
-            // No primary surface yet (e.g. intro videos during startup): show
-            // the overlay on a black frame of the current mode's size.
-            EnterCriticalSection(&ovLock_);
-            bool ov = ovShared_.visible || ovRender_.visible;
-            LeaveCriticalSection(&ovLock_);
-            if (ov) {
-                int w = std::max(1, State().modeW), h = std::max(1, State().modeH);
-                if (frame.width != w || frame.height != h) { frame.width = w; frame.height = h; frame.pixels.assign((size_t)w * h, 0); }
-                memset(frame.palette, 0, sizeof(frame.palette));
-                frame.MarkAll();
-                have = true;
-            }
-        }
-        if (!have || !r) continue;
-        bool textDirty = false;
-        {   // text layer (HD text, zoom): drawn at the viewport's resolution
-            RECT crc;
-            GetClientRect(hwnd_, &crc);
-            const bool zf = Zoom::Splits(frame.width, frame.height);
-            Viewport tvp = zf ? ComputeViewport(crc.right, crc.bottom, Zoom::DisplayW(), Zoom::DisplayH())
-                              : ComputeViewport(crc.right, crc.bottom, frame.width, frame.height);
-            int ty0 = 0, ty1 = 0;
-            bool any = false;
-            if (TextOverlay::Build(textOv_.pixels, tvp.w, tvp.h, frame.width, frame.height, frame.palette, ty0, ty1, any)) {
-                bool wasVisible = textOv_.visible;
-                textOv_.visible = any;
-                textOv_.width = tvp.w; textOv_.height = tvp.h;
-                textOv_.x = 0; textOv_.y = 0; textOv_.w = (float)frame.width; textOv_.h = (float)frame.height;
-                textOv_.hideFrame = false;
-                textOv_.dirtyY0 = wasVisible ? ty0 : 0;
-                textOv_.dirtyY1 = wasVisible ? ty1 : tvp.h;
-                textDirty = wasVisible || any;
-            } else {
-                textOv_.dirtyY0 = textOv_.dirtyY1 = 0;
-            }
-        }
-        if (Capture::Enabled()) {
-            Capture::OnFrame(frame);
-            Capture::Tick(hwnd_, totalShown, totalNew, lastPresentMs);
-            lastPresentMs = 0;
-        }
+        if (!r || (!have && !BlankFrame(frame))) continue;
 
         RECT rc = {};
         if (!GetClientRect(hwnd_, &rc)) break;            // the window is gone
-        if (rc.right <= 0 || rc.bottom <= 0) continue;    // minimized: nothing to draw on
-        bool resized = rc.right != lastCw || rc.bottom != lastCh;
-        if (forceFull) frame.MarkAll();
+        const int cw = rc.right, ch = rc.bottom;
+        const bool textDirty = UpdateText(frame, cw, ch);
+        if (Capture::Enabled()) {
+            Capture::OnFrame(frame);
+            Capture::Tick(hwnd_, totalShown, totalNew, presentMs);
+            presentMs = 0;
+        }
+        if (cw <= 0 || ch <= 0) continue;                 // minimized: nothing to draw on
+        if (redraw) frame.MarkAll();
         if (dumpEvery > 0 && GetTickCount() - lastDump > (DWORD)dumpEvery * 1000) {
             DumpFrameBMP(frame);
             lastDump = GetTickCount();
         }
-        // Nothing new and nothing moved: keep the last presented image.
-        // (The engine re-blits identical frames ~3x per real change.)
-        // pick up overlay changes (copied so producers never block on the GPU)
-        bool ovDirty = false;
-        EnterCriticalSection(&ovLock_);
-        if (ovChanged_) {
-            Overlay& s = ovShared_;
-            bool sizeChange = s.width != ovRender_.width || s.height != ovRender_.height;
-            if (sizeChange) ovRender_.pixels = s.pixels;
-            else if (s.dirtyY1 > s.dirtyY0)
-                memcpy(ovRender_.pixels.data() + (size_t)s.dirtyY0 * s.width, s.pixels.data() + (size_t)s.dirtyY0 * s.width,
-                       (size_t)(s.dirtyY1 - s.dirtyY0) * s.width * 4);
-            ovRender_.visible = s.visible; ovRender_.width = s.width; ovRender_.height = s.height;
-            ovRender_.x = s.x; ovRender_.y = s.y; ovRender_.w = s.w; ovRender_.h = s.h; ovRender_.hideFrame = s.hideFrame;
-            ovRender_.dirtyY0 = sizeChange ? 0 : s.dirtyY0;
-            ovRender_.dirtyY1 = sizeChange ? s.height : s.dirtyY1;
-            s.dirtyY0 = s.dirtyY1 = 0;
-            ovChanged_ = false;
-            ovDirty = true;
-        } else {
-            ovRender_.dirtyY0 = ovRender_.dirtyY1 = 0;
-        }
-        LeaveCriticalSection(&ovLock_);
-        if (forceFull && ovRender_.visible) { ovRender_.dirtyY0 = 0; ovRender_.dirtyY1 = ovRender_.height; }
-        if (forceFull && textOv_.visible) { textOv_.dirtyY0 = 0; textOv_.dirtyY1 = textOv_.height; }
+
         // videos (and other producers) first, then the text layer
-        const Overlay* use = ovRender_.visible ? &ovRender_ : textOv_.visible ? &textOv_ : nullptr;
-        if (use == &textOv_ && textDirty) ovDirty = true;
-        if (use != lastOverlay_) ovDirty = true;
-        Frame* show = &frame;
-        if (use && lastOverlay_ != use) { Overlay* u = (Overlay*)use; u->dirtyY0 = 0; u->dirtyY1 = u->height; }
+        bool ovDirty = TakeOverlay();
+        Overlay* use = ovRender_.visible ? &ovRender_ : textOv_.visible ? &textOv_ : nullptr;
+        ovDirty = ovDirty || use != lastOverlay_ || (use == &textOv_ && textDirty);
+        if (use && (redraw || use != lastOverlay_)) { use->dirtyY0 = 0; use->dirtyY1 = use->height; }
         lastOverlay_ = use;
         r->SetOverlay(use);
+
         // zoom: the game frame is larger than what is shown; the battlefield
         // and the panel are drawn as two regions (see zoom.h)
         const bool zoomed = Zoom::Splits(frame.width, frame.height);
         const bool zoomMoving = zoomed && Zoom::Animate();
         if (zoomMoving) SetEvent(frameEvent_);   // keep presenting until the zoom settles
-        bool skip = !show->Dirty() && !resized && !ovDirty && !zoomMoving && r->SkipIdenticalFrames();
-        if (skip) skipped++;
-        else {
-        lastCw = rc.right; lastCh = rc.bottom;
-        Viewport vp = zoomed ? ComputeViewport(rc.right, rc.bottom, Zoom::DisplayW(), Zoom::DisplayH())
-                             : ComputeViewport(rc.right, rc.bottom, frame.width, frame.height);
-        opt.regions.clear();
-        if (zoomed) Zoom::Regions(vp, frame.width, frame.height, opt.filter, opt.regions);
-        EnterCriticalSection(&vpLock_);
-        vp_ = vp;
-        gameW_ = frame.width; gameH_ = frame.height;
-        LeaveCriticalSection(&vpLock_);
 
-        if (show->Dirty()) { uniqueFrames++; totalNew++; }
-        QueryPerformanceCounter(&tC);
-        bool presOk = r->Present(*show, vp, rc.right, rc.bottom, opt);
-        QueryPerformanceCounter(&tD); tPres += tD.QuadPart - tC.QuadPart;
-        lastPresentMs += (tD.QuadPart - tC.QuadPart) * 1000.0 / freq.QuadPart;
-        totalShown++;
-        if (!presOk) {
-            LOG("Renderer %s: present failed, recreating", r->Name());
-            r.reset();
-            if (!running_ || !IsWindow(hwnd_)) break;
-            r = CreateBackend();
-            backendName_ = r ? r->Name() : "none";
-            forceFull = true;
-            lastCw = -1;
-            continue;
+        // Nothing new and nothing moved: keep the last presented image.
+        // (The engine re-blits identical frames ~3x per real change.)
+        if (!frame.Dirty() && !redraw && cw == lastCw && ch == lastCh && !ovDirty && !zoomMoving && r->SkipIdenticalFrames()) {
+            stats.skipped++;
+        } else {
+            lastCw = cw; lastCh = ch;
+            const Viewport vp = ViewportFor(frame, cw, ch);
+            opt.regions.clear();
+            if (zoomed) Zoom::Regions(vp, frame.width, frame.height, opt.filter, opt.regions);
+            if (frame.Dirty()) { stats.fresh++; totalNew++; }
+            const int64_t t1 = Ticks();
+            const bool ok = r->Present(frame, vp, cw, ch, opt);
+            const int64_t took = Ticks() - t1;
+            stats.present += took;
+            presentMs += took * 1000.0 / TicksPerSecond();
+            totalShown++;
+            redraw = !ok;
+            if (!ok) {
+                LOG("Renderer %s: present failed, recreating", r->Name());
+                r.reset();
+                if (!running_ || !IsWindow(hwnd_)) break;
+                r = CreateBackend();
+                backendName_ = r ? r->Name() : "none";
+                continue;
+            }
+            stats.shown++;
+            stats.Report(frame, vp, backendName_);
         }
-        forceFull = false;
-        (void)wr;
-        frames++;
-        if (GetTickCount() - fpsTick >= 5000) {
-            LOG("present: %.1f fps (%.1f with new content, %.1f/s identical skipped), game %dx%d -> viewport %dx%d @%d,%d (%s)",
-                frames * 1000.0 / (GetTickCount() - fpsTick), uniqueFrames * 1000.0 / (GetTickCount() - fpsTick),
-                skipped * 1000.0 / (GetTickCount() - fpsTick),
-                frame.width, frame.height, vp.w, vp.h, vp.x, vp.y, backendName_);
-            if (CfgBool("Debug", "ThreadReport", false)) LOG("present: time per 5s: snapshot %.0f ms, text 0 ms, present %.0f ms", tSnap * 1000.0 / freq.QuadPart, tPres * 1000.0 / freq.QuadPart);
-            tSnap = tPres = 0;
-            frames = 0;
-            uniqueFrames = 0;
-            skipped = 0;
-            fpsTick = GetTickCount();
-            if (CfgBool("Debug", "ThreadReport", false)) LogThreadReport();
-        }
-        } // !skip
         // Pacing applies to skipped frames too: the game loop waits on this
         // thread (Flip/Blt back-pressure), so it keeps running at display rate.
-        if (maxFps > 0 && timer) {
-            LARGE_INTEGER now;
-            QueryPerformanceCounter(&now);
-            int64_t period = freq.QuadPart / maxFps;
-            int64_t target = last.QuadPart + period;
-            if (target > now.QuadPart) {
-                LARGE_INTEGER due;
-                due.QuadPart = -((target - now.QuadPart) * 10000000 / freq.QuadPart);
-                SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE);
-                WaitForSingleObject(timer, 1000);
-                last.QuadPart = target;
-            } else {
-                last = now;
-            }
-        }
+        pacer.Wait(maxFps);
     }
-    r.reset();
-    if (timer) CloseHandle(timer);
 }
 
 } // namespace swgbm

@@ -36,7 +36,7 @@ for tid, top in last.items():
         by_mod[mod] += pct
         name = '%s+%x' % (mod, off)
         if mod == 'ddraw.dll':
-            name = syms[bisect.bisect_right(addrs, off) - 1][1].split('(')[0][:60]
+            name = syms[bisect.bisect_right(addrs, off) - 1][1].replace('(anonymous namespace)', '').split('(')[0][:60]
         elif mod.startswith('battlegrounds'):
             name = 'game %x' % (0x400000 + (off & ~0xff))
         by_fn[name] += pct

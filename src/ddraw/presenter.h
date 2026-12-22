@@ -29,6 +29,10 @@ private:
     void Run();
     std::unique_ptr<Renderer> CreateBackend();
     Viewport ComputeViewport(int cw, int ch, int gw, int gh);
+    Viewport ViewportFor(const Frame& f, int cw, int ch);
+    bool BlankFrame(Frame& f);
+    bool UpdateText(const Frame& f, int cw, int ch);
+    bool TakeOverlay();
     void LoadOptions(PresentOptions& opt, int& maxFps);
     volatile LONG scaleMode_ = 0;        // ScaleMode, reloaded live
     std::string rendererName_;
@@ -38,16 +42,12 @@ private:
     HANDLE frameEvent_ = nullptr;     // game -> presenter: new content
     HANDLE consumedEvent_ = nullptr;  // presenter -> game: snapshot taken
     volatile LONG running_ = 0;
-    volatile LONG pendingFlip_ = 0;
-    CRITICAL_SECTION vpLock_;
     CRITICAL_SECTION ovLock_;
     Overlay ovShared_;        // written by producers under ovLock_
     bool ovChanged_ = false;
     Overlay ovRender_;        // presenter-thread copy handed to the backend
     const Overlay* lastOverlay_ = nullptr;
     Overlay textOv_;          // text layer at the output resolution (HD text, zoom; textoverlay.h)
-    Viewport vp_ = {0, 0, 800, 600};
-    int gameW_ = 800, gameH_ = 600;
     const char* backendName_ = "none";
 };
 
