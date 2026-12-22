@@ -2,9 +2,7 @@
 
 ## Rendering
 
-`ddraw.dll` emulates the DirectDraw 1 API the Genie engine uses, with 8-bit surfaces in system memory. A presenter thread uploads the changed rows of each frame and its palette to the GPU, resolves the palette, and scales it in a shader. It also hooks the window and input APIs so the game always sees its own resolution.
-
-Upscaling filters are one shader source (`src/ddraw/shaders/upscale.inc`) shared by all GPU renderers and compiled at build time. FSR 1 (edge-adaptive upscale and sharpening) and xBR run in a single pass; xBR leaves dither patterns such as the fog's checkerboard alone. The software renderer uses the same formulas for Nearest, Sharp and Bilinear, and Sharp for the experimental filters.
+`ddraw.dll` emulates the DirectDraw 1 API the Genie engine uses, with 8-bit surfaces in system memory. A presenter thread uploads the changed rows of each frame and its palette to the GPU, resolves the palette, and scales it in a shader. It also hooks the window and input APIs so the game always sees its own resolution. The way of a picture in detail, the filters, the six renderers and what happens when one fails: [Rendering](Rendering.md).
 
 ## Engine patches
 
@@ -28,7 +26,23 @@ HD text hooks `TextOutA` and `DrawTextA`/`DrawTextExA`. The game's own call runs
 
 The launcher is a self-contained .NET 10 WPF app that embeds both DLLs.
 
+## Safety nets
+
+**Your files.** The original files are never written to. Whatever the mod replaces (another `ddraw.dll`, for example) is kept and put back by *Uninstall*. Settings and DLLs are written to a new file first and then swapped in, so a power cut leaves the old one. If the launcher cannot start after an update, the previous one is put back.
+
+**Updates.** They come only from this project's releases on GitHub, over HTTPS, and are used only if their SHA-256 checksum matches.
+
+**Engine patches** are applied only where every byte is as expected. A different program runs without them.
+
+**Renderers.** One that crashes or fails repeatedly is left out ([Rendering](Rendering.md#when-a-renderer-fails)).
+
+**Crashes.** An unhandled error, running out of memory included, leaves a small report in `CrashDumps`; the newest ten are kept. Nothing is sent.
+
+**Tests.** Both DLLs are run with AddressSanitizer and UndefinedBehaviorSanitizer while thousands of random calls go through every renderer ([Building and testing](Development.md#testing)).
+
 ## See also
 
+- [Rendering.md](Rendering.md): from the game's 8-bit picture to the monitor
+- [Comparison.md](Comparison.md): this mod and other DirectDraw wrappers
 - [ColorPipeline.md](ColorPipeline.md): palettes, sprites, terrain and fog in the engine, with addresses
 - [ExpandingFronts.md](ExpandingFronts.md): how Expanding Fronts is built and what the mod does under it

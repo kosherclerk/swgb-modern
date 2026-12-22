@@ -8,7 +8,7 @@
 [![Downloads](https://img.shields.io/github/downloads/kosherclerk/swgb-modern/total)](../../releases)
 [![License: MIT](https://img.shields.io/github/license/kosherclerk/swgb-modern)](LICENSE)
 
-[Install](#install) · [Features](#features) · [Performance](#performance) · [Mods](#mods) · [Problems](#problems) · [Docs](#documentation)
+[Install](#install) · [Features](#features) · [Compared](#compared-with-other-wrappers) · [Mods](#mods) · [Problems](#problems) · [Docs](#documentation)
 
 <img src="docs/img/enhanced.jpg" alt="A Clone Campaigns mission in widescreen with SWGB Modern" width="900">
 
@@ -25,10 +25,16 @@ For the base game and Clone Campaigns, from GOG, Steam or disc. You need to own 
 ## Install
 
 1. Download `SWGBModern.exe` from [Releases](../../releases/latest).
-2. Run it from any folder. It finds the game, or you choose the game's folder.
+2. Run it from any folder (64-bit Windows 10 or 11). It finds the game, or you choose the game's folder.
 3. Pick your settings and press **PLAY**. The mod installs itself at the first launch.
 
-The mod is two DLLs and a settings file next to the game, so it also works when you start the game from GOG Galaxy or Steam. The launcher updates itself, can go back to any earlier version, and *Uninstall* removes everything it added.
+The mod is two DLLs and a settings file next to the game, so it also works when you start the game from GOG Galaxy or Steam. The launcher updates itself, and *Uninstall* removes everything it added.
+
+<details>
+<summary>The launcher</summary>
+<br>
+<img src="docs/img/launcher.png" alt="The Display tab of the launcher" width="700">
+</details>
 
 ## Features
 
@@ -41,7 +47,7 @@ The mod is two DLLs and a settings file next to the game, so it also works when 
 | **Alt+Tab** | wrong colours, crashes | works, and can open the pause menu |
 
 **Graphics**
-- Direct3D 11, 12 and 10.1, Vulkan, OpenGL 3.3 or software rendering, with automatic fallback. All draw the same picture; the software renderer replaces the experimental filters with Sharp and needs the most CPU.
+- Direct3D 11, 12 and 10.1, Vulkan, OpenGL 3.3 or software rendering. All draw the same picture, and if one does not work the next takes over ([how](docs/Rendering.md)). The software renderer uses Sharp in place of the experimental filters and needs the most CPU.
 - In widescreen the command panel is rebuilt for the new width, or stays centred. Menus keep their 800×600 layout and are scaled.
 - Filters from pixel-exact to smooth: Nearest, Sharp, Bilinear, and experimental Bicubic, Lanczos, FSR 1 and xBR.
 
@@ -50,6 +56,14 @@ The mod is two DLLs and a settings file next to the game, so it also works when 
 - **Smooth fog of war**: evenly darkened instead of a black checkerboard.
 - **Mouse-wheel zoom** (separate switch): the battlefield from 125% down to 60%, while the panel keeps its size. Zooming out costs more CPU, because the game draws a larger battlefield.
 
+<img src="docs/img/detail.jpg" alt="Left: original text and checkerboard fog. Right: HD text and smooth fog" width="800">
+
+<details>
+<summary>Zoomed out to 68%</summary>
+<br>
+<img src="docs/img/zoom.jpg" alt="The same mission zoomed out, with the panel at its normal size" width="900">
+</details>
+
 **Sound and comfort**
 - A new sound engine with clean resampling. It follows the Windows default device.
 - The mouse stays on the game's screen while you play and is free in menus, when paused and in other programs.
@@ -57,11 +71,18 @@ The mod is two DLLs and a settings file next to the game, so it also works when 
 - An option for 4 GB of memory, applied to a copy of the game's program.
 - Expanding Fronts and other mods beside the original game, switched with one click.
 
+**Stability**
+- Graphics drivers that crash are recognised, and the game starts with another renderer instead of failing again.
+- Changes to the engine are made in memory, only in programs the mod knows byte for byte, and never touch what every PC of a network game has to calculate alike.
+- Crash reports stay on your PC. The code is tested in the real game and with random calls under memory checkers ([more](docs/HowItWorks.md#safety-nets)).
+
 Everything on screen comes from your copy of the game; the mod ships no replacement art.
 
-## Performance
+## Compared with other wrappers
 
-Compared with [cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw) 7.1, a popular DirectDraw wrapper for old games, on the same mission at 4K:
+Tools like [cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw) make hundreds of old games run, and it is the better choice on Linux, macOS or older Windows. This mod is made for one game, so it can also change what happens before the picture is finished: real widescreen, more pictures per second, sharp text. The full comparison, with dgVoodoo2 and DDrawCompat: [docs/Comparison.md](docs/Comparison.md).
+
+Measured against cnc-ddraw 7.1 on the same mission at 4K:
 
 | | CPU in menus | CPU in battle | CPU while scrolling | GPU | Pictures per second while scrolling |
 |---|---:|---:|---:|---:|---:|
@@ -85,9 +106,12 @@ Before copying, `.drs` and `genie*.dat` files are checked: files made for Age of
 
 ## Problems
 
+- **The game does not start.** Start it again: after two crashes in a row the mod uses another renderer. Or choose one on the Display tab.
 - **The mod can't be installed.** If the game is in `Program Files`, Windows may block writing there. Run the launcher once as administrator.
 - **LAN or IP games don't start.** They need Windows' optional *DirectPlay* feature; the launcher can turn it on.
 - **Something looks or runs wrong.** Turn on *Diagnostics* on the Updates tab and press **Ctrl+Shift+F12** when it happens. This saves a short video, pictures and a log, which *Open captures* shows. Attach them to an [issue](../../issues); nothing is sent by itself.
+
+More: [Troubleshooting](docs/Troubleshooting.md).
 
 **Keys:** Alt+Enter switches between borderless and windowed, the mouse wheel zooms (if turned on), any key skips an intro video and Esc skips all.
 
@@ -95,9 +119,12 @@ Before copying, `.drs` and `genie*.dat` files are checked: files made for Age of
 
 | | |
 |---|---|
+| [Troubleshooting](docs/Troubleshooting.md) | when something does not work, and the files the mod adds |
 | [Settings](docs/Settings.md) | every key of `SWGBModern.ini`, and diagnostics |
-| [Performance](docs/Performance.md) | the comparison with cnc-ddraw and how it was measured |
-| [How it works](docs/HowItWorks.md) | rendering, engine patches, HD text, multiplayer safety |
+| [Rendering](docs/Rendering.md) | the way of a picture from the game to the monitor, filters, the six renderers |
+| [Comparison](docs/Comparison.md) | cnc-ddraw, dgVoodoo2, DDrawCompat and this mod |
+| [Performance](docs/Performance.md) | measurements, and how to repeat them |
+| [How it works](docs/HowItWorks.md) | engine patches, HD text, multiplayer, safety nets |
 | [Colour pipeline](docs/ColorPipeline.md) | how the engine draws, with addresses |
 | [Expanding Fronts](docs/ExpandingFronts.md) | how it is built and how it runs with this mod |
 | [Building and testing](docs/Development.md) | tools, build commands, test suite |

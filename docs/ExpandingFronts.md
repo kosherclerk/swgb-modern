@@ -25,7 +25,7 @@ The first program of EF to be opened, the game or the Configurator, shows "Prepa
 
 EF's *Alternative Text Rendering* puts jumps into Windows' own `TextOutA`, `DrawTextA`, `GetTextExtentPoint32A` and their wide versions, and draws with DirectWrite instead, **into the game's own picture, in the game's resolution**. From then on a text is ordinary pixels: when the game scrolls, darkens or covers it, that happens to the text as to everything else. Nothing has to be tracked, so nothing can be left behind.
 
-HD text keeps the letters out of the picture and draws them over it in the screen's resolution. It is sharper wherever the picture is enlarged (in the 800x600 menus always), but the mod has to work out what is left of every text in each frame, and mistakes there are the leftovers and cut letters of earlier versions. The two are the same size when the game runs in the monitor's own resolution. So there is no code of EF's to take over that would make HD text simpler; whoever prefers EF's way can choose it (below).
+HD text keeps the letters out of the picture and draws them over it in the screen's resolution. It is sharper wherever the picture is enlarged (in the 800x600 menus always), but the mod has to work out what is left of every text in each frame, and a mistake there shows as a leftover or a cut letter. The two are the same size when the game runs in the monitor's own resolution. So there is no code of EF's to take over that would make HD text simpler; whoever prefers EF's way can choose it (below).
 
 ## Measured on this machine (4K monitor at 150%, RX 9070 XT)
 

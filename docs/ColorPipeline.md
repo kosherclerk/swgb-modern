@@ -60,7 +60,7 @@ Measured on a live frame (1920x1080): **3.2 %** of pixels lie in 2x2 checkerboar
 | e. Shadows | Engine lookup table, smooth | No dither found |
 | f. DirectDraw palette conversion | **Not a source** in SWGB Modern | Pixel-exact test. (Windows' own 8-to-32-bit DirectDraw emulation can show wrong palettes after Alt+Tab, but it does not dither.) |
 
-![Checkerboard cells (magenta) in a live frame](img/checkerboard-map.png)
+![Checkerboard cells (magenta) in a live frame](img/checkerboard-map.jpg)
 
 ![Zoom: fog stipple, smooth shadow, grainy terrain art](img/fog-terrain-zoom.png)
 
@@ -100,8 +100,6 @@ Smooth fog came first and turned out not to need 32 bits (section 7). True-colou
 - One pass into a scratch buffer finds which pixels the sprite covers. The real draw then keeps all of its pixels, and those are darkened through a table: each colour becomes the palette colour nearest to it at the fog brightness.
 - Since the result is an ordinary 8-bit frame, scrolling, partial redraws and all renderers work unchanged.
 
-An earlier version did this in the presenter with a per-pixel shade plane; it was replaced.
-
 ### C. HD sprite layer: engine entry points found
 - Sprite drawer: `0x5430c0` (thiscall on the sprite object, `ret 0x14`: draw area, x, y, frame, flags; 92 call sites). The object holds the SLP data pointer (`+0x0c`), the loaded flag (`+0x14`) and the frame count (`+0x18`). Frame *n*'s header is at SLP + 32·(n+1). Draw modes come from the global `0x77fa60`: bit 2 is the fog stipple, bit 3 is the colour-tint pattern.
 - Second sprite entry: `0x543270` (2 call sites). Terrain tiles go through the terrain drawer (`0x60e000-0x60f4xx`), which calls the same blitter `0x651bc0`.
@@ -117,5 +115,5 @@ An earlier version did this in the presenter with a per-pixel shade plane; it wa
 - The loader (`0x609ab9-0x609e36`) stores the terrain tables in the view object: FilterMaps (17 slope shapes) at `+0x3f0`, LightMaps at `+0x478`, PatternMasks at `+0x4c0`, blendomatic at `+0x5e4`.
 - **Assets:** every terrain SLP is an n x n grid (n = 10, 6 or 3) of 97x49 tiles cut from **one seamless isometric texture**. Tile (i, j) uses frame j*n + i, and map axis i runs up-right. The texture can therefore be upscaled as one image (with wrap-around context) instead of tile by tile. An upscaling test on dirt (`15001`) was done and then dropped (see below).
 
-### Decision (2026-11-26): no AI-generated art
-The project does not produce or distribute AI-upscaled art: the HD menu backgrounds and HD intro videos were removed in 1.3.0, together with the asset download. Approach C (HD sprites and terrain) needs replacement art, so it stays on hold unless art from another source becomes available. The engine findings above stay valid for render-side effects that work on the original pixels (like smooth fog).
+### Decision: no AI-generated art
+The project does not produce or distribute AI-upscaled art. Approach C (HD sprites and terrain) needs replacement art, so it stays on hold unless art from another source becomes available. The engine findings above stay valid for render-side effects that work on the original pixels (like smooth fog).

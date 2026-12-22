@@ -25,27 +25,28 @@
 
 ## What each option costs
 
-Million cycles per second at 1920×1080 and 60 fps, now and in version 1.8.1:
+Million cycles per second at 1920×1080 and 60 fps:
 
-| | Still | Scrolling | Scrolling in 1.8.1 |
-|---|---:|---:|---:|
-| HD text | 350 | 726 | 1390 |
-| HD text, smooth fog, zoom and FSR | 472 | 1007 | 1705 |
+| | Still | Scrolling |
+|---|---:|---:|
+| Neither | 262 | 590 |
+| HD text | 350 | 726 |
+| HD text, smooth fog, zoom and FSR | 472 | 1007 |
 
 ## The renderers
 
-Million cycles per second at 1920×1080 on a 4K screen, 60 fps and the Sharp filter, now and in version 1.8.4 where it differs clearly:
+Million cycles per second at 1920×1080 on a 4K screen, 60 fps and the Sharp filter:
 
 | | Menu | Still | Scrolling |
 |---|---:|---:|---:|
 | Direct3D 11 | 40 | 262 | 590 |
 | Direct3D 10.1 | 38 | 282 | 625 |
-| Direct3D 12 | 48 (3500) | 277 | 550 |
+| Direct3D 12 | 48 | 277 | 550 |
 | OpenGL | 45 | 312 | 632 |
-| Vulkan | 54 (3530) | 311 | 631 |
-| Software | 153 (900) | 490 (914) | 1950-2360 (2713) |
+| Vulkan | 54 | 311 | 631 |
+| Software | 153 | 490 | 1950-2360 |
 
-One run differs from the next by about 5%, scrolling with the software renderer by 10%. In the menus a thread of AMD's 32-bit driver kept a whole core busy with Direct3D 12 and Vulkan; it asks for something in a loop, and the mod now lets it sleep between two questions. Only AMD's driver was tested. The software renderer scales with its own code instead of Windows' and redraws only what changed, which also brought its menu from 5 to 19 pictures per second.
+One run differs from the next by about 5%, scrolling with the software renderer by 10%. Only AMD's driver was tested. The software renderer scales with its own code on several cores and redraws only what changed.
 
 The FSR filter costs almost no CPU, but it is most of the GPU load (15% alone, 3% for everything else). Zooming out makes the game draw a larger battlefield, which costs CPU in proportion.
 
