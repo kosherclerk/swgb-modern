@@ -29,9 +29,9 @@ Million cycles per second at 1920×1080 and 60 fps:
 
 | | Still | Scrolling |
 |---|---:|---:|
-| Neither | 262 | 590 |
-| HD text | 350 | 726 |
-| HD text, smooth fog, zoom and FSR | 472 | 1007 |
+| Neither | 271 | 614 |
+| HD text | 339 | 717 |
+| HD text, smooth fog, zoom and FSR | 441 | 992 |
 
 ## The renderers
 
