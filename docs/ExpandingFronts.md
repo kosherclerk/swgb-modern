@@ -1,81 +1,117 @@
-# Expanding Fronts 1.5.5 vs. stock Clone Campaigns, and what SWGB Modern takes from it
+# Expanding Fronts
 
-## How EF is built
+Expanding Fronts (EF) is a community mod for Clone Campaigns with its own content and engine changes. SWGB Modern works alongside it. EF stays in charge of its engine changes, while SWGB Modern handles graphics, sound and input.
 
-| Piece | What it is |
-|---|---|
-| `battlegrounds_x2.exe` | The CC 1.1 executable (same 2002-05-30 link stamp) with about 100 bytes of static code edits, renamed data paths (`*_x2.drs`, `genie_x2.dat`, registry key "Expanding Fronts") and a new `.patch` section that loads `efpatch.dll` at startup. |
-| `efpatch.dll` (2025, MSVC 2015+ runtime) | Applies all EF engine changes in memory: resolution patch, 60 FPS, DirectWrite text, keydown hotkeys, fog patterns, large maps, editor unlocks, crash fixes. Settings live in `HKCU\…\Expanding Fronts\Configurator`. |
-| `configurator.exe` (3 KB) | A stub that opens efpatch's settings dialog. Holding SHIFT at launch shows a "Select Game Version" prompt (CC or EF). |
-| `wndmode.dll` + `wndmode.ini` | A third-party DirectDraw window-mode hook, used when "Window Mode" is enabled. |
-| `widescrn_x2.drs` | Interface art for widescreen, from which EF makes `wide.drs` and `wide_p1.drs` for the chosen resolution at every start. |
-| `crashrpt.dll`, `sendrpt.exe`, `dbghelp.dll` | The CrashRpt / Doctor Dump uploader. |
-| Data (`*_x2.drs`, `genie_x2.dat`, AI, campaigns) | EF's content: new civs, units, art, sounds, maps, AI. This is EF's own work and isn't reused by SWGB Modern. |
+The information on this page is based on EF 1.5.5.
 
-## What the first run changes
+## Setup
 
-The first program of EF to be opened, the game or the Configurator, shows "Preparing game files..." for about 10 seconds (that's why EF needs write access and free disk space). Observed in a fresh copy, every file compared before and after:
+The easiest way is through the launcher:
 
-- It reads the game's `interfac`, `graphics` and `terrain` `.drs` files and their `_x1` versions and writes converted copies next to them: `interfac_p1.drs`, `graphics_x1_p1.drs` and so on, about 300 MB. They hold the same pictures in EF's colour palette. **The original files stay as they are**, and so do the executables.
-- Then it writes `5` into `Data\palette`. With that marker EF never looks at the copies again. If one is missing or empty later, EF stops with "Could not initialize graphics system" or "Cannot load SLP ... from DRS", with any DirectDraw. Deleting `Data\palette` makes EF convert the files again.
-- After that the Configurator changes only the registry and its log. *Restore Default Settings* is saved at once; *Cancel* does not undo it.
-- EF's package itself replaces two of the game's files: `win32.dll` and `MUSIC\Track02.ogg`.
+1. Extract the EF package.
+2. On the **Mods** tab, click *Add a mod...* and select the extracted folder.
 
-## EF's text and HD text
+This gives EF its own copy of the game. Installing EF over your original game would replace two of its files, `win32.dll` and `MUSIC\Track02.ogg`.
 
-EF's *Alternative Text Rendering* puts jumps into Windows' own `TextOutA`, `DrawTextA`, `GetTextExtentPoint32A` and their wide versions, and draws with DirectWrite instead, **into the game's own picture, in the game's resolution**. From then on a text is ordinary pixels: when the game scrolls, darkens or covers it, that happens to the text as to everything else. Nothing has to be tracked, so nothing can be left behind.
+You can also set it up manually by copying `ddraw.dll`, `dsound.dll` and `SWGBModern.ini` next to `battlegrounds_x2.exe`. Set the game resolution in EF's Configurator.
 
-HD text keeps the letters out of the picture and draws them over it in the screen's resolution. It is sharper wherever the picture is enlarged (in the 800x600 menus always), but the mod has to work out what is left of every text in each frame, and a mistake there shows as a leftover or a cut letter. The two are the same size when the game runs in the monitor's own resolution. So there is no code of EF's to take over that would make HD text simpler; whoever prefers EF's way can choose it (below).
+## Compatible settings
 
-## Measured on this machine (4K monitor at 150%, RX 9070 XT)
-
-| | Stock CC | EF 1.5.5 as shipped | CC + SWGB Modern | EF + SWGB Modern |
-|---|---|---|---|---|
-| Display | Exclusive 800×600 mode switch | Exclusive mode switch (desktop changes resolution) | Borderless 4K, integer scaled | Borderless 4K, scaled |
-| In-game resolution | 1280×1024 max | EF widescreen (1366×768 "Auto" here) | Real 1920×1080, centred stretched panel | EF widescreen |
-| CPU in menus | ~100% of one core (busy loop) | ~80% of a core (33 s CPU in ~40 s) | ~3% | ~3% |
-| Renderer | DirectDraw 8-bit (palette bugs) | DirectDraw (or wndmode GDI) | D3D10/11/12, OpenGL, Vulkan, Software | same |
-| Volume sliders | Change Windows volume | Optional "Delink" (still loud) | Isolated virtual mixer | Isolated virtual mixer* |
-| World redraw | 20 fps timer, 10 Hz view, 3 Hz minimap | 60 FPS option | 60 fps timer, 60 Hz view, 10 Hz minimap | EF's 60 FPS option |
-
-\* `efpatch.dll` loads after our DLL and may install its own mixer hooks. Whichever installs last wins; both avoid touching the system volume.
-
-## EF ideas adopted (reimplemented independently, no EF code or assets)
-
-1. **60 FPS.** Three limits hold the original game at 20 fps. (a) The world update function (`0x61e7f0` in Clone Campaigns, unit positions and animation) returns early when less than 50 ms passed since the last update: `cmp eax,32h` at `0x61e92a` (base game `0x61acaa`). (b) The game screen throttles the main view to 100 ms (`0x4f2fd7`) and the minimap to 333 ms (`0x4f2f17`). (c) A 50 ms `WM_TIMER` (`SetTimer(hwnd, 1, 50)` at `0x4251c5`). EF's `battlegrounds_x2.exe` ships (a) as 16 ms; with EF's "Enable FPS" off, efpatch sets it to 32 ms. With it on, efpatch also sets the minimap to 100 ms and a 500-2000 ms panel refresh (`0x5ddb73`) to 100 ms (found by diffing EF's patched code in memory with the option on and off). SWGB Modern applies (a), (b) and (c) for `[Fixes] GameFPS=60`. Measured with a unit walking: 59.8 distinct frames/s (22.7/s at 20). Units move by elapsed time, so the in-game clock still advances at the same 1.5x "Normal" speed at 20 and 60 fps.
-2. **Widescreen panel layout.** EF keeps the unit grid anchored left, the minimap and buttons anchored right, and widens the centre info panel. SWGB Modern now does the same at runtime: it rewrites the "Resolution Specific Rects" table (resource 53290) and generates wider panel SLPs in memory (EF ships its own redrawn panel art; SWGB Modern widens the game's own art along the plainest vertical path through the info panel, so the result looks like EF's without using EF assets). Nothing is written to disk, so there's no "first run" step and no permission problems. `[Widescreen] PanelStyle=stretch|center`.
-3. **Auto resolution.** The launcher suggests the game resolution from the monitor and the chosen scale.
-4. **Crash reports.** These are local minidumps in `Game\CrashDumps` instead of uploads, and are disabled under EF, which has its own reporter.
-5. **Volume delink.** This is done more thoroughly than EF's option: a virtual mixer that routes the CD-music slider to the ogg player and the wave slider to the new audio engine.
-
-## EF problems that SWGB Modern removes outright
-
-These are from EF's own troubleshooting section:
-
-- palette corruption (red/green pixels)
-- flickering text boxes in fullscreen
-- fog-of-war "interlace" artifacts from non-integer scaling
-- stutter from GDI text on DirectDraw surfaces (our surfaces are system-memory DIBs, so `GetDC` is cheap)
-- DPI blur or cropping
-- needing compatibility modes
-- "Cannot initialize graphics system"
-
-## Running EF with SWGB Modern
-
-- Easiest: the launcher's **Mods** tab, *Add a mod...*, and choose the unpacked EF package. EF then has its own copy of the game; installed over the original it would replace `win32.dll` and a music track there.
-- By hand: copy `ddraw.dll`, `dsound.dll` and `SWGBModern.ini` next to `battlegrounds_x2.exe`. Let EF's resolution patch choose the in-game size.
-- The launcher checks EF's settings before every start and offers presets when something clashes; *EF settings...* on the Play tab opens the same choice at any time and can put the old settings back.
+The launcher checks EF's settings before each launch and offers to fix any conflicts. To see the options at any time, click *EF settings...* on the Play tab. You can also restore your previous settings there.
 
 | EF setting | With SWGB Modern |
 |---|---|
-| Window Mode | Has to be off. `wndmode.dll` hooks DirectDraw a second time and the game ends while starting. Started without the launcher, the mod says so and offers to turn it off. |
-| Alternative Text Rendering | HD text does nothing while it is on. Use one of the two. |
-| Resolution patch, 60 FPS, Large Text, Alternative Chat Box, fog patterns, Delink System Volume, Keydown Object Hotkeys | Work together (each tried on its own, with HD text on). |
+| Window Mode | **Must be off.** It hooks DirectDraw a second time, which makes the game close on startup. If you start the game without the launcher, the mod warns you and offers to turn it off. |
+| Alternative Text Rendering | Works, but disables HD text. Use one or the other. |
+| Resolution patch, 60 FPS, Large Text, Alternative Chat Box, fog patterns, Delink System Volume, Keydown Object Hotkeys | Work fine. Each was tested individually with HD text on. |
 
-- SWGB Modern recognises EF by the `.patch` section, so a renamed `battlegrounds_x1.exe` (the GameRanger setup) is still detected. Under EF it applies only the renderer, audio, input, DPI and volume layers, and reads (never changes) the engine's screen and pause state for the mouse lock and the menu on Alt+Tab. EF's own engine patches stay in charge.
-- EF sets its window thread to DPI-unaware, which made Windows magnify and crop the image on scaled displays. SWGB Modern now creates the game window per-monitor DPI aware.
+The mod's own widescreen, smooth fog and zoom don't work in EF.
 
-## EF ideas not adopted (yet)
+## What you gain
 
-- Keydown object hotkeys, DirectWrite text, the large-maps (640×640) experiment, scenario-editor unlocks and autosave, and EF's content and AI fixes. These are either game-content changes or need deeper engine work with multiplayer-sync risk.
-- Changing the multiplayer turn length. The world update step (above) only acts in single player; in a network game the communication layer sets every step.
+Measured on a 4K monitor at 150% scaling with an RX 9070 XT:
+
+| | Original Clone Campaigns | EF 1.5.5 | Clone Campaigns + SWGB Modern | EF + SWGB Modern |
+|---|---|---|---|---|
+| Display | Switches the monitor to 800×600 | Switches the monitor's resolution | Borderless 4K, integer scaling | Borderless 4K, scaled |
+| Game resolution | Up to 1280×1024 | Widescreen (1366×768 on "Auto" here) | 1920×1080 | EF widescreen |
+| CPU in menus | About 100% of one core | About 80% of one core | About 3% | About 3% |
+| Renderer | 8-bit DirectDraw | DirectDraw, or GDI in windowed mode | Direct3D 10/11/12, OpenGL, Vulkan or software | Same |
+| Volume sliders | Change the Windows volume | Optional "Delink" setting | Only change the game | Only change the game* |
+| Refresh rate | World 20 fps, view 10 Hz, minimap 3 Hz | 60 FPS option | World 60 fps, view 60 Hz, minimap 10 Hz | EF's 60 FPS option |
+
+\* `efpatch.dll` loads after our DLL and may install its own volume hooks. The last one installed wins, but neither changes the system volume.
+
+SWGB Modern also fixes several problems from EF's own troubleshooting guide:
+
+- red and green pixels caused by palette corruption
+- flickering text boxes in fullscreen
+- lines in the fog of war caused by fractional scaling
+- stuttering caused by GDI text on DirectDraw surfaces
+- blurry or cropped images on displays with DPI scaling
+- the need for compatibility modes
+- "Cannot initialize graphics system" errors
+
+## What EF does on first launch
+
+The first time you open EF or its Configurator, it shows "Preparing game files..." for about 10 seconds. A before-and-after comparison of every file in a fresh copy showed the following:
+
+- EF reads the `interfac`, `graphics` and `terrain` `.drs` files and their `_x1` versions, and writes converted copies such as `interfac_p1.drs` next to them. These take up about 300 MB and contain the same images in EF's palette. **The original files and executables are not changed.**
+- It then writes `5` to `Data\palette` to mark the conversion as done, and never checks the copies again. If one is missing or empty later, EF stops with "Could not initialize graphics system" or "Cannot load SLP ... from DRS". This happens with any DirectDraw wrapper. To fix it, delete `Data\palette` and EF will convert the files again.
+- After that, the Configurator only changes the registry and its log. *Restore Default Settings* takes effect immediately, and *Cancel* doesn't undo it.
+
+## Technical notes
+
+### How EF is built
+
+| File | Description |
+|---|---|
+| `battlegrounds_x2.exe` | The Clone Campaigns 1.1 executable (same 2002-05-30 link timestamp) with about 100 bytes changed, renamed data paths (`*_x2.drs`, `genie_x2.dat`, registry key "Expanding Fronts") and a new `.patch` section that loads `efpatch.dll` on startup |
+| `efpatch.dll` | Applies EF's engine changes in memory: resolution, 60 FPS, DirectWrite text, keydown hotkeys, fog patterns, large maps, editor unlocks and crash fixes. Its settings are in `HKCU\…\Expanding Fronts\Configurator`. Built in 2025 with the MSVC 2015+ runtime. |
+| `configurator.exe` | A 3 KB stub that opens the settings dialog in `efpatch.dll`. Hold Shift while starting it to choose between Clone Campaigns and EF. |
+| `wndmode.dll`, `wndmode.ini` | Third-party DirectDraw hook used by the "Window Mode" option |
+| `widescrn_x2.drs` | Widescreen interface art. EF uses it to create `wide.drs` and `wide_p1.drs` for the selected resolution on every launch. |
+| `crashrpt.dll`, `sendrpt.exe`, `dbghelp.dll` | CrashRpt / Doctor Dump crash reporter |
+| `*_x2.drs`, `genie_x2.dat`, AI, campaigns | EF's own content. SWGB Modern doesn't use any of it. |
+
+### How SWGB Modern behaves under EF
+
+- It detects EF by the `.patch` section, so a renamed `battlegrounds_x1.exe` (the GameRanger setup) also works.
+- It only applies its graphics, audio, input, DPI and volume features. It reads the engine's screen and pause state for the mouse lock and the Alt+Tab menu, but never changes it.
+- EF marks its window thread as DPI-unaware, which made Windows enlarge and crop the image on scaled displays. SWGB Modern creates the game window as per-monitor DPI aware to avoid this.
+- Its crash dumps are turned off, because EF has its own crash reporter.
+
+### Text rendering
+
+EF's *Alternative Text Rendering* patches the Windows functions `TextOutA`, `DrawTextA`, `GetTextExtentPoint32A` and their wide versions. It draws text with DirectWrite **directly into the game's frame, at the game's resolution**. From then on the text is just pixels, so scrolling, fog and overlapping windows affect it like anything else.
+
+HD text keeps the text separate and draws it on top at your screen's resolution. It looks sharper whenever the image is scaled up, which is always the case in the 800×600 menus. In return, the mod has to track which parts of each text are still visible in every frame. A mistake there shows up as a leftover or cut-off letter.
+
+If the game runs at your monitor's native resolution, both methods draw text at the same size.
+
+### Features inspired by EF
+
+These were implemented independently, without EF's code or assets.
+
+**60 fps.** Three limits keep the original game at 20 fps:
+
+1. The world update function (`0x61e7f0` in Clone Campaigns; handles unit positions and animation) returns early if less than 50 ms has passed: `cmp eax,32h` at `0x61e92a` (base game: `0x61acaa`).
+2. The game screen limits the main view to one update per 100 ms (`0x4f2fd7`) and the minimap to one per 333 ms (`0x4f2f17`).
+3. A `WM_TIMER` fires every 50 ms (`SetTimer(hwnd, 1, 50)` at `0x4251c5`).
+
+EF's executable ships with the first limit at 16 ms. With "Enable FPS" off, efpatch sets it to 32 ms. With it on, efpatch also sets the minimap to 100 ms and a panel refresh of 500–2000 ms (`0x5ddb73`) to 100 ms. This was found by comparing EF's patched code in memory with the option on and off.
+
+SWGB Modern changes all three limits when `GameFPS=60`. With a walking unit, this gives 59.8 distinct frames per second, compared with 22.7 at the original setting. Units move based on elapsed time, so the in-game clock still runs at the same 1.5x "Normal" speed.
+
+**Widescreen panel.** EF keeps the unit grid on the left and the minimap and buttons on the right, and widens the info panel between them. SWGB Modern does the same at runtime by rewriting the "Resolution Specific Rects" table (resource 53290) and generating wider panel images in memory. EF ships redrawn art, while SWGB Modern widens the game's own art. Nothing is written to disk. The setting is `[Widescreen] PanelStyle`.
+
+**Automatic resolution.** The launcher suggests a game resolution based on your monitor and the selected scale.
+
+**Crash reports.** SWGB Modern saves them locally in `Game\CrashDumps` instead of uploading them.
+
+**Separate volume.** A virtual mixer routes the CD music slider to the ogg player and the sound slider to the audio engine.
+
+### Features not included
+
+- Keydown object hotkeys, DirectWrite text, 640×640 maps, scenario editor unlocks and autosave, and EF's content and AI fixes. These either change game content or require deeper engine changes that could cause multiplayer sync problems.
+- Changes to the multiplayer turn length. The update limits above only apply in single player. In network games, the communication layer controls every step.

@@ -2,34 +2,53 @@
 
 ## Building
 
-Requirements: [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) (i686 target), the Vulkan SDK (for SPIR-V shaders; optional), the .NET 10 SDK, and Git Bash.
+You need:
+
+- [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) with the i686 target
+- The .NET 10 SDK
+- Git Bash
+- The Vulkan SDK (optional, for compiling the SPIR-V shaders)
 
 ```bash
-./build.sh            # ddraw.dll + dsound.dll -> build/out
-./package.sh 2.0.0    # launcher with embedded DLLs -> dist/SWGBModern.exe
+./build.sh            # builds ddraw.dll and dsound.dll into build/out
+./package.sh 2.0.0    # builds the launcher with both DLLs embedded: dist/SWGBModern.exe
 ```
 
 ## Testing
 
 ```bash
-python tools/test/run.py quick   # under a minute, without the game
-python tools/test/run.py all     # also in the real game, about 15 minutes; takes over mouse and screen
+python tools/test/run.py quick   # under a minute, doesn't need the game
+python tools/test/run.py all     # about 15 minutes, takes over your mouse and screen
 ```
 
-`quick` drives the built `ddraw.dll` with a small stand-in game whose correct picture is known (random maps, fog, scrolling, texts, panels, text partly covered by something) and feeds damaged data to the sprite reader. It also runs the mod manager on a made-up game folder. `all` adds camera evenness, smooth fog while scrolling, HD text in the Databank, technology tree and scores, the score at every zoom level, all six renderers compared pixel by pixel and their processor use in the menu, partial updates against a complete redraw, windowed mode, a changed desktop resolution, closing during the intro, settings out of range, the arrow keys, the mouse lock (pushed towards the second monitor if there is one) and a clean exit. The game is expected in `../Game` or the folder in `SWGB_GAME`; its files are put back afterwards. `tools/test/vkcheck.sh` runs the Vulkan renderer under the Vulkan SDK's validation layer. `tools/test/perf.py` measures CPU use, `tools/test/look.py` takes screenshots of chosen scenes, and `tools/crashinfo.py` reads a crash dump.
+**`quick`** runs the DLLs against a small stand-in for the game whose correct output is known. It covers maps, fog, scrolling, panels and overlapping text. It also feeds corrupted data to the sprite reader, tests the mod manager on a fake game folder and checks that failing renderers get disabled.
 
-### Random calls under a sanitizer
+**`all`** also runs the real game. It expects a copy in `../Game`, or in the folder set in `SWGB_GAME`, and restores its files afterwards. It covers:
+
+- smooth scrolling, zoom and smooth fog
+- HD text in the Databank, the technology tree and the score display
+- pixel-by-pixel comparison of all six renderers, and their CPU usage in the menus
+- partial screen updates compared with full redraws
+- windowed mode, desktop resolution changes and quitting during the intro
+- invalid settings, arrow keys, mouse lock and clean shutdown
+
+### Fuzzing
 
 ```bash
-tools/test/sanitize.sh [seconds] [seed]   # about 30 s, without the game
+tools/test/sanitize.sh [seconds] [seed]   # about 30 seconds, doesn't need the game
 ```
 
-builds both DLLs with AddressSanitizer and UndefinedBehaviorSanitizer and sends them random DirectDraw, DirectSound and window calls, wrong ones included, once in each of the six renderers, and then runs the text test. The memory around every surface is marked as forbidden, so even one row too many is reported with its place in the source. A different seed gives different calls; the same seed repeats them.
+This builds both DLLs with AddressSanitizer and UndefinedBehaviorSanitizer. It then makes random DirectDraw, DirectSound and window calls, including invalid ones, in each of the six renderers. The memory around every surface is poisoned, so writing even one row too far is caught. Reuse a seed to repeat the same sequence of calls.
 
-`tools/test/guard.sh` checks which renderers are left out after failures, and `safestart.py` does the same with the real game being ended while it starts.
+### Other scripts
 
-### Other tools
-
-`tools/sigfind.py` locates engine patch sites in other builds of the game executable using masked byte signatures.
-
-`tools/test/compare.py <folder>` measures the mod against another `ddraw.dll`, such as cnc-ddraw's; see [Performance.md](Performance.md).
+| Script | Purpose |
+|---|---|
+| `tools/test/look.py` | Takes screenshots of common scenes |
+| `tools/test/perf.py` | Measures CPU usage |
+| `tools/test/compare.py <folder>` | Benchmarks the mod against another `ddraw.dll`, such as cnc-ddraw. See [Performance](Performance.md). |
+| `tools/test/vkcheck.sh` | Runs the Vulkan renderer with the Vulkan validation layer |
+| `tools/test/guard.sh` | Tests the logic that disables failing renderers |
+| `tools/test/safestart.py` | Tests the same thing by killing the real game during startup |
+| `tools/crashinfo.py` | Reads a crash dump |
+| `tools/sigfind.py` | Finds the patch locations in other builds of the game using byte signatures |

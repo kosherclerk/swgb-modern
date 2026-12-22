@@ -1,48 +1,58 @@
 # How it works
 
+SWGB Modern consists of two DLLs and a launcher. The game loads the DLLs from its own folder in place of the Windows versions:
+
+- `ddraw.dll` handles graphics, input and the engine patches.
+- `dsound.dll` handles sound.
+
 ## Rendering
 
-`ddraw.dll` emulates the DirectDraw 1 API the Genie engine uses, with 8-bit surfaces in system memory. A presenter thread uploads the changed rows of each frame and its palette to the GPU, resolves the palette, and scales it in a shader. It also hooks the window and input APIs so the game always sees its own resolution. The way of a picture in detail, the filters, the six renderers and what happens when one fails: [Rendering](Rendering.md).
+The game draws 8-bit frames with the CPU. The mod uploads them to the graphics card, converts them to full color and scales them to your screen. See [Rendering](Rendering.md) for the full picture.
+
+The mod also hooks the window and mouse functions, so the game always thinks it is running at its own resolution.
 
 ## Engine patches
 
-Engine patches are applied **in memory** and only to executables identified byte-for-byte: Clone Campaigns 1.1 and the base game. Widescreen works through a hook on the engine's resource loader. It rewrites the interface layout table and generates wider panel art at runtime, so nothing is written to the game's data files.
+All patches are applied **in memory**. The mod checks the original bytes first and only patches executables it recognizes: Clone Campaigns 1.1 and the base game.
 
-The stretched panel is widened along the plainest connected vertical path through the info panel (found by dynamic programming over colour differences), so no ornament is repeated or cut.
+**Widescreen.** The mod hooks the engine's resource loader to rewrite the interface layout and create wider panel art on the fly. Nothing is written to the game's data files. To widen the panel, it looks for the plainest vertical path through the info panel and stretches the art there, so that no decoration gets cut or repeated. The path is found with dynamic programming over color differences.
 
-Smooth camera: the edge and arrow-key scroll routines rounded the distance down to half a tile and only moved when that much time had passed; instead the view moves the same whole number of pixels on every displayed frame. The view offset steps by 2 px (the period of the fog checkerboard; 1 px with smooth fog) instead of the engine's 8 px, and the ground's slope no longer lifts the view while it scrolls. The engine takes any undefined bit in a key's state for a held key, which made the map scroll by itself; `GetKeyboardState` now returns only the two defined bits.
+**Smooth scrolling.** The original engine only moves the camera in steps of at least half a tile. The mod instead moves it by the same whole number of pixels every frame. The camera position is aligned to 2 pixels, which matches the fog's checkerboard pattern, or to 1 pixel with smooth fog. The original uses 8. Slopes also no longer shift the view while scrolling.
 
-Smooth fog wraps the engine's sprite blitter: fogged sprites and terrain tiles are drawn with all their pixels and then darkened through a palette lookup table instead of the black checkerboard.
+**Keyboard fix.** The engine treats any undefined bit in a key's state as "pressed", which could make the map scroll by itself. `GetKeyboardState` now returns only the two defined bits.
 
-Multiplayer: every computer runs the same simulation, so nothing here may change its steps. The faster world update of `GameFPS` only applies to single player: in a network game the engine's communication layer sets each step and the 50 ms limit is never reached (`0x61e906` in Clone Campaigns).
+**Smooth fog.** The mod wraps the engine's sprite blitter. Instead of covering fogged sprites and terrain with a black checkerboard, it draws them in full and then darkens them using a palette lookup table.
+
+## Multiplayer
+
+In a multiplayer game, every PC runs the same simulation, so the mod must not change it. The faster update rate set by `GameFPS` only applies in single player. In network games, the engine's communication layer controls each step, and the 50 ms limit that the mod changes is never reached (`0x61e906` in Clone Campaigns).
 
 ## HD text
 
-HD text hooks `TextOutA` and `DrawTextA`/`DrawTextExA`. The game's own call runs unchanged; around it the mod notes the pixels it wrote, the pixels underneath and the lines GDI drew (hooks on `ExtTextOutW/A`: string, start, character advances, font, colour). On the way to the screen those pixels are put back to the background, and the presenter redraws the lines with the font scaled to the output resolution in an overlay. The rule for showing one: a text is redrawn only where the game's buffer still holds exactly what its draw left there. Everything else is shown as the game drew it, so whatever covers a text (cursor, fog, menus) hides that part. Scores, chat and messages are drawn into small surfaces and copied from there; the text records follow those copies. The same layer keeps interface text unscaled over the zoomed battlefield.
+The mod hooks the Windows functions that the game uses to draw text (`TextOutA`, `DrawTextA` and `DrawTextExA`). The game still draws its text as usual, but the mod records:
 
-## Audio and launcher
+- which pixels the text changed and what was underneath
+- the text itself, along with its position, spacing, font and color (from hooks on `ExtTextOutW` and `ExtTextOutA`)
+
+Before showing the frame, the mod restores the background and draws the same text at your screen's resolution on an overlay.
+
+The hard part is knowing when something covers the text, such as the cursor, the fog or a menu. The mod handles this with one rule: it only replaces a piece of text while the game's frame still contains exactly the pixels that were drawn there. Everything else is shown as the game drew it.
+
+Scores, chat and messages are first drawn to small off-screen surfaces and then copied to the screen. The mod tracks those copies too. The same overlay keeps interface text at its normal size when you zoom the battlefield.
+
+## Audio
 
 `dsound.dll` implements DirectSound buffers on top of a WASAPI mixer.
 
-The launcher is a self-contained .NET 10 WPF app that embeds both DLLs.
+## Launcher
 
-## Safety nets
+The launcher is a self-contained .NET 10 WPF app with both DLLs built in.
 
-**Your files.** The original files are never written to. Whatever the mod replaces (another `ddraw.dll`, for example) is kept and put back by *Uninstall*. Settings and DLLs are written to a new file first and then swapped in, so a power cut leaves the old one. If the launcher cannot start after an update, the previous one is put back.
+## Safety
 
-**Updates.** They come only from this project's releases on GitHub, over HTTPS, and are used only if their SHA-256 checksum matches.
-
-**Engine patches** are applied only where every byte is as expected. A different program runs without them.
-
-**Renderers.** One that crashes or fails repeatedly is left out ([Rendering](Rendering.md#when-a-renderer-fails)).
-
-**Crashes.** An unhandled error, running out of memory included, leaves a small report in `CrashDumps`; the newest ten are kept. Nothing is sent.
-
-**Tests.** Both DLLs are run with AddressSanitizer and UndefinedBehaviorSanitizer while thousands of random calls go through every renderer ([Building and testing](Development.md#testing)).
-
-## See also
-
-- [Rendering.md](Rendering.md): from the game's 8-bit picture to the monitor
-- [Comparison.md](Comparison.md): this mod and other DirectDraw wrappers
-- [ColorPipeline.md](ColorPipeline.md): palettes, sprites, terrain and fog in the engine, with addresses
-- [ExpandingFronts.md](ExpandingFronts.md): how Expanding Fronts is built and what the mod does under it
+- **Game files.** The mod never writes to the original files. If it has to replace something, such as another `ddraw.dll`, it makes a backup and *Uninstall* restores it.
+- **Power loss.** Settings and DLLs are written to a temporary file first and then swapped in, so an interruption can't leave you with a half-written file.
+- **Updates.** The launcher only downloads updates from this project's GitHub releases over HTTPS and checks their SHA-256 hash. If a new launcher fails to start, the old one is restored.
+- **Renderers.** A renderer that keeps crashing or failing is disabled temporarily. See [Rendering](Rendering.md#when-a-renderer-fails).
+- **Crash dumps.** If the game crashes or runs out of memory, the mod saves a dump to `CrashDumps`. It keeps the 10 newest and never uploads them.
+- **Testing.** Both DLLs are fuzz tested with AddressSanitizer and UndefinedBehaviorSanitizer, using random API calls in all six renderers. See [Building and testing](Development.md#testing).

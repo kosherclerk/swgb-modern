@@ -1,55 +1,56 @@
 # Troubleshooting
 
-## The game does not start, or closes again
+## The game doesn't start, or closes right away
 
-1. **Start it once more.** If a graphics driver crashes the game twice in a row, the mod uses another renderer at the third start.
-2. **Choose a renderer yourself:** Display tab, *Graphics API*. *Software* needs no graphics card and shows whether the driver is the cause.
-3. **Look for another `ddraw.dll`.** cnc-ddraw, dgVoodoo2 and others use the same file name. *Install / Repair* puts the mod's own files back and keeps a copy of what it replaces.
-4. **Expanding Fronts:** its *Window Mode* has to be off. The launcher says so and can change it (*EF settings...*).
+1. **Try again.** If your graphics driver crashes the game twice in a row, the mod switches to a different renderer on the third launch.
+2. **Pick another renderer** under *Graphics API* on the Display tab. *Software* doesn't use the graphics card, so if it works, the driver is the likely culprit.
+3. **Check for another `ddraw.dll`.** cnc-ddraw, dgVoodoo2 and similar tools use the same file name. *Install / Repair* puts the mod's files back and keeps a backup of whatever was there.
+4. **Playing Expanding Fronts?** Its *Window Mode* option must be off. The launcher warns you about this and can turn it off for you (*EF settings...*).
 
-## The mod cannot be installed
+## The mod won't install
 
-Windows protects `Program Files`. Run the launcher once as administrator, or move the game to a folder of your own. The game must be closed.
+Windows protects `Program Files`. Run the launcher once as administrator, or move the game to another folder. Make sure the game is closed.
 
-## Picture
+## Graphics
 
-| What you see | What helps |
+| Problem | Fix |
 |---|---|
-| Uneven pixels | the scale is not a whole number: choose the *Sharp* filter, or a scale marked *pixel-perfect* |
-| Everything is small | choose a higher scale on the Display tab; the interface has a fixed size in pixels |
-| Menus have black bars at the sides | they are 800×600 by design and are only enlarged |
-| Text looks odd or something is left behind | switch *HD text* off to compare, and please report it with a capture (below) |
-| Movement is not smooth | Fixes tab: redraw rate 60; Display tab: VSync on |
+| Pixels look uneven | You're using a fractional scale. Use the *Sharp* filter, or pick a scale marked *pixel-perfect*. |
+| Everything is too small | Pick a higher scale on the Display tab. |
+| Black bars beside the menus | This is normal. The menus are 4:3 and are only scaled up. |
+| Text looks wrong or leaves traces behind | Turn off *HD text* to see if that's the cause, then please report it (see below). |
+| Movement isn't smooth | Set the redraw rate to 60 on the Fixes tab and turn on VSync on the Display tab. |
 
 ## Sound
 
-- **The volume sliders do nothing to Windows any more:** that is intended, see the Audio tab.
-- **Crackling:** raise *Latency* on the Audio tab.
-- **No sound at all:** switch the mod's sound engine off to try Windows' own.
+- **The in-game sliders no longer change the Windows volume.** That's intentional. You can change it on the Audio tab.
+- **Crackling:** increase *Latency* on the Audio tab.
+- **No sound:** turn off the mod's audio engine to see if standard Windows audio works.
 
 ## Multiplayer
 
-- LAN and IP games need Windows' optional *DirectPlay*; the Fixes tab can turn it on.
-- All players need the same *rules code* (Mods tab). Otherwise the game goes out of sync.
-- The mod changes nothing in the course of a network game, so by design players with and without it can play together.
+- LAN and direct IP games need DirectPlay, an optional Windows feature. You can enable it on the Fixes tab.
+- All players need the same *rules code*, shown on the Mods tab. If the codes differ, the game will go out of sync.
+- The mod doesn't change the multiplayer simulation, so it is designed to work even if other players don't use it.
 
-## Reporting a problem
+## Reporting a bug
 
-1. Updates tab: turn on *Diagnostics*.
-2. Play, and press **Ctrl+Shift+F12** when it happens.
-3. *Open captures* shows a folder with a short video, pictures and `summary.txt`. Attach them to an [issue](../../../issues).
+1. Turn on *Diagnostics* on the Updates tab.
+2. Play until the problem appears, then press **Ctrl+Shift+F12**.
+3. Click *Open captures*. You'll find a folder with a short video, screenshots and a `summary.txt`. Attach them to a [GitHub issue](../../../issues).
 
-After a crash there is also a file in `CrashDumps` in the game's folder (*Open crash dumps*). It is a copy of part of the game's memory, helps a lot, and may contain your player name and the paths of your folders. The newest ten are kept. The mod sends nothing by itself.
+If the game crashed, click *Open crash dumps* and attach the latest file too. Crash dumps contain part of the game's memory, which can include your player name and folder paths. The mod keeps the 10 newest and never uploads anything.
 
-## Files the mod adds to the game's folder
+## Files added to the game folder
 
-| File | |
+| File | Purpose |
 |---|---|
-| `ddraw.dll`, `dsound.dll` | picture and sound |
-| `SWGBModern.ini` | [settings](Settings.md) |
-| `SWGBModern.log` | written if the log or diagnostics are on |
-| `SWGBModern.start` | exists while the game starts, or as long as a renderer is left out |
-| `CrashDumps`, `SWGBModern` | crash reports; captures and other generated files |
-| `*.4gb.exe` | copy of the program, only with the 4 GB option |
+| `ddraw.dll`, `dsound.dll` | Graphics and sound |
+| `SWGBModern.ini` | [Settings](Settings.md) |
+| `SWGBModern.log` | Log file, if logging or diagnostics are on |
+| `SWGBModern.start` | Keeps track of renderers that crashed. Usually only exists while the game is starting. |
+| `CrashDumps` | Crash dumps |
+| `SWGBModern` | Captures, backups and converted videos |
+| `*.4gb.exe` | Copy of the game executable, if you use the 4 GB option |
 
-*Uninstall* on the Play tab removes them and puts back whatever they replaced. It asks whether settings and crash reports should go too.
+*Uninstall* on the Play tab removes these files and restores anything they replaced. It asks whether you want to keep your settings and crash dumps.

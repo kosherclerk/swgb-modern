@@ -1,79 +1,89 @@
-# How the picture gets on the screen
+# Rendering
 
-The game draws like it did in 2001: with the processor, one byte per pixel, into a picture of 800×600 to 1280×1024. It then asks DirectDraw to show that picture through a table of 256 colours. This page follows one picture from there to your monitor.
+The game still draws the way it did in 2001. The CPU renders each frame into an 8-bit image, where every pixel is an index into a palette of 256 colors. SWGB Modern takes that image and uses a modern graphics API to scale it and display it.
 
 ```mermaid
 flowchart TD
-    A["Game draws into an 8-bit surface<br>(normal memory, owned by the mod)"] --> B["Game says: show it (Flip or Blt)"]
+    A["Game draws an 8-bit frame in system memory"] --> B["Game calls Flip or Blt to show it"]
     B --> C["Presenter thread copies the rows that changed"]
-    C --> D["Graphics card: 8-bit picture + 256 colours"]
-    D --> E["Pass 1: number to colour,<br>at the game's resolution"]
-    E --> F["Pass 2: scale and filter,<br>at the screen's resolution"]
-    G["HD text, intro videos"] --> H["Laid over the picture"]
-    F --> H --> I["Window or borderless screen"]
+    C --> D["Upload to the GPU: frame + palette"]
+    D --> E["Pass 1: convert palette indices to colors<br>(game resolution)"]
+    E --> F["Pass 2: scale and filter<br>(screen resolution)"]
+    G["HD text and intro videos"] --> H["Overlay"]
+    F --> H --> I["Screen"]
 ```
 
-## 1. DirectDraw without DirectDraw
+## Replacing DirectDraw
 
-The game loads `ddraw.dll` from its own folder, and that is the mod. It provides the part of DirectDraw 1 the engine uses. Surfaces are plain memory (DIB sections), so the engine's own drawing code and Windows' text functions write into them directly, without a graphics card in between. The monitor's mode is never changed: the game is told that it got the resolution it asked for, and the mouse position is converted both ways.
+The game loads `ddraw.dll` from its own folder, so placing the mod's version there is enough to replace DirectDraw. It implements the parts of the DirectDraw 1 API that the game uses.
 
-This alone removes the usual trouble of 8-bit games on current Windows: there is no colour table shared with other programs, and nothing is lost on Alt+Tab.
+Surfaces are ordinary system memory, which the game and Windows' text functions can write to directly. The mod never changes your monitor's resolution. The game believes it got the mode it asked for, and the mod translates mouse coordinates between the two.
 
-## 2. Only what changed
+This avoids two classic problems of 8-bit games: wrong colors and crashes after Alt+Tab.
 
-The engine shows the same picture about three times for every real change. So the presenter compares each row with the one it showed last and takes only the rows that differ, in up to eight separate parts: a unit at the top and the minimap at the bottom do not cause an upload of everything between. If nothing changed at all, nothing is drawn and the last picture stays.
+## Uploading only what changed
 
-The presenter is a thread of its own. The game waits only until its picture has been copied, never for the graphics card, and it is never more than one picture ahead of the screen.
+The game often redraws the same frame about three times before anything changes. To avoid wasted work, the mod compares each new frame with the last one and only uploads the rows that differ, in up to eight separate blocks. If nothing changed, it skips the frame.
 
-## 3. Two passes on the graphics card
+All of this happens on a separate thread. The game only waits for its frame to be copied, not for the GPU to draw it.
 
-1. **Colours.** The 8-bit picture and the 256 colours are two small textures. A shader looks up each pixel's colour, at the game's resolution. Fading and other colour-table effects need only a new table.
-2. **Scaling.** A second shader enlarges the result. It has to come second: a filter mixes colours, and mixing the *numbers* of two colours would give a third, unrelated one.
+## Scaling
 
-| Filter | What it does |
+Drawing a frame takes two shader passes:
+
+1. **Palette lookup.** The first pass converts palette indices to colors at the game's resolution.
+2. **Scaling.** The second pass scales the result to your screen.
+
+The order matters. Filters blend neighboring pixels, and blending palette indices instead of colors would produce random colors.
+
+| Filter | Result |
 |---|---|
-| Nearest | every pixel becomes a block; exact when the scale is a whole number |
-| Sharp | the same, but blended at the edges where the scale is not whole |
-| Bilinear | soft |
-| Bicubic, Lanczos | smooth and crisper than bilinear |
-| FSR 1 | follows edges, then sharpens |
-| xBR + FSR | redraws stair-steps as lines; leaves dither patterns alone |
+| Nearest | Sharp square pixels. Exact at whole-number scales. |
+| Sharp | Like Nearest, but with blended pixel edges to look even at fractional scales. |
+| Bilinear | Soft. |
+| Bicubic, Lanczos | Smooth, but crisper than Bilinear. |
+| FSR 1 | Smooths along edges, then sharpens. |
+| xBR + FSR | Turns jagged edges into clean lines and leaves dithering alone. |
 
-All of them are one source file, [`upscale.inc`](../src/ddraw/shaders/upscale.inc), compiled for each graphics interface when the mod is built. With zoom the battlefield and the command panel are drawn as two parts with their own scale, so the panel keeps its size.
+All GPU renderers share the same filter code, found in [`upscale.inc`](../src/ddraw/shaders/upscale.inc).
 
-## 4. The text layer
+When you zoom, the battlefield and the command panel are drawn separately so that the panel stays the same size.
 
-HD text is a transparent picture in the screen's resolution, drawn last. Letters are therefore as sharp as in any Windows program, whatever the game's resolution. How the mod knows where a text is, and when something covers it: [How it works](HowItWorks.md#hd-text). Intro videos use the same way.
+## HD text
 
-## 5. Timing
+HD text is drawn on a transparent overlay at your screen's full resolution, so it stays sharp no matter what resolution the game runs at. [How it works](HowItWorks.md#hd-text) explains how the mod finds the text and handles things that cover it. Intro videos use the same overlay.
 
-The Direct3D and Vulkan renderers first wait until the screen can take a picture and only then copy the game's newest one, which keeps the delay after a click short. VSync avoids tearing; without it, a precise timer keeps the frame limit. Under Windows' current presentation model a borderless window can go to the screen as directly as an exclusive one, so the mod has no exclusive mode.
+## Frame timing
 
-## The six renderers
+To keep input lag low, the Direct3D and Vulkan renderers wait until the display is ready for a new frame before picking up the latest one from the game.
 
-| Renderer | Good for | Remarks |
-|---|---|---|
-| **Direct3D 11** | nearly everyone | first choice of *Automatic* |
-| OpenGL 3.3 | when Direct3D causes trouble | second choice |
-| Direct3D 12 | same picture, same cost | |
-| Vulkan | same picture, same cost | |
-| Direct3D 10.1 | older graphics cards | |
-| Software | no usable graphics card, virtual machines, remote desktop | several cores share the work; uses Sharp in place of the smoother filters |
+VSync prevents tearing. With VSync off, a high-resolution timer enforces the frame rate limit. There is no exclusive fullscreen mode, because borderless windows can be just as fast on current versions of Windows.
 
-They differ in how they talk to the driver, not in what they show: a test compares each with the engine's own picture, pixel by pixel. What each costs is in [Performance](Performance.md#the-renderers).
+## Renderers
 
-AMD's 32-bit Direct3D 12 and Vulkan drivers keep one processor core busy with a thread that asks for the next frame in a loop. The mod lets that thread sleep between two questions.
+| Renderer | When to use it |
+|---|---|
+| **Direct3D 11** | The default, and the best choice for almost everyone. |
+| OpenGL 3.3 | If Direct3D gives you trouble. |
+| Direct3D 12 | An alternative with similar performance. |
+| Vulkan | An alternative with similar performance. |
+| Direct3D 10.1 | For older graphics cards. |
+| Software | For virtual machines, remote desktop or broken graphics drivers. Runs on the CPU and uses the Sharp filter in place of the experimental ones. |
+
+They all produce the same image. An automated test compares each one with the game's original frame, pixel by pixel. See [Performance](Performance.md#renderers) for how much CPU each one uses.
+
+AMD's 32-bit Direct3D 12 and Vulkan drivers have a thread that keeps a CPU core busy while it waits for the next frame. The mod makes that thread sleep instead.
 
 ## When a renderer fails
 
-- **It cannot start:** the next one is used, in the order Direct3D 11, OpenGL, Direct3D 12, Vulkan, Direct3D 10.1, Software. A renderer you chose yourself is tried first.
-- **The graphics card is reset** (driver update, crash of the driver): the renderer is made again, and tried once a second until one works. The game goes on meanwhile.
-- **Showing pictures fails three times within a minute:** that renderer is left out until the game is closed.
-- **The driver crashes the whole game at the start, twice in a row:** the renderer is left out for a week, or until you choose another one. A small file, `SWGBModern.start`, remembers this; deleting it forgets it.
+- **It can't start.** The mod tries the next one: Direct3D 11, OpenGL, Direct3D 12, Vulkan, Direct3D 10.1, then Software. If you picked a renderer yourself, it is tried first.
+- **The graphics driver resets**, for example during a driver update. The mod recreates the renderer and keeps trying until it works. The game keeps running.
+- **It fails three times within a minute.** The mod stops using it until you restart the game.
+- **It crashes the game on two launches in a row.** The mod avoids it for a week, or until you select a different renderer. This is stored in `SWGBModern.start` in the game folder. Delete that file to reset it.
 
-Software is never left out, so there is always something to fall back on.
+The software renderer is never disabled, so there is always a fallback.
 
 ## See also
 
-- [Colour pipeline](ColorPipeline.md): what the engine does before all this, with addresses
-- [Comparison](Comparison.md): how other wrappers solve the same problem
+- [Color pipeline](ColorPipeline.md): how the engine draws its frames, including addresses
+- [Comparison](Comparison.md): how other wrappers approach the same problem

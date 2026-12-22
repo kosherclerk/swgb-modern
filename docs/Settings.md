@@ -1,96 +1,107 @@
 # Settings
 
-Everything is in `SWGBModern.ini` next to the game executable. The launcher edits this file; what you change by hand is kept.
+All settings are stored in `SWGBModern.ini`, next to the game executable. You can change them in the launcher or edit the file yourself.
 
-Filter, scaling, window mode, VSync and the frame limit apply as soon as the file is saved, even while the game runs. A different renderer applies at the next start.
+Changes to the filter, scaling, window mode, VSync and frame rate limit apply as soon as you save the file, even while the game is running. Changing the renderer requires a restart.
 
 ## [Display]
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Renderer` | `auto` | auto, d3d11, d3d12, d3d10, vulkan, opengl, software |
-| `Mode` | `borderless` | borderless, windowed (Alt+Enter toggles in game) |
-| `Monitor` | empty | monitor to run on, e.g. `\\.\DISPLAY2` (empty = primary; the launcher lists them) |
-| `GameWidth` | `0` | in-game resolution (widescreen); 0 = original modes |
-| `GameHeight` | `0` | see GameWidth |
-| `ScaleMode` | `aspect` | aspect, integer, stretch |
-| `Filter` | `nearest` | nearest, sharp, bilinear; experimental: bicubic, lanczos, fsr, xbrfsr |
-| `Sharpness` | `50` | sharpening of the fsr filter, 0-100 |
-| `VSync` | `1` | wait for the monitor before showing a frame |
-| `MaxFPS` | `0` | 0 = monitor refresh rate when VSync is on |
-| `LockCursor` | `1` | keep the mouse on the game's screen while playing; free in menus, when paused and in other programs |
-| `WindowWidth` | `0` | windowed mode size; 0 = automatic |
-| `WindowHeight` | `0` | see WindowWidth |
-| `AllowTearing` | `1` | show frames without waiting for the monitor when VSync is off |
+| `Renderer` | `auto` | Graphics API: `auto`, `d3d11`, `d3d12`, `d3d10`, `vulkan`, `opengl` or `software` |
+| `Mode` | `borderless` | `borderless` or `windowed`. Alt+Enter toggles it in game. |
+| `Monitor` | empty | Monitor to use, such as `\\.\DISPLAY2`. Leave empty for the primary monitor. |
+| `GameWidth` | `0` | Width of the widescreen game resolution. `0` uses the original 4:3 modes. |
+| `GameHeight` | `0` | Height of the widescreen game resolution |
+| `ScaleMode` | `aspect` | `aspect` keeps the aspect ratio, `integer` only uses whole-number scales, `stretch` fills the screen |
+| `Filter` | `nearest` | `nearest`, `sharp` or `bilinear`. Experimental: `bicubic`, `lanczos`, `fsr`, `xbrfsr`. |
+| `Sharpness` | `50` | FSR sharpening, from 0 to 100 |
+| `VSync` | `1` | Sync frames to the monitor to prevent tearing |
+| `MaxFPS` | `0` | Frame rate limit. `0` uses the monitor's refresh rate when VSync is on. |
+| `LockCursor` | `1` | Keep the mouse inside the game while playing. It is released in menus, when paused and when you switch to another program. |
+| `WindowWidth` | `0` | Window width in windowed mode. `0` sets it automatically. |
+| `WindowHeight` | `0` | Window height in windowed mode |
+| `AllowTearing` | `1` | Allow tearing when VSync is off, for the lowest input lag |
 
 ## [Widescreen]
 
 | Key | Default | Meaning |
 |---|---|---|
-| `PanelStyle` | `stretch` | stretch (wide info panel, like Expanding Fronts) or center (original panel centred) |
+| `PanelStyle` | `stretch` | `stretch` widens the info panel, `center` keeps the original panel in the middle |
 
 ## [Fixes]
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Widescreen` | `1` | use GameWidth x GameHeight in game (Clone Campaigns and base game) |
-| `GameFPS` | `60` | battlefield redraw rate (original 20); game speed is unaffected |
-| `MinimapRefreshMs` | `100` | original 333 |
-| `SmoothScroll` | `1` | camera moves a little every frame instead of half-tile jumps 20 times a second |
-| `ScrollSpeedPct` | `80` | camera speed with SmoothScroll (100 = exact scroll-speed setting) |
-| `PauseOnFocusLoss` | `1` | open the game menu (pauses single player) when you switch to another program |
-| `FastNetworkCheck` | `1` | no 2-3 s freeze when leaving a battle or its settings for the main menu |
-| `IdleCPU` | `1` | stop the game from spinning a CPU core at 100% |
-| `IdleWaitMs` | `2` | IdleCPU: longest wait between checks when the game has nothing to do (1-16) |
-| `IsolateVolume` | `1` | in-game volume sliders no longer change the Windows volume |
+| `Widescreen` | `1` | Use `GameWidth` × `GameHeight` in game. Works in Clone Campaigns and the base game. |
+| `GameFPS` | `60` | Battlefield frame rate. The original is 20. Doesn't affect game speed. |
+| `MinimapRefreshMs` | `100` | How often the minimap updates, in milliseconds. The original is 333. |
+| `SmoothScroll` | `1` | Scroll smoothly every frame instead of jumping half a tile at a time |
+| `ScrollSpeedPct` | `80` | Scroll speed with `SmoothScroll`, as a percentage of the in-game setting |
+| `PauseOnFocusLoss` | `1` | Open the game menu when you switch to another program. This pauses single-player games. |
+| `FastNetworkCheck` | `1` | Remove the 2–3 second freeze when returning to the main menu |
+| `IdleCPU` | `1` | Stop the game from using 100% of a CPU core while idle |
+| `IdleWaitMs` | `2` | Longest time the game sleeps when idle, from 1 to 16 ms. Used by `IdleCPU`. |
+| `IsolateVolume` | `1` | Keep the in-game sliders from changing the Windows volume |
 
 ## [Audio]
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Enabled` | `1` | 0 = use Windows DirectSound instead of the SWGB Modern engine |
-| `Resampler` | `sinc` | sinc, cubic, linear |
-| `Volume` | `100` | master volume in percent (0-200) |
-| `LatencyMs` | `20` | length of the audio buffer in milliseconds |
-| `Limiter` | `1` | soft limiter: loud scenes do not clip |
+| `Enabled` | `1` | Use the mod's audio engine. `0` uses Windows' DirectSound. |
+| `Resampler` | `sinc` | Resampling quality: `sinc` (best), `cubic` or `linear` |
+| `Volume` | `100` | Master volume in percent, from 0 to 200 |
+| `LatencyMs` | `20` | Audio latency in milliseconds. Increase it if the sound crackles. |
+| `Limiter` | `1` | Prevent distortion when many sounds play at once |
 
 ## [Enhancements]
 
 | Key | Default | Meaning |
 |---|---|---|
-| `HDText` | `0` | HD text: interface text redrawn sharp at the screen resolution, same layout as the original |
-| `SmoothFog` | `0` | fog of war: full detail, evenly darkened instead of a black checkerboard |
-| `FogBrightness` | `73` | fogged areas: percent of normal brightness |
+| `HDText` | `0` | Redraw interface text at your screen's resolution |
+| `SmoothFog` | `0` | Replace the fog of war's checkerboard pattern with smooth shading |
+| `FogBrightness` | `73` | Brightness of fogged areas in percent. Used by `SmoothFog`. |
 
 ## [Zoom]
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Enabled` | `0` | mouse-wheel zoom of the battlefield (needs widescreen) |
-| `MaxOut` | `70` | furthest zoom-out in percent (40-100); lower = more map, more CPU |
-| `MaxIn` | `125` | furthest zoom-in in percent (100-200) |
-| `SnapAt100` | `1` | zooming through 100% stops there first |
-| `StepPct` | `10` | zoom change per wheel notch, percent |
+| `Enabled` | `0` | Zoom the battlefield with the mouse wheel. Requires widescreen. |
+| `MaxOut` | `70` | How far you can zoom out, from 40 to 100 percent. Lower values show more of the map but use more CPU. |
+| `MaxIn` | `125` | How far you can zoom in, from 100 to 200 percent |
+| `SnapAt100` | `1` | Stop at 100% when zooming past it |
+| `StepPct` | `10` | Zoom step per wheel notch, in percent |
 
 ## [Video]
 
 | Key | Default | Meaning |
 |---|---|---|
-| `PlayIntro` | `1` | play the intro videos (any key skips one, Esc skips all) |
-| `Intros` | `xlogo1,xintro` | which videos to play, in order |
+| `PlayIntro` | `1` | Play the intro videos. Any key skips one, Esc skips all of them. |
+| `Intros` | `xlogo1,xintro` | Which videos to play, and in what order |
 
 ## [Debug]
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Log` | `0` | write `SWGBModern.log` |
-| `Diagnostics` | `0` | detailed per-second log + capture key (saves video/stills/screenshot around the key press) |
-| `CaptureKey` | `ctrl+shift+f12` | e.g. f12, ctrl+shift+f12, scrolllock (ctrl+f12 is the game's own Full Map Print) |
-| `CaptureSeconds` | `3` | seconds kept before and after the key press (1-10) |
-| `CaptureFps` | `30` | video frame rate of captures (5-60) |
-| `CrashDumps` | `1` | save a dump to `CrashDumps` if the game crashes (never uploaded) |
-| `DumpFrameSeconds` | `0` | every so many seconds, save the engine's 8-bit frame to `SWGBModern_frame.bmp` |
+| `Log` | `0` | Write a log to `SWGBModern.log` |
+| `Diagnostics` | `0` | Turn on detailed logging and the capture key (see below) |
+| `CaptureKey` | `ctrl+shift+f12` | Capture key, such as `f12`, `ctrl+shift+f12` or `scrolllock`. Avoid `ctrl+f12`, which the game uses to save a picture of the full map. |
+| `CaptureSeconds` | `3` | Seconds to save before and after the key press, from 1 to 10 |
+| `CaptureFps` | `30` | Frame rate of the captured video, from 5 to 60 |
+| `CrashDumps` | `1` | Save a dump to `CrashDumps` if the game crashes. Never uploaded. |
+| `DumpFrameSeconds` | `0` | Save the game's 8-bit frame to `SWGBModern_frame.bmp` every N seconds. `0` turns it off. |
 
 ## Diagnostics
 
-Turn on **Diagnostics** on the launcher's Updates tab. The log (`SWGBModern.log` in the game folder) then gets one line per second with the game's and the display's frame rates, the longest frame gap, CPU and memory, plus a `stutter` line whenever the game's frame loop stalls. Press **Ctrl+Shift+F12** while playing to save the 3 seconds before and after the key press to `Game\SWGBModern\captures\<date_time>\`: `clip.avi` (Motion-JPEG video), `frames\*.png` (4 stills per second), `screenshot.png` and `summary.txt` (stats, settings and the end of the log). Open the folder with **Open captures**.
+Turn on **Diagnostics** on the launcher's Updates tab to help track down a problem.
+
+**Log.** Once per second, the mod writes the game and display frame rates, the longest gap between frames, and CPU and memory usage to `SWGBModern.log`. It also adds a `stutter` line whenever the game stalls.
+
+**Captures.** Press **Ctrl+Shift+F12** while playing to save the 3 seconds before and after the key press. Click **Open captures** in the launcher to find them. Each capture is a folder in `Game\SWGBModern\captures` containing:
+
+| File | Contents |
+|---|---|
+| `clip.avi` | Video (Motion JPEG) |
+| `frames\*.png` | Four still images per second |
+| `screenshot.png` | Screenshot |
+| `summary.txt` | Statistics, settings and the end of the log |

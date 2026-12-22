@@ -1,51 +1,56 @@
-# Compared with other ways to run the game
+# Comparison with other wrappers
 
-Several projects make old DirectDraw games work on current Windows. They answer a different question than this mod. They ask: *how do hundreds of games run?* This one asks: *how does this game run best?*
+cnc-ddraw, dgVoodoo2 and DDrawCompat are general-purpose tools that get a wide range of old games running on modern Windows. SWGB Modern is built for one game, so it can go further with that game and is useless for any other.
 
-What is said here about the others comes from their own descriptions (December 2026). Only cnc-ddraw was measured against this mod. The author of dgVoodoo2 has paused the project for now.
+The details about other projects come from their own documentation as of December 2026. Of the three, only cnc-ddraw has been benchmarked.
 
 | | [cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw) | [dgVoodoo2](https://github.com/dege-diosg/dgVoodoo2) | [DDrawCompat](https://github.com/narzoul/DDrawCompat) | SWGB Modern |
 |---|---|---|---|---|
-| Made for | 2D games with DirectDraw, a long list that includes this one | games with Glide, DirectDraw and Direct3D up to 9 | games with DirectX 1 to 7 | this game and its mods |
-| How it draws | its own DirectDraw on OpenGL, Direct3D 9 or GDI | its own version of the old interfaces on Direct3D 11 and 12 | leaves the work to Windows' own DirectDraw and corrects it | its own DirectDraw on Direct3D 10.1, 11, 12, Vulkan, OpenGL or the processor |
-| Systems | Windows ME to 11, Wine on Linux, macOS and Android | Windows | Windows Vista to 11 | Windows 10 and 11 (64-bit, for the launcher) |
-| Smoothing when enlarged | shaders you can exchange, many available | bicubic, Lanczos, whole pixels | see its wiki | seven fixed filters, FSR 1 and xBR among them |
-| Knows the game's engine | special settings for many games | no | no | yes: widescreen panel, 60 fps, HD text, fog, zoom |
-| Sound | no | no | no | own sound engine |
-| Set up with | a configuration program | a configuration program | text files and an in-game menu | the launcher |
+| **Supports** | Many 2D DirectDraw games, including this one | Glide, DirectDraw and Direct3D games up to Direct3D 9 | DirectX 1–7 games | Galactic Battlegrounds and its mods |
+| **Approach** | Reimplements DirectDraw using OpenGL, Direct3D 9 or GDI | Reimplements the old APIs using Direct3D 11 and 12 | Keeps Windows' own DirectDraw and fixes its problems | Reimplements DirectDraw using Direct3D 10.1/11/12, Vulkan, OpenGL or the CPU |
+| **Platforms** | Windows ME to 11, and Wine on Linux, macOS and Android | Windows | Windows Vista to 11 | 64-bit Windows 10 and 11 |
+| **Upscaling** | Custom shaders | Bicubic, Lanczos, integer | See its wiki | Seven built-in filters, including FSR 1 and xBR |
+| **Game-specific features** | Compatibility settings for many games | No | No | Widescreen interface, 60 fps, HD text, smooth fog, zoom |
+| **Audio** | No | No | No | Yes |
+| **Configuration** | Config tool | Config tool | Text files and in-game overlay | Launcher |
 
-## When another one is the better choice
+dgVoodoo2's author has currently put the project on hold.
 
-- **You play on Linux or macOS through Wine, or on Windows 7 or 8.** cnc-ddraw supports them. This mod is not tested there.
-- **You want one tool for many old games.** Any of the three. This mod does nothing for other games.
-- **You want your own shaders,** such as an imitation of a tube monitor. cnc-ddraw loads them; this mod's filters are fixed.
-- **The game has 3D graphics.** Then dgVoodoo2 or DDrawCompat. Galactic Battlegrounds has none.
+## When to use something else
 
-Use one at a time: each of them is a file called `ddraw.dll` in the game's folder.
+- **You're on Linux, macOS or an older version of Windows.** Use cnc-ddraw. SWGB Modern isn't tested there.
+- **You want one tool for all your old games.** Any of the other three will do.
+- **You want custom shaders, such as a CRT effect.** cnc-ddraw supports them. SWGB Modern doesn't.
 
-## What knowing the engine gains
+Only use one at a time. They all install a file called `ddraw.dll` in the game folder.
 
-A general wrapper gets a finished picture from the game and can only enlarge it. Whatever is slow, coarse or 4:3 before that point stays so. This mod also changes a few places inside the game, in memory only and only in programs it recognises byte for byte.
+## Why make one just for this game?
+
+A general wrapper receives finished frames from the game and scales them up. It can't make the battlefield wider or the animation smoother, because that's decided inside the game.
+
+SWGB Modern also patches the game itself. The patches are applied in memory and only to executables it recognizes.
 
 | | General wrapper | SWGB Modern |
 |---|---|---|
-| Wide screen | black bars, or a stretched picture | the battlefield really is wider, the panel is rebuilt |
-| Movement | the game's own 10 to 20 pictures per second | up to 60, at the same game speed |
-| Text | enlarged with everything else | drawn again in the screen's resolution |
-| Fog of war | a checkerboard, enlarged | evenly darkened, if you like |
-| Waiting | the game keeps a core at 100% | the game sleeps until something is due |
+| **Widescreen** | Black bars or a stretched image | A wider view of the battlefield and a rebuilt interface |
+| **Frame rate** | The game's original 10–20 fps | Up to 60 fps at the same game speed |
+| **Text** | Scaled up with the rest of the image | Redrawn at your screen's resolution |
+| **Fog of war** | Checkerboard pattern | Optional smooth shading |
+| **Idle CPU use** | The game keeps one core at 100% | The game sleeps when it has nothing to do |
 
-In numbers, on the same mission at 4K (more in [Performance](Performance.md)):
+Here is the same mission at 4K. CPU usage is for a single core:
 
-| | CPU in menus | CPU in battle | Pictures per second while scrolling |
+| | CPU in menus | CPU in battle | FPS while scrolling |
 |---|---:|---:|---:|
 | cnc-ddraw 7.1 | 100% | 99% | 10 |
-| cnc-ddraw 7.1, game speed limiter on | 100% | 36% | 16 |
-| SWGB Modern, same picture | 1% | 6% | 16 |
-| SWGB Modern, 60 fps and widescreen | 2% | 7% | 52 |
+| cnc-ddraw 7.1 with its game speed limiter | 100% | 36% | 16 |
+| SWGB Modern, original look | 1% | 6% | 16 |
+| SWGB Modern, widescreen at 60 fps | 2% | 7% | 52 |
 
-The price is that the engine changes work only with the base game and Clone Campaigns 1.1. Expanding Fronts and changed programs get the renderers, filters, HD text and sound, but not widescreen, smooth fog or zoom from this mod.
+See [Performance](Performance.md) for the full results and test setup.
 
-## Expanding Fronts
+The downside is that the engine patches only work with the base game and Clone Campaigns 1.1. In Expanding Fronts or a modified executable you still get the renderers, filters, HD text and audio, but not this mod's widescreen, smooth fog or zoom.
 
-Expanding Fronts is not an alternative but a companion: new civilisations, units and maps, with engine changes of its own. This mod gives it picture and sound and leaves its changes alone. Who does what is in [its own document](ExpandingFronts.md).
+## What about Expanding Fronts?
+
+Expanding Fronts is a content mod with new civilizations, units and maps, so it isn't a competitor. The two work well together: Expanding Fronts keeps its own engine changes, while SWGB Modern handles graphics and sound. See [Expanding Fronts](ExpandingFronts.md) for details.

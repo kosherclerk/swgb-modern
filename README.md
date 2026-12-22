@@ -2,137 +2,137 @@
 
 # SWGB Modern
 
-**Star Wars: Galactic Battlegrounds on modern Windows: widescreen, 60 fps, sharp text, zoom, and no original file changed.**
+**Play Star Wars: Galactic Battlegrounds on modern Windows, with widescreen, 60 fps, sharp text and zoom.**
 
 [![Release](https://img.shields.io/github/v/release/kosherclerk/swgb-modern)](../../releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/kosherclerk/swgb-modern/total)](../../releases)
 [![License: MIT](https://img.shields.io/github/license/kosherclerk/swgb-modern)](LICENSE)
 
-[Install](#install) · [Features](#features) · [Compared](#compared-with-other-wrappers) · [Mods](#mods) · [Problems](#problems) · [Docs](#documentation)
+[Install](#install) · [Features](#features) · [Performance](#performance) · [Mods](#mods) · [Help](#help) · [Docs](#documentation)
 
 <img src="docs/img/enhanced.jpg" alt="A Clone Campaigns mission in widescreen with SWGB Modern" width="900">
 
 </div>
 
 <details>
-<summary>The same moment in the original picture</summary>
+<summary>See the same scene in the original game</summary>
 <br>
 <img src="docs/img/original.jpg" alt="The same mission at the original 800x600" width="900">
 </details>
 
-For the base game and Clone Campaigns, from GOG, Steam or disc. You need to own the game. Not affiliated with Lucasfilm, LucasArts, Disney, Ensemble Studios or GOG.
+SWGB Modern works with the base game and Clone Campaigns, whether you have the GOG, Steam or disc version. You need your own copy of the game.
 
 ## Install
 
-1. Download `SWGBModern.exe` from [Releases](../../releases/latest).
-2. Run it from any folder (64-bit Windows 10 or 11). It finds the game, or you choose the game's folder.
-3. Pick your settings and press **PLAY**. The mod installs itself at the first launch.
+1. Download `SWGBModern.exe` from the [latest release](../../releases/latest).
+2. Run it. It finds your game automatically, or you can select the folder yourself.
+3. Choose your settings and click **PLAY**.
 
-The mod is two DLLs and a settings file next to the game, so it also works when you start the game from GOG Galaxy or Steam. The launcher updates itself, and *Uninstall* removes everything it added.
+You need 64-bit Windows 10 or 11. The mod installs itself the first time you click Play. After that, you can also start the game from GOG Galaxy or Steam as usual.
+
+Your original game files are never modified. To remove the mod, click *Uninstall* in the launcher.
 
 <details>
-<summary>The launcher</summary>
+<summary>See the launcher</summary>
 <br>
 <img src="docs/img/launcher.png" alt="The Display tab of the launcher" width="700">
 </details>
 
 ## Features
 
-| | Original on modern Windows | With SWGB Modern |
+| | Original game on modern Windows | With SWGB Modern |
 |---|---|---|
-| **Screen** | switches the monitor to 4:3, up to 1280×1024 | borderless or windowed, true widescreen, any scale |
-| **Movement** | 10 to 20 pictures per second | up to 60, same game speed, smooth camera |
-| **Processor** | one core always at 100% | idles in menus, a few percent in battle |
-| **Volume sliders** | change the Windows volume | change only the game |
-| **Alt+Tab** | wrong colours, crashes | works, and can open the pause menu |
+| **Display** | 4:3 only, up to 1280×1024 | Widescreen, borderless or windowed |
+| **Frame rate** | 10–20 fps | Up to 60 fps at the same game speed |
+| **CPU usage** | One core always at 100% | Near zero in menus, a few percent in battle |
+| **Volume sliders** | Change the Windows volume | Only change the game volume |
+| **Alt+Tab** | Wrong colors and crashes | Works, and can pause the game |
 
-**Graphics**
-- Direct3D 11, 12 and 10.1, Vulkan, OpenGL 3.3 or software rendering. All draw the same picture, and if one does not work the next takes over ([how](docs/Rendering.md)). The software renderer uses Sharp in place of the experimental filters and needs the most CPU.
-- In widescreen the command panel is rebuilt for the new width, or stays centred. Menus keep their 800×600 layout and are scaled.
-- Filters from pixel-exact to smooth: Nearest, Sharp, Bilinear, and experimental Bicubic, Lanczos, FSR 1 and xBR.
-
-**Optional enhancements** (off in the *Faithful* profile, on in *Enhanced*)
-- **HD text**: interface text drawn at your screen's resolution, with the original layout.
-- **Smooth fog of war**: evenly darkened instead of a black checkerboard.
-- **Mouse-wheel zoom** (separate switch): the battlefield from 125% down to 60%, while the panel keeps its size. Zooming out costs more CPU, because the game draws a larger battlefield.
+### Graphics
+- **True widescreen** with a rebuilt command panel that fits the wider screen.
+- **HD text** that is redrawn at your screen's resolution.
+- **Smooth fog of war** instead of the original checkerboard pattern.
+- **Mouse wheel zoom** from 125% down to 60%. The interface stays the same size.
+- **Seven upscaling filters**, from pixel-perfect to smooth, including FSR 1 and xBR.
+- **Six renderers:** Direct3D 10.1, 11 and 12, Vulkan, OpenGL and software. If one doesn't work on your PC, the mod switches to another.
 
 <img src="docs/img/detail.jpg" alt="Left: original text and checkerboard fog. Right: HD text and smooth fog" width="800">
 
 <details>
-<summary>Zoomed out to 68%</summary>
+<summary>See the game zoomed out</summary>
 <br>
 <img src="docs/img/zoom.jpg" alt="The same mission zoomed out, with the panel at its normal size" width="900">
 </details>
 
-**Sound and comfort**
-- A new sound engine with clean resampling. It follows the Windows default device.
-- The mouse stays on the game's screen while you play and is free in menus, when paused and in other programs.
-- Intro videos play again. If Windows lacks the old codec, the launcher converts them with FFmpeg.
-- An option for 4 GB of memory, applied to a copy of the game's program.
-- Expanding Fronts and other mods beside the original game, switched with one click.
+Prefer the original look? Choose the *Faithful* profile to get only the compatibility fixes, or *Enhanced* to turn on the visual improvements. You can change each option separately.
 
-**Stability**
-- Graphics drivers that crash are recognised, and the game starts with another renderer instead of failing again.
-- Changes to the engine are made in memory, only in programs the mod knows byte for byte, and never touch what every PC of a network game has to calculate alike.
-- Crash reports stay on your PC. The code is tested in the real game and with random calls under memory checkers ([more](docs/HowItWorks.md#safety-nets)).
+### Sound and quality of life
+- New audio engine with better sound quality. It follows your default Windows audio device.
+- The mouse stays inside the game while you play, but not in menus or when the game is paused.
+- Intro videos work again. If Windows lacks the old codec, the launcher can convert them for you.
+- Optional 4 GB memory mode.
+- Built-in mod manager, with support for Expanding Fronts.
 
-Everything on screen comes from your copy of the game; the mod ships no replacement art.
+### Stability
+- If a graphics driver keeps crashing the game, the mod switches to a different renderer.
+- Changes to the game are made in memory only, and they don't affect the multiplayer simulation.
+- Crash dumps stay on your PC. Nothing is uploaded.
 
-## Compared with other wrappers
+## Performance
 
-Tools like [cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw) make hundreds of old games run, and it is the better choice on Linux, macOS or older Windows. This mod is made for one game, so it can also change what happens before the picture is finished: real widescreen, more pictures per second, sharp text. The full comparison, with dgVoodoo2 and DDrawCompat: [docs/Comparison.md](docs/Comparison.md).
+This is the same mission at 4K, compared with [cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw) 7.1, a popular wrapper for old DirectDraw games. CPU usage is for a single core.
 
-Measured against cnc-ddraw 7.1 on the same mission at 4K:
-
-| | CPU in menus | CPU in battle | CPU while scrolling | GPU | Pictures per second while scrolling |
+| | CPU in menus | CPU in battle | CPU while scrolling | GPU | FPS while scrolling |
 |---|---:|---:|---:|---:|---:|
 | cnc-ddraw | 100% | 99% | 98% | 2% | 10 |
-| cnc-ddraw, game speed limiter on | 100% | 36% | 36% | 2% | 16 |
-| **SWGB Modern**, same picture as cnc-ddraw | **1%** | **6%** | **5%** | 2% | 16 |
-| **SWGB Modern**, 60 fps and widescreen | **2%** | **7%** | **16%** | 3% | **52** |
-| **SWGB Modern**, every enhancement on | **2%** | **17%** | **37%** | 16% | **53** |
+| cnc-ddraw with its game speed limiter | 100% | 36% | 36% | 2% | 16 |
+| **SWGB Modern**, original look | **1%** | **6%** | **5%** | 2% | 16 |
+| **SWGB Modern**, widescreen at 60 fps | **2%** | **7%** | **16%** | 3% | **52** |
+| **SWGB Modern**, all enhancements | **2%** | **17%** | **37%** | 16% | **53** |
 
-CPU is the share of one core. Method, more numbers and what costs how much: [docs/Performance.md](docs/Performance.md).
+cnc-ddraw supports hundreds of games and also runs on Linux, macOS and older versions of Windows. SWGB Modern supports only this game, which lets it add things a general wrapper can't. See the [full comparison](docs/Comparison.md) or the [test setup](docs/Performance.md).
 
 ## Mods
 
-On the launcher's **Mods** tab press *Add a mod...* and choose the folder with the mod's files (unpack an archive first). It may be laid out like the game (`Data`, `AI`, `Campaign`...) or hold loose `.dat` / `.drs` files. From then on the mod is in the list of versions to launch.
+To add a mod, open the **Mods** tab, click *Add a mod...* and select the folder with its files. If the mod comes as an archive, extract it first. The mod then appears in the list of versions you can launch.
 
-Every mod gets its own complete copy of the game (about 0.8 GB plus the mod's files) in `%LOCALAPPDATA%\SWGBModern\Mods` or a folder you choose, with its own saved games. The original game is only read. These are real copies on purpose: with links, a tool that writes to a linked file would change the original too. *Remove* moves the copy to the recycle bin.
+Each mod gets its own full copy of the game with separate saved games, so mods can't break your original game or each other. A copy takes about 0.8 GB plus the size of the mod. Removing a mod moves its copy to the Recycle Bin.
 
-Before copying, `.drs` and `genie*.dat` files are checked: files made for Age of Empires II or cut short are listed. The **rules code** shown for the selected version is a checksum of its unit, AI and map data. All players of a multiplayer game need the same one.
+The launcher warns you if a mod contains damaged files or files made for Age of Empires II.
 
-[Expanding Fronts](docs/ExpandingFronts.md) keeps its own engine changes and uses this mod for picture and sound.
+**Multiplayer:** everyone needs the same *rules code*, which is shown on the Mods tab. It is a checksum of the unit, AI and map data. If the codes differ, the game will go out of sync.
 
-## Problems
+For Expanding Fronts, see [its own page](docs/ExpandingFronts.md).
 
-- **The game does not start.** Start it again: after two crashes in a row the mod uses another renderer. Or choose one on the Display tab.
-- **The mod can't be installed.** If the game is in `Program Files`, Windows may block writing there. Run the launcher once as administrator.
-- **LAN or IP games don't start.** They need Windows' optional *DirectPlay* feature; the launcher can turn it on.
-- **Something looks or runs wrong.** Turn on *Diagnostics* on the Updates tab and press **Ctrl+Shift+F12** when it happens. This saves a short video, pictures and a log, which *Open captures* shows. Attach them to an [issue](../../issues); nothing is sent by itself.
+## Help
 
-More: [Troubleshooting](docs/Troubleshooting.md).
+- **The game doesn't start.** Try again. After two crashes in a row, the mod switches to another renderer. You can also choose one yourself on the Display tab.
+- **The mod won't install.** If the game is in `Program Files`, run the launcher once as administrator.
+- **LAN or IP games don't work.** Enable DirectPlay on the Fixes tab.
+- **Something else is wrong.** Turn on *Diagnostics* on the Updates tab and press **Ctrl+Shift+F12** when it happens. Then attach the capture to a [GitHub issue](../../issues).
 
-**Keys:** Alt+Enter switches between borderless and windowed, the mouse wheel zooms (if turned on), any key skips an intro video and Esc skips all.
+See [Troubleshooting](docs/Troubleshooting.md) for more.
+
+**Shortcuts:** Alt+Enter toggles windowed mode. The mouse wheel zooms, if zoom is turned on. Any key skips an intro video, and Esc skips all of them.
 
 ## Documentation
 
 | | |
 |---|---|
-| [Troubleshooting](docs/Troubleshooting.md) | when something does not work, and the files the mod adds |
-| [Settings](docs/Settings.md) | every key of `SWGBModern.ini`, and diagnostics |
-| [Rendering](docs/Rendering.md) | the way of a picture from the game to the monitor, filters, the six renderers |
-| [Comparison](docs/Comparison.md) | cnc-ddraw, dgVoodoo2, DDrawCompat and this mod |
-| [Performance](docs/Performance.md) | measurements, and how to repeat them |
-| [How it works](docs/HowItWorks.md) | engine patches, HD text, multiplayer, safety nets |
-| [Colour pipeline](docs/ColorPipeline.md) | how the engine draws, with addresses |
-| [Expanding Fronts](docs/ExpandingFronts.md) | how it is built and how it runs with this mod |
-| [Building and testing](docs/Development.md) | tools, build commands, test suite |
+| [Troubleshooting](docs/Troubleshooting.md) | Common problems and how to report a bug |
+| [Settings](docs/Settings.md) | Every option in `SWGBModern.ini` |
+| [Comparison](docs/Comparison.md) | How the mod compares with cnc-ddraw, dgVoodoo2 and DDrawCompat |
+| [Performance](docs/Performance.md) | Benchmarks and how to run them |
+| [Expanding Fronts](docs/ExpandingFronts.md) | Using the mod with Expanding Fronts |
+| [How it works](docs/HowItWorks.md) | Engine patches, HD text, multiplayer and safety |
+| [Rendering](docs/Rendering.md) | How a frame gets from the game to your screen |
+| [Color pipeline](docs/ColorPipeline.md) | Reverse engineering notes on the game's graphics |
+| [Building and testing](docs/Development.md) | For developers |
 
 ## Credits
 
-The FSR filter implements the algorithm of AMD FidelityFX Super Resolution 1.0 (Copyright (c) 2021 Advanced Micro Devices, Inc., MIT licence); the xBR filter follows Hyllian's xBR shader (Copyright (c) 2011-2016 Hyllian, MIT licence).
+The FSR filter is based on AMD FidelityFX Super Resolution 1.0 (Copyright (c) 2021 Advanced Micro Devices, Inc., MIT license). The xBR filter is based on Hyllian's xBR shader (Copyright (c) 2011-2016 Hyllian, MIT license).
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). SWGB Modern is not affiliated with Lucasfilm, LucasArts, Disney, Ensemble Studios or GOG. It contains no game files.
