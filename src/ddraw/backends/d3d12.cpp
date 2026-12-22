@@ -1,5 +1,4 @@
-// Direct3D 12 backend. One frame in flight (the game produces at most one
-// frame per present anyway), flip-model swapchain with 3 buffers.
+// Direct3D 12 backend. Two frames in flight, flip-model swapchain with 3 buffers.
 #include "../renderer.h"
 #include "d3d_common.h"
 #include <d3d12.h>
@@ -66,6 +65,8 @@ public:
         list_->Close();
         if (FAILED(dev_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_ID3D12Fence, (void**)&fence_))) return false;
         fenceEvent_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        if (!fenceEvent_) return false;
+        CalmDriver(L"amdxc32.dll");
 
         if (!CreatePipeline()) return false;
         // palette texture (persistent)
@@ -89,24 +90,25 @@ public:
             fence_->SetEventOnCompletion(slotFence_[cur_], fenceEvent_);
             WaitForSingleObject(fenceEvent_, 2000);
         }
-        int y0 = allDirty_ ? 0 : f.dirtyY0, y1 = allDirty_ ? f.height : f.dirtyY1;
+        const bool rows = allDirty_ || f.dirtyY1 > f.dirtyY0;
         bool pal = allDirty_ || f.paletteChanged;
         uint8_t* up = uploadPtr_[cur_];
-        for (int y = y0; y < y1; y++) memcpy(up + idxFoot_.Offset + (size_t)y * idxFoot_.Footprint.RowPitch, f.pixels.data() + (size_t)y * f.width, f.width);
+        f.DirtyRows(allDirty_, f.height, [&](int y0, int y1) { CopyRows(up, idxFoot_, f.pixels.data(), f.width, y0, y1); });
         if (pal) memcpy(up + palFoot_.Offset, f.palette, 1024);
 
-        alloc_[cur_]->Reset();
-        list_->Reset(alloc_[cur_], nullptr);
+        if (FAILED(alloc_[cur_]->Reset()) || FAILED(list_->Reset(alloc_[cur_], nullptr))) return Lost();
         D3D12_TEXTURE_COPY_LOCATION dst = {}, src = {};
         dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
         src.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
         src.pResource = upload_[cur_];
-        if (y1 > y0) {
+        if (rows) {
             D3D12_RESOURCE_BARRIER b = Transition(idxTex_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
             list_->ResourceBarrier(1, &b);
             dst.pResource = idxTex_; src.PlacedFootprint = idxFoot_;
-            D3D12_BOX box = {0, (UINT)y0, 0, (UINT)f.width, (UINT)y1, 1};
-            list_->CopyTextureRegion(&dst, 0, (UINT)y0, 0, &src, &box);
+            f.DirtyRows(allDirty_, f.height, [&](int y0, int y1) {
+                D3D12_BOX box = {0, (UINT)y0, 0, (UINT)f.width, (UINT)y1, 1};
+                list_->CopyTextureRegion(&dst, 0, (UINT)y0, 0, &src, &box);
+            });
             b = Transition(idxTex_, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
             list_->ResourceBarrier(1, &b);
         }
@@ -118,28 +120,31 @@ public:
             b = Transition(palTex_, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
             list_->ResourceBarrier(1, &b);
         }
+        const bool resolve = allDirty_ || f.Dirty();   // otherwise the frame texture is still current
         allDirty_ = false;
-        D3D12_RESOURCE_BARRIER b2 = Transition(frameTex_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
-        list_->ResourceBarrier(1, &b2);
-
         list_->SetGraphicsRootSignature(rootSig_);
         list_->SetDescriptorHeaps(1, &srvHeap_);
         list_->SetGraphicsRootDescriptorTable(0, srvHeap_->GetGPUDescriptorHandleForHeapStart());
         list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         // pass 1
-        D3D12_CPU_DESCRIPTOR_HANDLE frameRtv = Rtv(kBackBuffers);
-        list_->OMSetRenderTargets(1, &frameRtv, FALSE, nullptr);
-        D3D12_VIEWPORT v1 = {0, 0, (float)f.width, (float)f.height, 0, 1};
-        D3D12_RECT s1 = {0, 0, f.width, f.height};
-        list_->RSSetViewports(1, &v1);
-        list_->RSSetScissorRects(1, &s1);
-        list_->SetPipelineState(psoPal_);
-        list_->DrawInstanced(3, 1, 0, 0);
+        if (resolve) {
+            D3D12_RESOURCE_BARRIER b2 = Transition(frameTex_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+            list_->ResourceBarrier(1, &b2);
+            D3D12_CPU_DESCRIPTOR_HANDLE frameRtv = Rtv(kBackBuffers);
+            list_->OMSetRenderTargets(1, &frameRtv, FALSE, nullptr);
+            D3D12_VIEWPORT v1 = {0, 0, (float)f.width, (float)f.height, 0, 1};
+            D3D12_RECT s1 = {0, 0, f.width, f.height};
+            list_->RSSetViewports(1, &v1);
+            list_->RSSetScissorRects(1, &s1);
+            list_->SetPipelineState(psoPal_);
+            list_->DrawInstanced(3, 1, 0, 0);
+            b2 = Transition(frameTex_, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+            list_->ResourceBarrier(1, &b2);
+        }
         // pass 2
         UINT bi = swap3_->GetCurrentBackBufferIndex();
-        D3D12_RESOURCE_BARRIER b3[2] = {Transition(frameTex_, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
-                                        Transition(bb_[bi], D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET)};
-        list_->ResourceBarrier(2, b3);
+        D3D12_RESOURCE_BARRIER b3 = Transition(bb_[bi], D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        list_->ResourceBarrier(1, &b3);
         D3D12_CPU_DESCRIPTOR_HANDLE bbRtv = Rtv(bi);
         list_->OMSetRenderTargets(1, &bbRtv, FALSE, nullptr);
         float black[4] = {0, 0, 0, 1};
@@ -158,20 +163,26 @@ public:
         DrawOverlay(f, vp);
         D3D12_RESOURCE_BARRIER b4 = Transition(bb_[bi], D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
         list_->ResourceBarrier(1, &b4);
-        if (FAILED(list_->Close())) return false;
+        if (FAILED(list_->Close())) return Lost();
         ID3D12CommandList* lists[] = {list_};
         queue_->ExecuteCommandLists(1, lists);
         bool ok = dxgi_.Present(opt.vsync);
         slotFence_[cur_] = ++fenceValue_;
         queue_->Signal(fence_, slotFence_[cur_]);
-        return ok;
+        return ok || Lost();
     }
     void WaitForNextFrame() override { dxgi_.WaitForNextFrame(); }
-    // AMD's 32-bit D3D12 driver busy-polls when the queue goes idle; a steady
-    // present cadence keeps it parked (measured: menu CPU 100% -> see log).
-    bool SkipIdenticalFrames() const override { return !steady_; }
 
 private:
+    bool Lost() { LOG("D3D12: frame failed (device: %08lx)", dev_->GetDeviceRemovedReason()); return false; }
+
+    static void CopyRows(uint8_t* to, const D3D12_PLACED_SUBRESOURCE_FOOTPRINT& foot, const void* from, size_t rowBytes, int y0, int y1) {
+        uint8_t* d = to + foot.Offset;
+        const uint8_t* s = (const uint8_t*)from;
+        const size_t pitch = foot.Footprint.RowPitch;
+        if (pitch == rowBytes) { memcpy(d + y0 * pitch, s + y0 * pitch, (size_t)(y1 - y0) * pitch); return; }
+        for (int y = y0; y < y1; y++) memcpy(d + (size_t)y * pitch, s + (size_t)y * rowBytes, rowBytes);
+    }
     // Overlay: default-heap texture updated from a per-frame upload buffer.
     void DrawOverlay(const Frame& f, const Viewport& vp) {
         const Overlay* o = overlay_;
@@ -203,20 +214,18 @@ private:
             ovW_ = o->width; ovH_ = o->height; full = true;
         }
         if (full || o->dirtyY1 > o->dirtyY0) {
-            o->DirtyRows(full, [&](int y0, int y1) { for (int y = y0; y < y1; y++)
-                memcpy(ovPtr_[cur_] + ovFoot_.Offset + (size_t)y * ovFoot_.Footprint.RowPitch, o->pixels.data() + (size_t)y * o->width, (size_t)o->width * 4); });
+            o->DirtyRows(full, o->height, [&](int y0, int y1) { CopyRows(ovPtr_[cur_], ovFoot_, o->pixels.data(), (size_t)o->width * 4, y0, y1); });
             D3D12_RESOURCE_BARRIER b = Transition(ovTex_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
             list_->ResourceBarrier(1, &b);
             D3D12_TEXTURE_COPY_LOCATION dst = {}, src = {};
             dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX; dst.pResource = ovTex_;
             src.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT; src.pResource = ovUpload_[cur_]; src.PlacedFootprint = ovFoot_;
-            o->DirtyRows(full, [&](int y0, int y1) {
+            o->DirtyRows(full, o->height, [&](int y0, int y1) {
                 D3D12_BOX box = {0, (UINT)y0, 0, (UINT)o->width, (UINT)y1, 1};
                 list_->CopyTextureRegion(&dst, 0, (UINT)y0, 0, &src, &box);
             });
             b = Transition(ovTex_, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
             list_->ResourceBarrier(1, &b);
-            // copies need the render target re-bound? no: RT binding survives barriers on other resources
         }
         float x, y, w, h;
         OverlayRect(*o, f, vp, x, y, w, h);
@@ -402,7 +411,6 @@ private:
     uint8_t* uploadPtr_[kInFlight] = {};
     D3D12_PLACED_SUBRESOURCE_FOOTPRINT idxFoot_ = {}, palFoot_ = {};
     int fw_ = 0, fh_ = 0;
-    const bool steady_ = CfgBool("Display", "D3D12SteadyPresent", true);   // read once: it is asked every frame
 };
 
 } // namespace

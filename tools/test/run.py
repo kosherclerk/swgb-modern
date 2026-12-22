@@ -1,6 +1,6 @@
 """Runs the tests.   usage: run.py [quick|all]
   quick  without the game, about 20 s: text layer against known pictures, sprite reader, mod manager
-  all    also in the real game (takes over mouse and screen, about 10 minutes)"""
+  all    also in the real game (takes over mouse and screen, about 15 minutes)"""
 import os
 import subprocess
 import sys
@@ -23,6 +23,7 @@ ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', 
           ('mouse lock', game('mouse.py')), ('mouse lock, base game, windowed', game('mouse.py', 'Battlegrounds.exe', 'windowed')),
           ('window, closing in the intro, odd settings', game('window.py')),
           ('menus without freezes', game('menus.py')), ('menus without freezes, base game', game('menus.py', 'Battlegrounds.exe')),
+          ('partial updates in every renderer', game('partial.py')),
           ('renderers and quitting', game('renderers.py'))]
 failed = []
 

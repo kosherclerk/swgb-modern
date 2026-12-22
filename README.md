@@ -41,7 +41,7 @@ The mod is two DLLs and a settings file next to the game, so it also works when 
 | **Alt+Tab** | wrong colours, crashes | works, and can open the pause menu |
 
 **Graphics**
-- Direct3D 11, 12 and 10.1, Vulkan, OpenGL 3.3 or software rendering, with automatic fallback. Direct3D 12 and Vulkan are experimental: with some AMD drivers they use a lot of CPU in the menus. Software rendering is slow at 4K.
+- Direct3D 11, 12 and 10.1, Vulkan, OpenGL 3.3 or software rendering, with automatic fallback. All draw the same picture; the software renderer replaces the experimental filters with Sharp and needs the most CPU.
 - In widescreen the command panel is rebuilt for the new width, or stays centred. Menus keep their 800×600 layout and are scaled.
 - Filters from pixel-exact to smooth: Nearest, Sharp, Bilinear, and experimental Bicubic, Lanczos, FSR 1 and xBR.
 

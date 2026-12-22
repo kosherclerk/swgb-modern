@@ -47,21 +47,20 @@ class VulkanRenderer : public Renderer {
 public:
     const char* Name() const override { return "Vulkan"; }
     ~VulkanRenderer() override {
-        if (dev_) {
+        if (dev_ && loaded_) {
             vkDeviceWaitIdle(dev_);
             DestroySwapchain();
+            DestroyTarget();
             DestroyFrame();
             DestroyImg(pal_);
             DestroyImg(ov_);
-            for (int i = 0; i < kInFlight; i++)
-                if (ovStaging_[i]) { vkUnmapMemory(dev_, ovStagingMem_[i]); vkDestroyBuffer(dev_, ovStaging_[i], nullptr); vkFreeMemory(dev_, ovStagingMem_[i], nullptr); }
+            for (auto& b : ovStaging_) DestroyUpload(b);
             if (fsOverlayModule_) vkDestroyShaderModule(dev_, fsOverlayModule_, nullptr);
-            if (pipeOverlay_) vkDestroyPipeline(dev_, pipeOverlay_, nullptr);
-            for (auto p : {pipePal_, pipeScale_}) if (p) vkDestroyPipeline(dev_, p, nullptr);
+            if (pipePal_) vkDestroyPipeline(dev_, pipePal_, nullptr);
             for (auto l : {layoutPal_, layoutScale_}) if (l) vkDestroyPipelineLayout(dev_, l, nullptr);
             for (auto l : {dslPal_, dslScale_}) if (l) vkDestroyDescriptorSetLayout(dev_, l, nullptr);
             if (pool_) vkDestroyDescriptorPool(dev_, pool_, nullptr);
-            for (auto r : {rpPal_, rpScale_}) if (r) vkDestroyRenderPass(dev_, r, nullptr);
+            if (rpPal_) vkDestroyRenderPass(dev_, rpPal_, nullptr);
             for (auto s : {sampNearest_, sampLinear_}) if (s) vkDestroySampler(dev_, s, nullptr);
             for (int i = 0; i < kInFlight; i++) {
                 if (fence_[i]) vkDestroyFence(dev_, fence_[i], nullptr);
@@ -72,8 +71,8 @@ public:
             if (fsScaleModule_) vkDestroyShaderModule(dev_, fsScaleModule_, nullptr);
             vkDestroyDevice(dev_, nullptr);
         }
-        if (surface_) vkDestroySurfaceKHR(inst_, surface_, nullptr);
-        if (inst_) vkDestroyInstance(inst_, nullptr);
+        if (surface_ && vkDestroySurfaceKHR) vkDestroySurfaceKHR(inst_, surface_, nullptr);
+        if (inst_ && vkDestroyInstance) vkDestroyInstance(inst_, nullptr);
     }
 
     bool Init(HWND hwnd) override {
@@ -144,98 +143,95 @@ public:
 #define LOADD(n) n = (PFN_##n)vkGetDeviceProcAddr(dev_, #n); if (!n) { LOG("Vulkan: missing " #n); return false; }
         VK_DEVICE(LOADD)
 #undef LOADD
+        loaded_ = true;
+        CalmDriver(L"amdvlk32.dll");
         vkGetDeviceQueue(dev_, qfam_, 0, &queue_);
 
         VkCommandPoolCreateInfo cpi = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         cpi.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
         cpi.queueFamilyIndex = qfam_;
-        vkCreateCommandPool(dev_, &cpi, nullptr, &cmdPool_);
+        if (vkCreateCommandPool(dev_, &cpi, nullptr, &cmdPool_) != VK_SUCCESS) return false;
         VkCommandBufferAllocateInfo cai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
         cai.commandPool = cmdPool_;
         cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
         cai.commandBufferCount = kInFlight;
-        vkAllocateCommandBuffers(dev_, &cai, cmdBufs_);
+        if (vkAllocateCommandBuffers(dev_, &cai, cmdBufs_) != VK_SUCCESS) return false;
         VkFenceCreateInfo fci = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
         fci.flags = VK_FENCE_CREATE_SIGNALED_BIT;
         VkSemaphoreCreateInfo smi = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
         for (int i = 0; i < kInFlight; i++) {
-            vkCreateFence(dev_, &fci, nullptr, &fence_[i]);
-            vkCreateSemaphore(dev_, &smi, nullptr, &acquireSem_[i]);
+            if (vkCreateFence(dev_, &fci, nullptr, &fence_[i]) != VK_SUCCESS ||
+                vkCreateSemaphore(dev_, &smi, nullptr, &acquireSem_[i]) != VK_SUCCESS) return false;
         }
 
         if (!CreateStatic()) return false;
-        return CreateSwapchain(true);
+        return CreateSwapchain();
     }
+
+    // The picture to draw into is taken before the presenter copies the game's
+    // frame: that wait is for the screen, and the copy would be old after it.
+    void WaitForNextFrame() override { Acquire(100000000); }
 
     bool Present(const Frame& f, const Viewport& vp, int cw, int ch, const PresentOptions& opt) override {
         if (cw <= 0 || ch <= 0) return true;
-        cur_ = (cur_ + 1) % kInFlight;
-        cmd_ = cmdBufs_[cur_];
-        vkWaitForFences(dev_, 1, &fence_[cur_], VK_TRUE, UINT64_MAX);
         if (opt.vsync != vsync_ || (int)extent_.width != cw || (int)extent_.height != ch) {
             vsync_ = opt.vsync;
-            vkDeviceWaitIdle(dev_);
-            if (!CreateSwapchain(false)) return false;
+            if (!Recreate()) return false;
         }
         if (f.width != fw_ || f.height != fh_) { vkDeviceWaitIdle(dev_); if (!CreateFrame(f.width, f.height)) return false; }
 
-        uint32_t imageIndex = 0;
-        VkResult r = swapchain_ ? vkAcquireNextImageKHR(dev_, swapchain_, UINT64_MAX, acquireSem_[cur_], VK_NULL_HANDLE, &imageIndex) : VK_ERROR_OUT_OF_DATE_KHR;
+        VkResult r = Acquire(1000000000);
         if (r == VK_ERROR_OUT_OF_DATE_KHR) {
-            vkDeviceWaitIdle(dev_);
-            if (!CreateSwapchain(false)) return false;
-            r = swapchain_ ? vkAcquireNextImageKHR(dev_, swapchain_, UINT64_MAX, acquireSem_[cur_], VK_NULL_HANDLE, &imageIndex) : r;
-            // this frame's changes are not shown: everything again with the next one
-            if (r == VK_ERROR_OUT_OF_DATE_KHR) { allDirty_ = true; ovW_ = ovH_ = 0; return true; }
+            if (!Recreate()) return false;
+            r = Acquire(1000000000);
         }
-        if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) { LOG("Vulkan: acquire failed %d", r); return false; }
+        // the window is changing or not on the screen: again with the next frame
+        if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_TIMEOUT || r == VK_NOT_READY) { retry_ = true; return true; }
+        if (r != VK_SUCCESS) { LOG("Vulkan: acquire failed %d", r); return false; }
+        cur_ = (cur_ + 1) % kInFlight;
+        cmd_ = cmdBufs_[cur_];
+        acquired_ = false;
+        const uint32_t imageIndex = image_;
         vkResetFences(dev_, 1, &fence_[cur_]);
 
         // upload changed rows + palette through this frame's staging buffer
-        int y0 = allDirty_ ? 0 : f.dirtyY0, y1 = allDirty_ ? f.height : f.dirtyY1;
-        bool pal = allDirty_ || f.paletteChanged;
-        uint8_t* p = stagingPtr_[cur_];
-        if (y1 > y0) memcpy(p + (size_t)y0 * f.width, f.pixels.data() + (size_t)y0 * f.width, (size_t)(y1 - y0) * f.width);
-        if (pal) memcpy(p + palOffset_, f.palette, 1024);
+        const bool rows = allDirty_ || f.dirtyY1 > f.dirtyY0, pal = allDirty_ || f.paletteChanged;
+        uint8_t* p = staging_[cur_].ptr;
 
         vkResetCommandBuffer(cmd_, 0);
         VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         vkBeginCommandBuffer(cmd_, &bi);
-        auto upload = [&](Img& im, bool& valid, VkDeviceSize off, int ry0, int ry1, int w) {
-            // keep previous contents (partial update) once the image is initialised
-            Barrier(im.img, valid ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
-                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, valid ? VK_ACCESS_SHADER_READ_BIT : 0, VK_ACCESS_TRANSFER_WRITE_BIT,
-                    valid ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
-            VkBufferImageCopy c = {};
-            c.bufferOffset = off;
-            c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            c.imageOffset = {0, ry0, 0};
-            c.imageExtent = {(uint32_t)w, (uint32_t)(ry1 - ry0), 1};
-            vkCmdCopyBufferToImage(cmd_, stagingBuf_[cur_], im.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
-            Barrier(im.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
-                    VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
-            valid = true;
-        };
-        if (y1 > y0) upload(idx_, idxValid_, (VkDeviceSize)y0 * f.width, y0, y1, f.width);
-        if (pal) upload(pal_, palValid_, palOffset_, 0, 1, 256);
+        if (rows) {
+            copies_.clear();
+            f.DirtyRows(allDirty_, f.height, [&](int y0, int y1) { AddRows(p, f.pixels.data(), 1, f.width, y0, y1); });
+            CopyTo(idx_, idxValid_, staging_[cur_].buf);
+        }
+        if (pal) {
+            copies_.clear();
+            AddRows(p + palOffset_, f.palette, 4, 256, 0, 1, palOffset_);
+            CopyTo(pal_, palValid_, staging_[cur_].buf);
+        }
+        const bool resolve = allDirty_ || f.Dirty();   // otherwise the frame image is still current
         allDirty_ = false;
         bool drawOverlay = UploadOverlay();
 
         // pass 1: palette resolve into frame image
         VkRenderPassBeginInfo rb = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
-        rb.renderPass = rpPal_;
-        rb.framebuffer = frameFb_;
-        rb.renderArea.extent = {(uint32_t)f.width, (uint32_t)f.height};
-        vkCmdBeginRenderPass(cmd_, &rb, VK_SUBPASS_CONTENTS_INLINE);
-        vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipePal_);
-        vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, layoutPal_, 0, 1, &setPal_, 0, nullptr);
-        VkViewport v1 = {0, 0, (float)f.width, (float)f.height, 0, 1};
-        VkRect2D s1 = {{0, 0}, {(uint32_t)f.width, (uint32_t)f.height}};
-        vkCmdSetViewport(cmd_, 0, 1, &v1);
-        vkCmdSetScissor(cmd_, 0, 1, &s1);
-        vkCmdDraw(cmd_, 3, 1, 0, 0);
-        vkCmdEndRenderPass(cmd_);
+        if (resolve) {
+                    rb.renderPass = rpPal_;
+            rb.framebuffer = frameFb_;
+            rb.renderArea.extent = {(uint32_t)f.width, (uint32_t)f.height};
+            vkCmdBeginRenderPass(cmd_, &rb, VK_SUBPASS_CONTENTS_INLINE);
+            vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipePal_);
+            vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, layoutPal_, 0, 1, &setPal_, 0, nullptr);
+            VkViewport v1 = {0, 0, (float)f.width, (float)f.height, 0, 1};
+            VkRect2D s1 = {{0, 0}, {(uint32_t)f.width, (uint32_t)f.height}};
+            vkCmdSetViewport(cmd_, 0, 1, &v1);
+            vkCmdSetScissor(cmd_, 0, 1, &s1);
+            vkCmdDraw(cmd_, 3, 1, 0, 0);
+            vkCmdEndRenderPass(cmd_);
+        }
 
         // pass 2: scale into swapchain image
         VkClearValue clear = {};
@@ -284,12 +280,58 @@ public:
         pi.pSwapchains = &swapchain_;
         pi.pImageIndices = &imageIndex;
         r = vkQueuePresentKHR(queue_, &pi);
-        if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) { vkDeviceWaitIdle(dev_); return CreateSwapchain(false); }
-        if (r == VK_ERROR_DEVICE_LOST) return false;
+        if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) { retry_ = r == VK_ERROR_OUT_OF_DATE_KHR; return Recreate(); }
+        if (r != VK_SUCCESS) { LOG("Vulkan: present failed %d", r); return false; }
         return true;
     }
 
 private:
+    struct Upload { VkBuffer buf = VK_NULL_HANDLE; VkDeviceMemory mem = VK_NULL_HANDLE; uint8_t* ptr = nullptr; };   // written by us, read by the GPU
+    bool CreateUpload(Upload& u, VkDeviceSize size) {
+        VkBufferCreateInfo bci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+        bci.size = size;
+        bci.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+        if (vkCreateBuffer(dev_, &bci, nullptr, &u.buf) != VK_SUCCESS) return false;
+        VkMemoryRequirements mr;
+        vkGetBufferMemoryRequirements(dev_, u.buf, &mr);
+        VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        ai.allocationSize = mr.size;
+        ai.memoryTypeIndex = MemType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        return ai.memoryTypeIndex != UINT32_MAX && vkAllocateMemory(dev_, &ai, nullptr, &u.mem) == VK_SUCCESS &&
+               vkBindBufferMemory(dev_, u.buf, u.mem, 0) == VK_SUCCESS && vkMapMemory(dev_, u.mem, 0, VK_WHOLE_SIZE, 0, (void**)&u.ptr) == VK_SUCCESS;
+    }
+    void DestroyUpload(Upload& u) {
+        if (u.ptr) vkUnmapMemory(dev_, u.mem);
+        if (u.buf) vkDestroyBuffer(dev_, u.buf, nullptr);
+        if (u.mem) vkFreeMemory(dev_, u.mem, nullptr);
+        u = Upload();
+    }
+
+    // Waits until the next picture of the swapchain is free and its commands are done.
+    VkResult Acquire(uint64_t timeout) {
+        if (acquired_) return VK_SUCCESS;
+        if (!swapchain_) return VK_ERROR_OUT_OF_DATE_KHR;
+        const int next = (cur_ + 1) % kInFlight;
+        VkResult r = vkWaitForFences(dev_, 1, &fence_[next], VK_TRUE, timeout);
+        if (r == VK_SUCCESS) r = vkAcquireNextImageKHR(dev_, swapchain_, timeout, acquireSem_[next], VK_NULL_HANDLE, &image_);
+        if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return r;
+        acquired_ = true;
+        return VK_SUCCESS;
+    }
+    // A new swapchain for the window as it is now.
+    bool Recreate() {
+        vkDeviceWaitIdle(dev_);
+        if (acquired_) {   // its semaphore is signalled, and no one will wait for it any more
+            VkSemaphore& s = acquireSem_[(cur_ + 1) % kInFlight];
+            vkDestroySemaphore(dev_, s, nullptr);
+            s = VK_NULL_HANDLE;
+            VkSemaphoreCreateInfo smi = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+            if (vkCreateSemaphore(dev_, &smi, nullptr, &s) != VK_SUCCESS) return false;
+            acquired_ = false;
+        }
+        return CreateSwapchain();
+    }
+
     // Overlay upload (outside the render pass) - returns whether to draw it.
     bool UploadOverlay() {
         const Overlay* o = overlay_;
@@ -299,23 +341,9 @@ private:
             vkDeviceWaitIdle(dev_);
             DestroyImg(ov_);
             ovW_ = ovH_ = 0; ovValid_ = false;
-            for (int i = 0; i < kInFlight; i++)
-                if (ovStaging_[i]) { vkUnmapMemory(dev_, ovStagingMem_[i]); vkDestroyBuffer(dev_, ovStaging_[i], nullptr); vkFreeMemory(dev_, ovStagingMem_[i], nullptr); ovStaging_[i] = VK_NULL_HANDLE; }
+            for (auto& b : ovStaging_) DestroyUpload(b);
             if (!CreateImg(ov_, o->width, o->height, VK_FORMAT_B8G8R8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT)) return false;
-            for (int i = 0; i < kInFlight; i++) {
-                VkBufferCreateInfo bci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-                bci.size = (VkDeviceSize)o->width * o->height * 4;
-                bci.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-                vkCreateBuffer(dev_, &bci, nullptr, &ovStaging_[i]);
-                VkMemoryRequirements mr;
-                vkGetBufferMemoryRequirements(dev_, ovStaging_[i], &mr);
-                VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-                ai.allocationSize = mr.size;
-                ai.memoryTypeIndex = MemType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-                if (vkAllocateMemory(dev_, &ai, nullptr, &ovStagingMem_[i]) != VK_SUCCESS) return false;
-                vkBindBufferMemory(dev_, ovStaging_[i], ovStagingMem_[i], 0);
-                vkMapMemory(dev_, ovStagingMem_[i], 0, VK_WHOLE_SIZE, 0, (void**)&ovPtr_[i]);
-            }
+            for (auto& b : ovStaging_) if (!CreateUpload(b, (VkDeviceSize)o->width * o->height * 4)) return false;
             VkDescriptorImageInfo ii = {sampLinear_, ov_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
             VkWriteDescriptorSet wr = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
             wr.dstSet = ovSet_; wr.descriptorCount = 1; wr.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; wr.pImageInfo = &ii;
@@ -323,24 +351,9 @@ private:
             ovW_ = o->width; ovH_ = o->height; ovValid_ = false; full = true;
         }
         if (full || o->dirtyY1 > o->dirtyY0) {
-            const size_t rowBytes = (size_t)o->width * 4;
-            std::vector<VkBufferImageCopy> copies;
-            o->DirtyRows(full, [&](int y0, int y1) {
-                memcpy(ovPtr_[cur_] + (size_t)y0 * rowBytes, o->pixels.data() + (size_t)y0 * o->width, (size_t)(y1 - y0) * rowBytes);
-                VkBufferImageCopy c = {};
-                c.bufferOffset = (VkDeviceSize)y0 * rowBytes;
-                c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-                c.imageOffset = {0, y0, 0};
-                c.imageExtent = {(uint32_t)o->width, (uint32_t)(y1 - y0), 1};
-                copies.push_back(c);
-            });
-            Barrier(ov_.img, ovValid_ ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                    ovValid_ ? VK_ACCESS_SHADER_READ_BIT : 0, VK_ACCESS_TRANSFER_WRITE_BIT,
-                    ovValid_ ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
-            vkCmdCopyBufferToImage(cmd_, ovStaging_[cur_], ov_.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, (uint32_t)copies.size(), copies.data());
-            Barrier(ov_.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
-                    VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
-            ovValid_ = true;
+            copies_.clear();
+            o->DirtyRows(full, o->height, [&](int y0, int y1) { AddRows(ovStaging_[cur_].ptr, o->pixels.data(), 4, o->width, y0, y1); });
+            CopyTo(ov_, ovValid_, ovStaging_[cur_].buf);
         }
         return ovValid_;
     }
@@ -354,6 +367,28 @@ private:
         vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeOverlay_);
         vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, layoutScale_, 0, 1, &ovSet_, 0, nullptr);
         vkCmdDraw(cmd_, 3, 1, 0, 0);
+    }
+
+    // Puts rows of a picture into an upload buffer and notes them for CopyTo.
+    void AddRows(uint8_t* to, const void* from, int bytes, int w, int y0, int y1, VkDeviceSize offset = 0) {
+        const size_t row = (size_t)w * bytes;
+        memcpy(to + y0 * row, (const uint8_t*)from + y0 * row, (size_t)(y1 - y0) * row);
+        VkBufferImageCopy c = {};
+        c.bufferOffset = offset + (VkDeviceSize)y0 * row;
+        c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        c.imageOffset = {0, y0, 0};
+        c.imageExtent = {(uint32_t)w, (uint32_t)(y1 - y0), 1};
+        copies_.push_back(c);
+    }
+    // The rest of the image keeps its contents once it has any.
+    void CopyTo(Img& im, bool& valid, VkBuffer from) {
+        Barrier(im.img, valid ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                valid ? VK_ACCESS_SHADER_READ_BIT : 0, VK_ACCESS_TRANSFER_WRITE_BIT,
+                valid ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+        vkCmdCopyBufferToImage(cmd_, from, im.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, (uint32_t)copies_.size(), copies_.data());
+        Barrier(im.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
+                VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+        valid = true;
     }
 
     uint32_t MemType(uint32_t bits, VkMemoryPropertyFlags flags) {
@@ -381,8 +416,8 @@ private:
         VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
         ai.allocationSize = mr.size;
         ai.memoryTypeIndex = MemType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        if (vkAllocateMemory(dev_, &ai, nullptr, &im.mem) != VK_SUCCESS) return false;
-        vkBindImageMemory(dev_, im.img, im.mem, 0);
+        if (ai.memoryTypeIndex == UINT32_MAX || vkAllocateMemory(dev_, &ai, nullptr, &im.mem) != VK_SUCCESS ||
+            vkBindImageMemory(dev_, im.img, im.mem, 0) != VK_SUCCESS) return false;
         VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
         vi.image = im.img; vi.viewType = VK_IMAGE_VIEW_TYPE_2D; vi.format = fmt;
         vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
@@ -519,10 +554,7 @@ private:
         if (frameFb_) { vkDestroyFramebuffer(dev_, frameFb_, nullptr); frameFb_ = VK_NULL_HANDLE; }
         DestroyImg(idx_);
         DestroyImg(frame_);
-        for (int i = 0; i < kInFlight; i++) {
-            if (stagingBuf_[i]) { vkUnmapMemory(dev_, stagingMem_[i]); vkDestroyBuffer(dev_, stagingBuf_[i], nullptr); vkFreeMemory(dev_, stagingMem_[i], nullptr); }
-            stagingBuf_[i] = VK_NULL_HANDLE; stagingPtr_[i] = nullptr;
-        }
+        for (auto& b : staging_) DestroyUpload(b);
         idxValid_ = false;
     }
     bool CreateFrame(int w, int h) {
@@ -534,20 +566,7 @@ private:
         fi.width = w; fi.height = h; fi.layers = 1;
         if (vkCreateFramebuffer(dev_, &fi, nullptr, &frameFb_) != VK_SUCCESS) return false;
         palOffset_ = ((VkDeviceSize)w * h + 255) & ~(VkDeviceSize)255;
-        for (int i = 0; i < kInFlight; i++) {
-            VkBufferCreateInfo bci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-            bci.size = palOffset_ + 1024;
-            bci.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-            vkCreateBuffer(dev_, &bci, nullptr, &stagingBuf_[i]);
-            VkMemoryRequirements mr;
-            vkGetBufferMemoryRequirements(dev_, stagingBuf_[i], &mr);
-            VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-            ai.allocationSize = mr.size;
-            ai.memoryTypeIndex = MemType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-            if (vkAllocateMemory(dev_, &ai, nullptr, &stagingMem_[i]) != VK_SUCCESS) return false;
-            vkBindBufferMemory(dev_, stagingBuf_[i], stagingMem_[i], 0);
-            vkMapMemory(dev_, stagingMem_[i], 0, VK_WHOLE_SIZE, 0, (void**)&stagingPtr_[i]);
-        }
+        for (auto& b : staging_) if (!CreateUpload(b, palOffset_ + 1024)) return false;
         allDirty_ = true;
         VkDescriptorImageInfo ii[2] = {{sampNearest_, idx_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
                                       {sampNearest_, pal_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
@@ -559,25 +578,42 @@ private:
         fw_ = w; fh_ = h;
         return true;
     }
-    void DestroySwapchain() {
+    void DestroyViews() {
         for (auto fb : fbs_) vkDestroyFramebuffer(dev_, fb, nullptr);
         for (auto v : views_) vkDestroyImageView(dev_, v, nullptr);
         for (auto s : renderSems_) vkDestroySemaphore(dev_, s, nullptr);
         fbs_.clear(); views_.clear(); renderSems_.clear();
+    }
+    void DestroySwapchain() {
+        DestroyViews();
+        if (swapchain_) { vkDestroySwapchainKHR(dev_, swapchain_, nullptr); swapchain_ = VK_NULL_HANDLE; }
+    }
+    // Render pass and pipelines for the window's format: kept when only its size changes.
+    void DestroyTarget() {
         if (pipeScale_) { vkDestroyPipeline(dev_, pipeScale_, nullptr); pipeScale_ = VK_NULL_HANDLE; }
         if (pipeOverlay_) { vkDestroyPipeline(dev_, pipeOverlay_, nullptr); pipeOverlay_ = VK_NULL_HANDLE; }
         if (rpScale_) { vkDestroyRenderPass(dev_, rpScale_, nullptr); rpScale_ = VK_NULL_HANDLE; }
-        if (swapchain_) { vkDestroySwapchainKHR(dev_, swapchain_, nullptr); swapchain_ = VK_NULL_HANDLE; }
+        format_ = VK_FORMAT_UNDEFINED;
     }
-    bool CreateSwapchain(bool first) {
-        (void)first;
-        DestroySwapchain();
+    bool CreateTarget(VkFormat format) {
+        if (format == format_) return true;
+        DestroyTarget();
+        rpScale_ = RenderPass(format, true);
+        if (!rpScale_) return false;
+        pipeScale_ = Pipeline(rpScale_, layoutScale_, vsModule_, fsScaleModule_);
+        pipeOverlay_ = Pipeline(rpScale_, layoutScale_, vsModule_, fsOverlayModule_, true);
+        if (!pipeScale_ || !pipeOverlay_) return false;
+        format_ = format;
+        return true;
+    }
+    bool CreateSwapchain() {
+        DestroyViews();
         VkSurfaceCapabilitiesKHR caps;
         if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(phys_, surface_, &caps) != VK_SUCCESS) return false;
         RECT rc;
         GetClientRect(hwnd_, &rc);
         extent_ = caps.currentExtent.width != UINT32_MAX ? caps.currentExtent : VkExtent2D{(uint32_t)rc.right, (uint32_t)rc.bottom};
-        if (!extent_.width || !extent_.height) return true;
+        if (!extent_.width || !extent_.height) { DestroySwapchain(); return true; }   // minimized
         uint32_t nf = 0;
         vkGetPhysicalDeviceSurfaceFormatsKHR(phys_, surface_, &nf, nullptr);
         std::vector<VkSurfaceFormatKHR> fmts(nf);
@@ -599,34 +635,36 @@ private:
         ci.imageArrayLayers = 1; ci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
         ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE; ci.preTransform = caps.currentTransform;
         ci.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR; ci.presentMode = mode; ci.clipped = VK_TRUE;
-        if (vkCreateSwapchainKHR(dev_, &ci, nullptr, &swapchain_) != VK_SUCCESS) { LOG("Vulkan: swapchain creation failed"); return false; }
+        const VkSwapchainKHR old = ci.oldSwapchain = swapchain_;
+        swapchain_ = VK_NULL_HANDLE;
+        const VkResult made = vkCreateSwapchainKHR(dev_, &ci, nullptr, &swapchain_);
+        if (old) vkDestroySwapchainKHR(dev_, old, nullptr);
+        if (made != VK_SUCCESS) { LOG("Vulkan: swapchain creation failed %d", made); swapchain_ = VK_NULL_HANDLE; return false; }
         uint32_t ni = 0;
         vkGetSwapchainImagesKHR(dev_, swapchain_, &ni, nullptr);
         std::vector<VkImage> imgs(ni);
         vkGetSwapchainImagesKHR(dev_, swapchain_, &ni, imgs.data());
-        rpScale_ = RenderPass(fmt.format, true);
-        pipeScale_ = Pipeline(rpScale_, layoutScale_, vsModule_, fsScaleModule_);
-        pipeOverlay_ = Pipeline(rpScale_, layoutScale_, vsModule_, fsOverlayModule_, true);
+        if (!CreateTarget(fmt.format)) return false;
         VkSemaphoreCreateInfo smi = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
         for (auto im : imgs) {
             VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
             vi.image = im; vi.viewType = VK_IMAGE_VIEW_TYPE_2D; vi.format = fmt.format;
             vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-            VkImageView v;
-            vkCreateImageView(dev_, &vi, nullptr, &v);
+            VkImageView v = VK_NULL_HANDLE;
+            if (vkCreateImageView(dev_, &vi, nullptr, &v) != VK_SUCCESS) return false;
             views_.push_back(v);
             VkFramebufferCreateInfo fi = {VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
             fi.renderPass = rpScale_; fi.attachmentCount = 1; fi.pAttachments = &v;
             fi.width = extent_.width; fi.height = extent_.height; fi.layers = 1;
-            VkFramebuffer fb;
-            vkCreateFramebuffer(dev_, &fi, nullptr, &fb);
+            VkFramebuffer fb = VK_NULL_HANDLE;
+            if (vkCreateFramebuffer(dev_, &fi, nullptr, &fb) != VK_SUCCESS) return false;
             fbs_.push_back(fb);
-            VkSemaphore s;
-            vkCreateSemaphore(dev_, &smi, nullptr, &s);
+            VkSemaphore s = VK_NULL_HANDLE;
+            if (vkCreateSemaphore(dev_, &smi, nullptr, &s) != VK_SUCCESS) return false;
             renderSems_.push_back(s);
         }
         LOG("Vulkan: swapchain %ux%u, %u images, present mode %d", extent_.width, extent_.height, ni, (int)mode);
-        return pipeScale_ != VK_NULL_HANDLE;
+        return true;
     }
 
     HWND hwnd_ = nullptr;
@@ -644,6 +682,10 @@ private:
     VkFence fence_[kInFlight] = {};
     VkSemaphore acquireSem_[kInFlight] = {};
     int cur_ = 0;
+    bool loaded_ = false;              // all functions of the device are there
+    bool acquired_ = false;            // image_ is ours to draw the next frame into
+    uint32_t image_ = 0;
+    VkFormat format_ = VK_FORMAT_UNDEFINED;
     bool idxValid_ = false, palValid_ = false, allDirty_ = true;
     std::vector<VkSemaphore> renderSems_;
     VkSwapchainKHR swapchain_ = VK_NULL_HANDLE;
@@ -662,15 +704,12 @@ private:
     VkPipeline pipeOverlay_ = VK_NULL_HANDLE;
     VkShaderModule fsOverlayModule_ = VK_NULL_HANDLE;
     VkDescriptorSet ovSet_ = VK_NULL_HANDLE;
-    VkBuffer ovStaging_[2] = {};
-    VkDeviceMemory ovStagingMem_[2] = {};
-    uint8_t* ovPtr_[2] = {};
+    Upload ovStaging_[kInFlight];
     int ovW_ = 0, ovH_ = 0;
     bool ovValid_ = false;
     VkFramebuffer frameFb_ = VK_NULL_HANDLE;
-    VkBuffer stagingBuf_[kInFlight] = {};
-    VkDeviceMemory stagingMem_[kInFlight] = {};
-    uint8_t* stagingPtr_[kInFlight] = {};
+    Upload staging_[kInFlight];
+    std::vector<VkBufferImageCopy> copies_;
     VkDeviceSize palOffset_ = 0;
     int fw_ = 0, fh_ = 0;
     bool vsync_ = true;

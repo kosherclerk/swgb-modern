@@ -70,9 +70,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public List<Choice> Renderers { get; } = new()
     {
         new("auto", "Automatic (recommended)"), new("d3d11", "Direct3D 11"),
-        new("d3d12", "Direct3D 12 (experimental: high CPU use in menus with some AMD drivers)"),
-        new("d3d10", "Direct3D 10.1"), new("vulkan", "Vulkan (experimental: high CPU use in menus with some AMD drivers)"),
-        new("opengl", "OpenGL 3.3"), new("software", "Software (CPU) - slow at 4K"),
+        new("d3d12", "Direct3D 12"),
+        new("d3d10", "Direct3D 10.1"), new("vulkan", "Vulkan"),
+        new("opengl", "OpenGL 3.3"), new("software", "Software (CPU, no graphics card needed)"),
     };
     public List<Choice> Modes { get; } = new() { new("borderless", "Borderless fullscreen"), new("windowed", "Windowed") };
     public List<Choice> ScaleModes { get; } = new()

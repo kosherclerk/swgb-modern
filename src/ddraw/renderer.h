@@ -18,17 +18,30 @@ enum class ScaleMode { Aspect = 0, Integer = 1, Stretch = 2 };
 
 struct Viewport { int x, y, w, h; };
 
-struct Frame {
+// Rows of a picture that changed since the previous Present(): [dirtyY0, dirtyY1)
+// and, if known, the parts of it that did. A unit at the top and the minimap at
+// the bottom made every frame a full upload; texts did the same to the text layer.
+struct ChangedRows {
+    int dirtyY0 = 0, dirtyY1 = 0;
+    std::vector<std::pair<int, int>> spans;   // ascending, apart; empty: the whole range
+    template <class F> void DirtyRows(bool all, int height, F upload) const {
+        if (all) upload(0, height);
+        else if (dirtyY1 <= dirtyY0) return;
+        else if (spans.empty()) upload(dirtyY0, dirtyY1);
+        else for (const auto& s : spans) upload(s.first, s.second);
+    }
+};
+
+struct Frame : ChangedRows {
     int width = 0, height = 0;          // game resolution
     std::vector<uint8_t> pixels;        // width*height indices, tightly packed
     uint32_t palette[256];              // 0x00RRGGBB entries
-    // Rows [dirtyY0, dirtyY1) changed since the previous Present(); backends
-    // upload only those (empty range = indices unchanged). paletteChanged set
-    // when the palette differs. Both are "everything" after a size change.
-    int dirtyY0 = 0, dirtyY1 = 0;
+    // Backends upload only the changed rows (none = indices unchanged).
+    // paletteChanged is set when the palette differs. Both are "everything"
+    // after a size change.
     bool paletteChanged = true;
     bool Dirty() const { return dirtyY1 > dirtyY0 || paletteChanged; }
-    void MarkAll() { dirtyY0 = 0; dirtyY1 = height; paletteChanged = true; }
+    void MarkAll() { dirtyY0 = 0; dirtyY1 = height; spans.clear(); paletteChanged = true; }
 };
 
 // Part of the game frame drawn into part of the window (mouse-wheel zoom draws
@@ -59,21 +72,11 @@ inline std::vector<Region> RegionsFor(const Viewport& vp, const PresentOptions& 
 
 // RGBA layer composited above the game image (intro videos, HD text, HD menu
 // backgrounds). Pixels are premultiplied BGRA, width*height, top-down.
-struct Overlay {
+struct Overlay : ChangedRows {
     bool visible = false;
     int width = 0, height = 0;
     std::vector<uint32_t> pixels;
-    int dirtyY0 = 0, dirtyY1 = 0;      // rows to upload (like Frame)
-    // The parts of them that changed, if known: texts at the top and the bottom
-    // of a 4K screen made every change a 33 MB upload.
-    std::vector<std::pair<int, int>> spans;
     void MarkAll() { dirtyY0 = 0; dirtyY1 = height; spans.clear(); }
-    template <class F> void DirtyRows(bool all, F upload) const {
-        if (all) upload(0, height);
-        else if (dirtyY1 <= dirtyY0) return;
-        else if (spans.empty()) upload(dirtyY0, dirtyY1);
-        else for (const auto& s : spans) upload(s.first, s.second);
-    }
     // Destination in game-frame coordinates (scaled with the frame); a
     // fullscreen video uses {0,0,frame w,frame h}.
     float x = 0, y = 0, w = 0, h = 0;
@@ -93,14 +96,15 @@ public:
     // Optional: block until the swapchain can accept another frame (low
     // latency: the presenter then snapshots the freshest game frame).
     virtual void WaitForNextFrame() {}
-    // Whether identical frames may be skipped (some drivers behave better
-    // with a steady present cadence).
-    virtual bool SkipIdenticalFrames() const { return true; }
     // Optional overlay; drawn after the game image in Present(). Backends that
     // do not override it simply show no overlay.
     virtual void SetOverlay(const Overlay* o) { overlay_ = o; }
+    // Whether the last Present() could not show its frame (the window was just
+    // changing): the presenter then sends everything again.
+    bool TakeRetry() { const bool r = retry_; retry_ = false; return r; }
 
 protected:
+    bool retry_ = false;
     const Overlay* overlay_ = nullptr;
     // Overlay rect in client coordinates for a viewport.
     static void OverlayRect(const Overlay& o, const Frame& f, const Viewport& vp, float& x, float& y, float& w, float& h) {
@@ -108,6 +112,10 @@ protected:
         x = vp.x + o.x * sx; y = vp.y + o.y * sy; w = o.w * sx; h = o.h * sy;
     }
 };
+
+// Keeps a waiting thread of the graphics driver (a DLL name) from using a whole
+// core. Called by the renderer when its device exists.
+void CalmDriver(const wchar_t* driver);
 
 std::unique_ptr<Renderer> CreateSoftwareRenderer();
 std::unique_ptr<Renderer> CreateD3D11Renderer();

@@ -98,9 +98,9 @@ public:
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, idxTex_);
-        if (f.dirtyY1 > f.dirtyY0)
-            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, f.dirtyY0, f.width, f.dirtyY1 - f.dirtyY0, GL_RED_INTEGER, GL_UNSIGNED_BYTE,
-                            f.pixels.data() + (size_t)f.dirtyY0 * f.width);
+        f.DirtyRows(false, f.height, [&](int y0, int y1) {
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, y0, f.width, y1 - y0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, f.pixels.data() + (size_t)y0 * f.width);
+        });
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, palTex_);
         if (f.paletteChanged) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 1, GL_BGRA, GL_UNSIGNED_BYTE, f.palette);
@@ -158,7 +158,7 @@ private:
             ovW_ = o->width; ovH_ = o->height; full = true;
         }
         glBindTexture(GL_TEXTURE_2D, ovTex_);
-        o->DirtyRows(full, [&](int y0, int y1) {
+        o->DirtyRows(full, o->height, [&](int y0, int y1) {
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, y0, o->width, y1 - y0, GL_BGRA, GL_UNSIGNED_BYTE, o->pixels.data() + (size_t)y0 * o->width);
         });
         float x, y, w, h;

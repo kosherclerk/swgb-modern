@@ -673,7 +673,10 @@ bool SnapshotPrimary(Frame& out) {
     // The engine re-blits the whole back buffer even when nothing moved, so
     // compare with the previous snapshot and keep only rows that really changed.
     // Rows a screen blit reported as changed are copied directly.
-    int c0 = INT_MAX, c1 = 0;
+    // Changed rows less than 24 apart go together, and at most 8 parts: each is
+    // an upload of its own.
+    auto& spans = out.spans;
+    spans.clear();
     bool exact = (int)st.rowsChanged.size() == p->h_;
     int e0 = exact ? std::max(0, st.changedY0) : INT_MAX, e1 = exact ? std::min(p->h_, st.changedY1) : 0;
     for (int y = std::min(y0, e0); y < std::max(y1, e1); y++) {
@@ -683,11 +686,12 @@ bool SnapshotPrimary(Frame& out) {
         if (known) st.rowsChanged[y] = 0;
         else if (y < y0 || y >= y1 || (!resized && memcmp(dst, src, p->w_) == 0)) continue;
         memcpy(dst, src, p->w_);
-        c0 = std::min(c0, y); c1 = y + 1;
+        if (!spans.empty() && (y - spans.back().second < 24 || spans.size() == 8)) spans.back().second = y + 1;
+        else spans.push_back({y, y + 1});
     }
     st.changedY0 = 1 << 30; st.changedY1 = 0;
-    out.dirtyY0 = c0 < c1 ? c0 : 0;
-    out.dirtyY1 = c0 < c1 ? c1 : 0;
+    out.dirtyY0 = spans.empty() ? 0 : spans.front().first;
+    out.dirtyY1 = spans.empty() ? 0 : spans.back().second;
     out.paletteChanged = st.paletteDirty || resized;
     if (out.paletteChanged) {
         DDPalette* pal = st.primaryPal;

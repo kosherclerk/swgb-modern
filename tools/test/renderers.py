@@ -1,8 +1,9 @@
 """Every renderer must show the same picture, and the game must quit cleanly.
 For each renderer: the main menu (HD text on) in every filter, switched while
 the game runs, compared pixel by pixel with the reference (Direct3D 11); windowed
-mode and Alt+Enter; then Exit from the menu - the process must end by itself,
-without a crash dump.   usage: renderers.py [names...]"""
+mode and Alt+Enter; processor use in the menu; then Exit from the menu - the process must end by itself,
+without a crash dump.   usage: renderers.py [folder with DLLs] [names...]"""
+import ctypes as C
 import os
 import pickle
 import sys
@@ -10,7 +11,9 @@ import time
 
 from gamelib import GAME, OUT, SH, SW, Session, grab, ini_with, key, move
 
-names = sys.argv[1:] or ['d3d11', 'software', 'd3d10', 'd3d12', 'opengl', 'vulkan']
+args = sys.argv[1:]
+dlls = args.pop(0) if args and os.path.isdir(args[0]) else None
+names = args or ['d3d11', 'software', 'd3d10', 'd3d12', 'opengl', 'vulkan']
 REF = os.path.join(OUT, 'reference.pickle')
 failed = 0
 
@@ -31,10 +34,28 @@ def dumps():
     return set(os.listdir(d)) if os.path.isdir(d) else set()
 
 
+def cpu(p):
+    """processor seconds the game has used"""
+    t = [C.c_ulonglong() for _ in range(4)]
+    C.windll.kernel32.GetProcessTimes(C.c_void_p(int(p._handle)), *map(C.byref, t))
+    return (t[2].value + t[3].value) / 1e7
+
+
+def busy(p):
+    global ok
+    c, t = cpu(p), time.time(); time.sleep(2)
+    share = (cpu(p) - c) / (time.time() - t) * 100
+    notes.append('%.0f%% of a core' % share); ok &= share < 40
+
+
 reference = pickle.load(open(REF, 'rb')) if os.path.exists(REF) and names[0] != 'd3d11' else {}
 for name in names:
     before, notes, ok = dumps(), [], True
-    with Session(Display__Renderer=name, Display__Filter='nearest', Enhancements__HDText=1) as s:
+    # With Direct3D 12 and Vulkan a thread of AMD's 32-bit driver used a whole core
+    # in the menu; not always with HD text on.
+    with Session(dlls=dlls, Display__Renderer=name) as s:
+        s.wait_log('screen: Main Menu', 10); s.settle(3); move(SW // 2, 20); time.sleep(2); busy(s.p)
+    with Session(dlls=dlls, Display__Renderer=name, Display__Filter='nearest', Enhancements__HDText=1) as s:
         s.wait_log('screen: Main Menu', 10); s.settle(4)     # not an empty screen while starting
         used = [l for l in s.log().splitlines() if 'Renderer: using' in l][-1].split('using ')[1]
         ok &= 'fallback' not in used
@@ -51,13 +72,13 @@ for name in names:
             elif f in reference:
                 from gamelib import Image
                 d = differ(pic, Image(*reference[f]), 2 if f != 'bilinear' else 12)
-                notes.append('%s %.2f%%' % (f, d)); ok &= d < 0.3 or (name == 'software' and f != 'nearest')   # GDI only approximates the other two
+                notes.append('%s %.2f%%' % (f, d)); ok &= d < 0.3 or (name == 'software' and f in ('bicubic', 'lanczos', 'fsr', 'xbrfsr'))   # which it replaces by Sharp
                 if d >= 0.3: pic.save('%s_%s.png' % (name, f))
         for n in range(2):                           # windowed and back
             key(0x12, True); key(0x0D); key(0x12, False); time.sleep(1.3)
             if n == 0: windowed = grab().data != pic.data
         back = differ(grab(), pic, 12)
-        notes.append('windowed %s, back %.2f%%' % ('yes' if windowed else 'NO', back)); ok &= windowed and back < (1 if name == 'software' else 0.3)
+        notes.append('windowed %s, back %.2f%%' % ('yes' if windowed else 'NO', back)); ok &= windowed and back < 0.3
         s.menu(54, 567)                              # Exit
         for _ in range(60):
             if s.p.poll() is not None: break

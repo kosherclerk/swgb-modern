@@ -82,10 +82,10 @@ public:
         }
         // upload only the rows that changed
         D3D11_MAPPED_SUBRESOURCE ms;
-        if (f.dirtyY1 > f.dirtyY0) {
-            D3D11_BOX box = {0, (UINT)f.dirtyY0, 0, (UINT)f.width, (UINT)f.dirtyY1, 1};
-            ctx_->UpdateSubresource(idxTex_, 0, &box, f.pixels.data() + (size_t)f.dirtyY0 * f.width, f.width, 0);
-        }
+        f.DirtyRows(false, f.height, [&](int y0, int y1) {
+            D3D11_BOX box = {0, (UINT)y0, 0, (UINT)f.width, (UINT)y1, 1};
+            ctx_->UpdateSubresource(idxTex_, 0, &box, f.pixels.data() + (size_t)y0 * f.width, f.width, 0);
+        });
         if (f.paletteChanged && SUCCEEDED(ctx_->Map(palTex_, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) {
             memcpy(ms.pData, f.palette, 1024);
             ctx_->Unmap(palTex_, 0);
@@ -145,7 +145,7 @@ private:
             dev_->CreateShaderResourceView(ovTex_, nullptr, &ovSrv_);
             ovW_ = o->width; ovH_ = o->height; full = true;
         }
-        o->DirtyRows(full, [&](int y0, int y1) {
+        o->DirtyRows(full, o->height, [&](int y0, int y1) {
             D3D11_BOX box = {0, (UINT)y0, 0, (UINT)o->width, (UINT)y1, 1};
             ctx_->UpdateSubresource(ovTex_, 0, &box, o->pixels.data() + (size_t)y0 * o->width, o->width * 4, 0);
         });

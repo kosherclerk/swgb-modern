@@ -415,7 +415,7 @@ void Presenter::Run() {
 
         // Nothing new and nothing moved: keep the last presented image.
         // (The engine re-blits identical frames ~3x per real change.)
-        if (!frame.Dirty() && !redraw && cw == lastCw && ch == lastCh && !ovDirty && !zoomMoving && r->SkipIdenticalFrames()) {
+        if (!frame.Dirty() && !redraw && cw == lastCw && ch == lastCh && !ovDirty && !zoomMoving) {
             stats.skipped++;
         } else {
             lastCw = cw; lastCh = ch;
@@ -429,7 +429,7 @@ void Presenter::Run() {
             stats.present += took;
             presentMs += took * 1000.0 / TicksPerSecond();
             totalShown++;
-            redraw = !ok;
+            redraw = !ok || r->TakeRetry();
             if (!ok) {
                 LOG("Renderer %s: present failed, recreating", r->Name());
                 r.reset();
