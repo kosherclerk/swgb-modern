@@ -44,8 +44,9 @@ struct Draw {                 // one TextOut / DrawText call
 
 void Configure(bool hd);
 bool Wanted(const DDSurface* s);   // record text drawn into this surface?
-// text drawn into surface s; before/after = the box's pixels around the call
-void Record(DDSurface* s, int x, int y, int w, int h, const uint8_t* before, const uint8_t* after, Draw&& d);
+// text drawn into surface s; before/after = the box's pixels around the call,
+// mask = 1 for its letters
+void Record(DDSurface* s, int x, int y, int w, int h, const uint8_t* before, const uint8_t* after, const uint8_t* mask, Draw&& d);
 void Forget(const DDSurface* s);   // the surface is being destroyed
 // 1:1 copy src(s) -> dst(d) between surfaces: texts move along. Begin before
 // the copy, End after it.

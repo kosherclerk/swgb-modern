@@ -70,12 +70,16 @@ void UpdateDarkTable() {
 
 void __cdecl BlitHook(uint32_t a1, uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t a6, uint32_t a7, uint32_t flags) {
     if (!(flags & 1) || !FogPattern()) { g_blit(a1, x, y, w, h, a6, a7, flags); return; }
-    // clipped rectangle (the blitter's own clip: y in [ymin,ymax], x in [xmin,xmax])
-    int x0 = std::max<int>((int)x, g_clip[2]), x1 = std::min<int>((int)x + (int)w - 1, g_clip[3]);
+    // Rows are clipped to [ymin,ymax]. Columns are not: the blitter clips them
+    // with a list of spans per row and only skips sprites outside [xmin,xmax].
+    // When the camera moves two ways at once, a tile in the corner has spans of
+    // both new strips, but xmin..xmax of the second one only. Clipped here too,
+    // the rest of the tile stayed bright and other pixels were darkened twice.
+    int x0 = (int)x, x1 = (int)x + (int)w - 1;
     int y0 = std::max<int>((int)y, g_clip[0]), y1 = std::min<int>((int)y + (int)h - 1, g_clip[1]);
     uint8_t** rows = *g_rowTable;
     UpdateDarkTable();
-    if (x1 < x0 || y1 < y0 || !rows || !g_darkValid) { g_blit(a1, x, y, w, h, a6, a7, flags); return; }
+    if (x1 < x0 || x1 < g_clip[2] || x0 > g_clip[3] || y1 < y0 || !rows || !g_darkValid) { g_blit(a1, x, y, w, h, a6, a7, flags); return; }
     // Coverage pass into a scratch buffer: the blitter finds each destination
     // row through the row table (*g_rowTable), so pointing that table at
     // scratch rows makes it draw there. Scratch starts as 0 and the sprite is

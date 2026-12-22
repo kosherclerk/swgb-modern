@@ -118,23 +118,48 @@ auto Capture(HDC dc, DDSurface* s, int bx0, int by0, int bx1, int by1, Call call
     before.resize((size_t)bw * bh);
     GdiFlush();
     for (int y = 0; y < bh; y++) memcpy(&before[(size_t)y * bw], s->bits_ + (size_t)(by0 + y) * s->pitch_ + bx0, bw);
-    g_cap.dc = dc; g_cap.on = true; g_cap.busy = false; g_cap.bad = false; g_cap.lines.clear();
-    auto result = call();
-    g_cap.on = false;
-    GdiFlush();
-    if (!g_cap.bad && g_cap.lines.empty()) synth();   // the line from the call itself
-    if (g_cap.bad || g_cap.lines.empty()) return result;   // left as the game drew it
-    after.resize(before.size());
-    // GDI writes 8-bit text in one colour: the most common changed value.
-    int hist[256] = {};
-    for (int y = 0; y < bh; y++) {
-        const uint8_t* r = s->bits_ + (size_t)(by0 + y) * s->pitch_ + bx0;
-        memcpy(&after[(size_t)y * bw], r, bw);
-        for (int x = 0; x < bw; x++) if (r[x] != before[(size_t)y * bw + x]) hist[r[x]]++;
+    // The box is filled with one value before the call: what differs afterwards
+    // is exactly the letters, also where the picture under them has their colour
+    // (a black outline over unexplored map). If nothing differs the letters have
+    // the fill's value: once more with another one.
+    auto fill = [&](int v) { for (int y = 0; y < bh; y++) memset(s->bits_ + (size_t)(by0 + y) * s->pitch_ + bx0, v, bw); };
+    auto put = [&](const std::vector<uint8_t>& from) { for (int y = 0; y < bh; y++) memcpy(s->bits_ + (size_t)(by0 + y) * s->pitch_ + bx0, &from[(size_t)y * bw], bw); };
+    g_cap.dc = dc; g_cap.busy = false; g_cap.bad = false; g_cap.lines.clear();
+    static std::vector<uint8_t> mask;
+    mask.assign(before.size(), 0);
+    int ink = -1;
+    bool plain = true;            // one colour
+    decltype(call()) result{};
+    for (int key : {1, 254}) {
+        fill(key);
+        GdiFlush();
+        g_cap.on = g_cap.lines.empty() && !g_cap.bad;
+        result = call();
+        g_cap.on = false;
+        GdiFlush();
+        for (int y = 0; y < bh; y++) {
+            const uint8_t* r = s->bits_ + (size_t)(by0 + y) * s->pitch_ + bx0;
+            for (int x = 0; x < bw; x++) {
+                if (r[x] == key) continue;
+                if (ink < 0) ink = r[x]; else if (ink != r[x]) plain = false;
+                mask[(size_t)y * bw + x] = 1;
+            }
+        }
+        if (ink >= 0) break;
     }
-    int ink = 0;
-    for (int v = 1; v < 256; v++) if (hist[v] > hist[ink]) ink = v;
-    if (!hist[ink]) return result;   // nothing changed: the same text again, already recorded
+    put(before);
+    if (!g_cap.bad && g_cap.lines.empty()) synth();   // the line from the call itself
+    if (g_cap.bad || !plain) {                        // not just letters: left as the game draws it
+        g_cap.lines.clear();
+        result = call();
+        GdiFlush();
+        return result;
+    }
+    if (ink < 0) return result;                       // no visible letters
+    after = before;
+    for (size_t i = 0; i < mask.size(); i++) if (mask[i]) after[i] = (uint8_t)ink;
+    put(after);
+    if (g_cap.lines.empty()) return result;
     TextOverlay::Draw d;
     d.ink = ink;
     GetObjectW(GetCurrentObject(dc, OBJ_FONT), sizeof(d.font), &d.font);
@@ -142,7 +167,7 @@ auto Capture(HDC dc, DDSurface* s, int bx0, int by0, int bx1, int by1, Call call
     d.charExtra = GetTextCharacterExtra(dc);
     d.lines = std::move(g_cap.lines);
     g_cap.lines = {};
-    TextOverlay::Record(s, bx0, by0, bw, bh, before.data(), after.data(), std::move(d));
+    TextOverlay::Record(s, bx0, by0, bw, bh, before.data(), after.data(), mask.data(), std::move(d));
     return result;
 }
 
