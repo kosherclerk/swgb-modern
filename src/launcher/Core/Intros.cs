@@ -63,7 +63,7 @@ public static class Intros
             if (!got.Equals(want, StringComparison.OrdinalIgnoreCase))
             {
                 try { File.Delete(zip); } catch { }
-                throw new InvalidDataException("The FFmpeg download is damaged (checksum mismatch). Please try again.");
+                throw new InvalidDataException("The FFmpeg download is corrupted. Please try again.");
             }
         }
         log.Report("Extracting FFmpeg...");
@@ -73,7 +73,7 @@ public static class Intros
             Directory.CreateDirectory(dest);
             using var z = ZipFile.OpenRead(zip);
             var e = z.Entries.FirstOrDefault(x => x.FullName.EndsWith("/bin/ffmpeg.exe", StringComparison.OrdinalIgnoreCase))
-                    ?? throw new InvalidDataException("ffmpeg.exe not found in the download.");
+                    ?? throw new InvalidDataException("The download doesn't contain ffmpeg.exe.");
             e.ExtractToFile(Path.Combine(dest, "ffmpeg.exe"), overwrite: true);
         }, ct);
         try { File.Delete(zip); } catch { }

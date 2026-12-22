@@ -19,7 +19,7 @@ Windows protects `Program Files`. Run the launcher once as administrator, or mov
 | Everything is too small | Pick a higher scale on the Display tab. |
 | Black bars beside the menus | This is normal. The menus are 4:3 and are only scaled up. |
 | Text looks wrong or leaves traces behind | Turn off *HD text* to see if that's the cause, then please report it (see below). |
-| Movement isn't smooth | Set the redraw rate to 60 on the Fixes tab and turn on VSync on the Display tab. |
+| Movement isn't smooth | Set the game frame rate to 60 on the Fixes tab and turn on VSync on the Display tab. |
 
 ## Sound
 

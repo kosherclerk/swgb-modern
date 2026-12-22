@@ -71,12 +71,12 @@ public sealed class ModLibrary
     public string? NameProblem(string name)
     {
         name = name.Trim();
-        if (name.Length == 0) return "Give the mod a name.";
+        if (name.Length == 0) return "Enter a name for the mod.";
         if (name.Length > 60) return "The name is too long.";
-        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.StartsWith('.') || name.EndsWith('.')) return "The name has characters a folder cannot have.";
+        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.StartsWith('.') || name.EndsWith('.')) return "This name contains characters that aren't allowed in folder names.";
         var stem = name.Split('.')[0].ToUpperInvariant();
-        if (stem is "CON" or "PRN" or "AUX" or "NUL" || stem.Length == 4 && (stem.StartsWith("COM") || stem.StartsWith("LPT")) && char.IsDigit(stem[3])) return "Windows does not allow this name.";
-        return Directory.Exists(Path.Combine(Folder, name)) ? "There is already a mod with this name." : null;
+        if (stem is "CON" or "PRN" or "AUX" or "NUL" || stem.Length == 4 && (stem.StartsWith("COM") || stem.StartsWith("LPT")) && char.IsDigit(stem[3])) return "Windows doesn't allow this name.";
+        return Directory.Exists(Path.Combine(Folder, name)) ? "A mod with this name already exists." : null;
     }
 
     // ------------------------------------------------------------ a mod's files
@@ -179,7 +179,7 @@ public sealed class ModLibrary
             Copy(files, temp, progress, stop);
             var m = new Mod { Name = name, Runs = runs, Created = DateTime.Now, Dir = Path.Combine(Folder, name) };
             if (source != null) m.Sources.Add(source.Root);
-            if (GameLocator.Executables(temp).All(g => g.Variant != runs)) throw new InvalidOperationException("The program this mod needs is neither in the game folder nor in the mod.");
+            if (GameLocator.Executables(temp).All(g => g.Variant != runs)) throw new InvalidOperationException("The game executable this mod needs wasn't found in the game folder or in the mod.");
             Save(m, temp);
             Directory.Move(temp, m.Dir);
             return m;
@@ -206,7 +206,7 @@ public sealed class ModLibrary
     {
         var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Folder))!);
         if (drive.AvailableFreeSpace < bytes + (500L << 20))
-            throw new IOException($"Not enough space on drive {drive.Name} ({bytes / 1e9:0.0} GB needed).");
+            throw new IOException($"There isn't enough free space on drive {drive.Name}. You need {bytes / 1e9:0.0} GB.");
     }
 
     private static void Copy(List<(string From, string To)> files, string dir, IProgress<double> progress, CancellationToken stop)
@@ -230,7 +230,7 @@ public sealed class ModLibrary
     {
         var dir = Path.GetFullPath(m.Dir);
         if (Path.GetDirectoryName(dir) != Path.GetFullPath(Folder).TrimEnd('\\') || !File.Exists(Path.Combine(dir, RecordName)))
-            throw new InvalidOperationException("This folder was not made by the mod manager.");
+            throw new InvalidOperationException("This folder wasn't created by the mod manager.");
         Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(dir, Microsoft.VisualBasic.FileIO.UIOption.AllDialogs,
             Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
     }

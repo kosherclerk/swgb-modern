@@ -72,22 +72,22 @@ public sealed class MainViewModel : INotifyPropertyChanged
         new("auto", "Automatic (recommended)"), new("d3d11", "Direct3D 11"),
         new("d3d12", "Direct3D 12"),
         new("d3d10", "Direct3D 10.1"), new("vulkan", "Vulkan"),
-        new("opengl", "OpenGL 3.3"), new("software", "Software (CPU, no graphics card needed)"),
+        new("opengl", "OpenGL 3.3"), new("software", "Software (uses the CPU only)"),
     };
     public List<Choice> Modes { get; } = new() { new("borderless", "Borderless fullscreen"), new("windowed", "Windowed") };
     public List<Choice> ScaleModes { get; } = new()
     {
-        new("aspect", "Fit, keep aspect ratio"), new("integer", "Integer only (pixel-perfect)"), new("stretch", "Stretch to fill"),
+        new("aspect", "Fit, keep aspect ratio"), new("integer", "Whole-number scales only (pixel-perfect)"), new("stretch", "Stretch to fill"),
     };
     public List<Choice> Filters { get; } = new()
     {
-        new("nearest", "Nearest (lossless pixels)"), new("sharp", "Sharp bilinear"), new("bilinear", "Bilinear (soft)"),
-        new("bicubic", "Bicubic (smooth) - experimental"), new("lanczos", "Lanczos (smooth, crisper) - experimental"),
-        new("fsr", "AMD FSR 1 (smooth edges, sharpened) - experimental"), new("xbrfsr", "xBR + FSR (redrawn edges) - experimental"),
+        new("nearest", "Nearest (pixel-perfect)"), new("sharp", "Sharp (recommended for fractional scales)"), new("bilinear", "Bilinear (soft)"),
+        new("bicubic", "Bicubic (smooth, experimental)"), new("lanczos", "Lanczos (smooth and crisp, experimental)"),
+        new("fsr", "AMD FSR 1 (smooth and sharpened, experimental)"), new("xbrfsr", "xBR + FSR (clean outlines, experimental)"),
     };
     public List<Choice> ResolutionModes { get; } = new()
     {
-        new("auto", "Widescreen: native resolution + scale"), new("custom", "Widescreen: custom size"), new("classic", "Original 4:3 modes (as the game shipped)"),
+        new("auto", "Widescreen (recommended)"), new("custom", "Widescreen, custom resolution"), new("classic", "Original 4:3 resolutions"),
     };
     public ObservableCollection<Choice> NativeModes { get; } = new();
     private void RebuildNativeModes()
@@ -122,8 +122,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     // zoom is on when it can go either way from 100%
     public bool ZoomEnabled => ZoomOut != "100" || ZoomIn != "100";
     public ObservableCollection<SystemInfo.ScaleOption> ScaleChoices { get; } = new();
-    public List<Choice> PanelStyles { get; } = new() { new("stretch", "Stretched (wide info panel)"), new("center", "Centred original panel") };
-    public List<Choice> Resamplers { get; } = new() { new("sinc", "Windowed sinc (best)"), new("cubic", "Cubic"), new("linear", "Linear (classic)") };
+    public List<Choice> PanelStyles { get; } = new() { new("stretch", "Wide info panel"), new("center", "Original size, centered") };
+    public List<Choice> Resamplers { get; } = new() { new("sinc", "Best (sinc)"), new("cubic", "Medium (cubic)"), new("linear", "Low (linear)") };
     public ObservableCollection<GameExecutable> Games { get; } = new();
 
     // ---------------------------------------------------------------- state
@@ -147,7 +147,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         set
         {
             if (SelectedGame?.Mod is not { } m || m.Runs == value) return;
-            if (GameLocator.Executables(m.Dir).All(g => g.Variant != value)) { Status = $"{m.Name} has no {GameExecutable.VariantName(value)} program."; On(); return; }
+            if (GameLocator.Executables(m.Dir).All(g => g.Variant != value)) { Status = $"{m.Name} doesn't include {GameExecutable.VariantName(value)}."; On(); return; }
             ModLibrary.SetProgram(m, value);
             RefreshGames("mod:" + m.Name);
         }
@@ -196,7 +196,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _installState = "";
     public string InstallStateText { get => _installState; set => Set(ref _installState, value); }
     public string Version => "v" + Installer.Version;
-    public string DirectPlayText => SystemInfo.DirectPlayInstalled() ? "Installed" : "Not installed (needed for LAN/IP multiplayer only)";
+    public string DirectPlayText => SystemInfo.DirectPlayInstalled() ? "Installed" : "Not installed (only needed for LAN and IP games)";
     public bool DirectPlayMissing => !SystemInfo.DirectPlayInstalled();
 
     // display
@@ -247,7 +247,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int CustomHeight { get => _customHeight; set => Set(ref _customHeight, value); }
     private string _panelStyle = "stretch";
     public string PanelStyle { get => _panelStyle; set => Set(ref _panelStyle, value); }
-    public List<Choice> ZoomChoices { get; } = new() { new("100", "100% (no zoom out)"), new("85", "Up to 85% (zoom out a little)"), new("70", "Up to 70%"), new("60", "Up to 60% (most map, most CPU)") };
+    public List<Choice> ZoomChoices { get; } = new() { new("100", "100% (no zoom out)"), new("85", "Up to 85%"), new("70", "Up to 70%"), new("60", "Up to 60% (uses the most CPU)") };
     private string _zoomOut = "100";
     public string ZoomOut { get => _zoomOut; set { if (Set(ref _zoomOut, value)) On(nameof(ZoomEnabled)); } }
 
@@ -263,12 +263,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         get
         {
-            var (mw, mh, hz) = SystemInfo.PrimaryMonitor();
-            if (ResolutionMode == "classic") return $"Menus and game use the original 800x600 / 1024x768 / 1280x1024 modes, scaled to your {mw}x{mh} screen.";
+            var (mw, mh, _) = SystemInfo.PrimaryMonitor();
+            if (ResolutionMode == "classic") return $"The game runs at its original resolutions (up to 1280x1024), scaled to your {mw}x{mh} screen.";
             var (w, h) = EffectiveResolution();
-            string scale = mw % w == 0 && mh % h == 0 && mw / w == mh / h ? $"exact {mw / w}x pixel scaling" : "non-integer scaling (use the Sharp filter)";
-            return $"In-game {w}x{h}, shown on your {mw}x{mh} @ {hz} Hz desktop with {scale}. The interface is drawn at a fixed pixel size, " +
-                   "so a lower in-game resolution means a larger interface. Menus are 800x600 (scaled).";
+            string scale = mw % w == 0 && mh % h == 0 && mw / w == mh / h ? $"scaled exactly {mw / w}x" : "scaled by a fractional amount (use the Sharp filter)";
+            return $"The game runs at {w}x{h}, {scale} to your {mw}x{mh} screen. A lower game resolution makes the interface larger.";
         }
     }
 
@@ -319,8 +318,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
     public string ProfileText => Prefs.Profile switch
     {
-        "faithful" => "Faithful: original look, only compatibility fixes",
-        "enhanced" => "Enhanced: widescreen, 60 fps, HD text, smooth fog, Sharp filter",
+        "faithful" => "Faithful (original look with compatibility fixes)",
+        "enhanced" => "Enhanced (widescreen, 60 fps, HD text, smooth fog and Sharp filter)",
         _ => "Custom",
     };
 
@@ -354,7 +353,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public void Reload()
     {
         RefreshGames(Prefs.LastGame);
-        if (GameDir == null) { Status = "Game not found - choose its folder."; InstallStateText = ""; return; }
+        if (GameDir == null) { Status = "Game not found. Select its folder."; InstallStateText = ""; return; }
         var ini = new IniFile(IniPath);
         Renderer = Pick(Renderers, ini.GetString("Display", "Renderer", "auto"), "auto");
         Mode = Pick(Modes, ini.GetString("Display", "Mode", "borderless"), "borderless");
@@ -402,9 +401,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         InstallStateText = new Installer(GameDir).State() switch
         {
             InstallState.Installed => "Installed and up to date",
-            InstallState.Outdated => "Installed; Play brings it up to date",
-            InstallState.Damaged => "Installed files were changed: press Install / Repair",
-            _ => "Not installed yet; Play installs it",
+            InstallState.Outdated => "Installed. An update will be applied when you click Play.",
+            InstallState.Damaged => "Some files were changed. Click Install / Repair to fix them.",
+            _ => "Not installed yet. It will be installed when you click Play.",
         };
     }
 

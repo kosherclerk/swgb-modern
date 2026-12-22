@@ -33,11 +33,11 @@
             <TextBlock Style="{StaticResource Section}" Text="GAME"/>
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition Width="160"/><ColumnDefinition/></Grid.ColumnDefinitions>
-              <TextBlock Style="{StaticResource Label}" Text="Version to launch"/>
+              <TextBlock Style="{StaticResource Label}" Text="Version"/>
               <ComboBox Grid.Column="1" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}" DisplayMemberPath="Name" SelectedValuePath="ExePath" HorizontalAlignment="Left" MinWidth="360"/>
             </Grid>
             <TextBlock Style="{StaticResource Hint}" Visibility="{Binding IsExpandingFronts, Converter={StaticResource Vis}}"
-                       Text="Expanding Fronts keeps its own widescreen and 60 FPS options (in EF's Configurator). SWGB Modern provides the renderer, window modes, audio and volume fixes, and checks before the start that EF's settings do not clash with them."/>
+                       Text="Set widescreen and 60 fps in Expanding Fronts' own Configurator. SWGB Modern handles graphics, window mode and sound, and checks for conflicting settings before each launch."/>
             <Button Content="EF settings..." Click="EfSettings_Click" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="{Binding IsExpandingFronts, Converter={StaticResource Vis}}"/>
             <Grid Margin="0,6,0,0">
               <Grid.ColumnDefinitions><ColumnDefinition Width="160"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -55,8 +55,8 @@
             <TextBlock Style="{StaticResource Section}" Text="LAUNCH OPTIONS"/>
             <CheckBox Content="Play the intro videos" IsChecked="{Binding PlayIntro}"/>
             <CheckBox Content="Close the launcher when the game starts" IsChecked="{Binding CloseOnPlay}"/>
-            <CheckBox Content="Use 4 GB memory mode (Large Address Aware copy of the game executable)" IsChecked="{Binding LargeAddressAware}"/>
-            <TextBlock Style="{StaticResource Hint}" Text="Creates '&lt;game&gt;.4gb.exe' next to the original and launches that instead. The original executable is never modified. Windows Firewall may ask once for the new file."/>
+            <CheckBox Content="Let the game use up to 4 GB of memory" IsChecked="{Binding LargeAddressAware}"/>
+            <TextBlock Style="{StaticResource Hint}" Text="Creates a copy of the game executable that can use more memory, and launches that instead. The original is not changed. Windows Firewall may ask about the new file once."/>
           </StackPanel>
         </ScrollViewer>
       </TabItem>
@@ -65,8 +65,8 @@
       <TabItem Header="Mods">
         <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8,4">
           <StackPanel>
-            <TextBlock Style="{StaticResource Section}" Text="CHOOSE WHAT TO PLAY"/>
-            <TextBlock Style="{StaticResource Hint}" Text="Click a version, then Play. Each mod is a separate copy of the game with its own saved games, so it cannot change the original game or another mod."/>
+            <TextBlock Style="{StaticResource Section}" Text="GAMES AND MODS"/>
+            <TextBlock Style="{StaticResource Hint}" Text="Select a version and click Play. Each mod gets its own copy of the game with separate saved games, so it can't affect your original game or other mods."/>
             <ListBox x:Name="GameList" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}" Height="190" Margin="0,8,0,0"
                      Background="{StaticResource Panel}" Foreground="{StaticResource Text}" BorderBrush="{StaticResource Line}"
                      HorizontalContentAlignment="Stretch" MouseDoubleClick="GameList_DoubleClick" IsEnabled="{Binding ModIdle}">
@@ -96,8 +96,8 @@
             </ListBox>
             <StackPanel Orientation="Horizontal" Margin="0,10,0,0" IsEnabled="{Binding ModIdle}">
               <Button Content="Add a mod..." Click="ModAdd_Click"/>
-              <Button Content="Add files to it..." Click="ModFiles_Click" IsEnabled="{Binding IsMod}"/>
-              <Button Content="Open its folder" Click="ModOpen_Click"/>
+              <Button Content="Add files..." Click="ModFiles_Click" IsEnabled="{Binding IsMod}"/>
+              <Button Content="Open folder" Click="ModOpen_Click"/>
               <Button Content="Remove..." Click="ModRemove_Click" IsEnabled="{Binding IsMod}"/>
             </StackPanel>
             <StackPanel Visibility="{Binding ModBusy, Converter={StaticResource Vis}}" Margin="0,10,0,0" Orientation="Horizontal">
@@ -105,19 +105,19 @@
               <Button Content="Cancel" Click="ModCancel_Click"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,10,0,0" Visibility="{Binding IsMod, Converter={StaticResource Vis}}" IsEnabled="{Binding ModIdle}">
-              <TextBlock Style="{StaticResource Label}" Text="Program it runs" Width="160"/>
+              <TextBlock Style="{StaticResource Label}" Text="Game executable" Width="160"/>
               <ComboBox ItemsSource="{Binding ModPrograms}" SelectedValue="{Binding ModProgram}" SelectedValuePath="Value" MinWidth="240"/>
             </StackPanel>
             <TextBlock Style="{StaticResource Section}" Text="MULTIPLAYER"/>
-            <TextBlock><Run Text="Rules code of the selected version: "/><Run Text="{Binding RulesCode, Mode=OneWay}" Foreground="{StaticResource Accent}"/></TextBlock>
-            <TextBlock Style="{StaticResource Hint}" Text="All players need the same code. With different unit data the game goes out of sync."/>
-            <TextBlock Style="{StaticResource Section}" Text="FOLDER FOR MODS"/>
+            <TextBlock><Run Text="Rules code for the selected version: "/><Run Text="{Binding RulesCode, Mode=OneWay}" Foreground="{StaticResource Accent}"/></TextBlock>
+            <TextBlock Style="{StaticResource Hint}" Text="All players need the same code. If the codes differ, the game will go out of sync."/>
+            <TextBlock Style="{StaticResource Section}" Text="MODS FOLDER"/>
             <Grid IsEnabled="{Binding ModIdle}">
               <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
               <TextBox Text="{Binding ModsFolder, Mode=OneWay}" IsReadOnly="True"/>
               <Button Grid.Column="1" Content="Change..." Margin="8,0,0,0" Click="ModsFolder_Click"/>
             </Grid>
-            <TextBlock Style="{StaticResource Hint}" Text="A mod takes about 0.8 GB plus its own files. Mods already made stay where they are."/>
+            <TextBlock Style="{StaticResource Hint}" Text="Each mod takes about 0.8 GB plus the size of its own files. Existing mods stay where they are."/>
           </StackPanel>
         </ScrollViewer>
       </TabItem>
@@ -132,22 +132,22 @@
               <Button Content="Faithful (original look)" Click="ProfileFaithful_Click"/>
               <Button Content="Enhanced (all improvements)" Click="ProfileEnhanced_Click"/>
             </StackPanel>
-            <TextBlock Style="{StaticResource Hint}" Text="Profiles only set the switches below; you can still change any of them."/>
+            <TextBlock Style="{StaticResource Hint}" Text="A profile is a quick way to set the options below. You can still change them individually."/>
 
-            <TextBlock Style="{StaticResource Section}" Text="CORE (keeps the original look)"/>
+            <TextBlock Style="{StaticResource Section}" Text="COMPATIBILITY (keeps the original look)"/>
             <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,4"
-                       Text="Always on: a modern renderer in place of DirectDraw, borderless and windowed mode, correct mouse and text boxes at any scale, right colours, and safe Alt+Tab."/>
-            <CheckBox Content="SWGB Modern audio engine (WASAPI, high-quality resampling)" IsChecked="{Binding AudioEnabled}"/>
-            <CheckBox Content="In-game volume sliders do not change the Windows volume" IsChecked="{Binding IsolateVolume}"/>
-            <CheckBox Content="Play the intro videos (through the mod's renderer)" IsChecked="{Binding PlayIntro}"/>
+                       Text="Modern rendering, borderless and windowed mode, correct colors and reliable Alt+Tab are always on."/>
+            <CheckBox Content="Improved audio engine" IsChecked="{Binding AudioEnabled}"/>
+            <CheckBox Content="Keep in-game volume separate from the Windows volume" IsChecked="{Binding IsolateVolume}"/>
+            <CheckBox Content="Play the intro videos" IsChecked="{Binding PlayIntro}"/>
 
             <TextBlock Style="{StaticResource Section}" Text="ENHANCEMENTS (change the original look)"/>
-            <CheckBox Content="Widescreen battlefield (rebuilt command panel, set up on the Display tab)" IsChecked="{Binding EnhWidescreen}"/>
-            <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,6" Text="Multiplayer note: a wider screen shows more of the battlefield than players on original resolutions see."/>
-            <CheckBox Content="Smooth rendering: battlefield redrawn up to 60 times per second (original 20). Game speed unchanged." IsChecked="{Binding EnhSmooth}"/>
-            <CheckBox Content="Upscaling filter instead of plain pixels (choose the filter on the Display tab)" IsChecked="{Binding EnhFilter}"/>
-            <CheckBox Content="HD text: interface text drawn sharp at your screen resolution" IsChecked="{Binding HdText}"/>
-            <CheckBox Content="Smooth fog of war: full detail, evenly darkened instead of the black checkerboard" IsChecked="{Binding SmoothFog}"/>
+            <CheckBox Content="Widescreen (choose the resolution on the Display tab)" IsChecked="{Binding EnhWidescreen}"/>
+            <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,6" Text="In multiplayer, a wider screen lets you see more of the battlefield than players using the original resolutions."/>
+            <CheckBox Content="60 fps (the original runs at 20 fps; game speed stays the same)" IsChecked="{Binding EnhSmooth}"/>
+            <CheckBox Content="Upscaling filter (choose one on the Display tab)" IsChecked="{Binding EnhFilter}"/>
+            <CheckBox Content="HD text: sharp text at your screen's resolution" IsChecked="{Binding HdText}"/>
+            <CheckBox Content="Smooth fog of war instead of the checkerboard pattern" IsChecked="{Binding SmoothFog}"/>
           </StackPanel>
         </ScrollViewer>
       </TabItem>
@@ -168,7 +168,7 @@
               <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding Monitors}" SelectedValue="{Binding Monitor}"
                         Visibility="{Binding MultiMonitor, Converter={StaticResource Vis}}"/>
             </Grid>
-            <TextBlock Style="{StaticResource Hint}" Text="All renderers show the same picture. Automatic uses Direct3D 11, and the next one that works if it cannot start. One that crashes the game at two starts in a row is left out for a week, or until you choose another here. A new renderer or resolution is used from the next start of the game; filter, fit, window mode, VSync and frame limit apply as soon as you press Save. Alt+Enter switches between borderless and windowed while playing."/>
+            <TextBlock Style="{StaticResource Hint}" Text="All renderers produce the same image, so leave this on Automatic unless you have problems. If a renderer crashes the game twice in a row, the mod avoids it for a week or until you pick another one here. Renderer and resolution changes take effect the next time you start the game. Other changes apply when you click Save. Press Alt+Enter in game to switch between borderless and windowed."/>
 
             <TextBlock Style="{StaticResource Section}" Text="RESOLUTION AND UI SCALE"/>
             <Grid>
@@ -198,7 +198,7 @@
               <ComboBox Grid.Row="4" Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding PanelStyles}" SelectedValue="{Binding PanelStyle}"/>
             </Grid>
             <TextBlock Style="{StaticResource Hint}" Text="{Binding ResolutionSummary}"/>
-            <TextBlock Style="{StaticResource Section}" Text="MOUSE-WHEEL ZOOM"/>
+            <TextBlock Style="{StaticResource Section}" Text="MOUSE WHEEL ZOOM"/>
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
               <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
@@ -207,10 +207,10 @@
               <TextBlock Grid.Row="1" Style="{StaticResource Label}" Text="Zoom in"/>
               <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding ZoomInChoices}" SelectedValue="{Binding ZoomIn}"
                        />
-              <CheckBox Grid.Row="2" Grid.Column="1" Content="Stop at 100% when zooming through it" IsChecked="{Binding ZoomSnap}"
+              <CheckBox Grid.Row="2" Grid.Column="1" Content="Stop at 100% when zooming past it" IsChecked="{Binding ZoomSnap}"
                        />
             </Grid>
-            <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Text="Zoom the battlefield with the mouse wheel, like newer RTS games (widescreen only). Zooming out shows more of the map; the game then draws a larger battlefield, which costs more CPU. The original sprites are only scaled, not redrawn."/>
+            <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Text="Zoom the battlefield with the mouse wheel. Requires widescreen. Zooming out shows more of the map but uses more CPU."/>
 
             <TextBlock Style="{StaticResource Section}" Text="SCALING"/>
             <Grid>
@@ -223,16 +223,16 @@
               <TextBlock Grid.Row="2" Style="{StaticResource Label}" Text="{Binding Sharpness, StringFormat=FSR sharpness: {0}%}" IsEnabled="{Binding IsFsr}"/>
               <Slider Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left" Width="320" Minimum="0" Maximum="100" TickFrequency="5" Value="{Binding Sharpness}" IsEnabled="{Binding IsFsr}"/>
             </Grid>
-            <TextBlock Style="{StaticResource Hint}" Text="Nearest is lossless and exact at integer scales. Sharp keeps pixels crisp and only blends the edges where the scale is not a whole number. Bilinear is soft. The experimental filters smooth the pixel steps away: Bicubic and Lanczos blend evenly, FSR follows edges and sharpens, xBR + FSR redraws edges as clean lines. FSR and xBR + FSR need a real graphics card at 4K (not integrated graphics); the Software renderer shows Sharp instead. The game's sprites are drawn at fixed pixel sizes by the engine, so all upscaling is applied to the finished image."/>
+            <TextBlock Style="{StaticResource Hint}" Text="Nearest is pixel-perfect at whole-number scales. Sharp looks similar but handles fractional scales better. Bilinear is soft. Bicubic and Lanczos are smoother, FSR smooths and sharpens edges, and xBR + FSR turns jagged edges into clean lines. At 4K, both FSR options need a dedicated graphics card. The Software renderer uses Sharp in place of the experimental filters."/>
 
             <TextBlock Style="{StaticResource Section}" Text="TIMING"/>
-            <CheckBox Content="VSync (no tearing; also caps to the monitor refresh rate)" IsChecked="{Binding VSync}"/>
+            <CheckBox Content="VSync (prevents tearing and limits the frame rate to your monitor's refresh rate)" IsChecked="{Binding VSync}"/>
             <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-              <TextBlock Style="{StaticResource Label}" Text="Frame rate limit (0 = refresh rate)" Width="240"/>
+              <TextBlock Style="{StaticResource Label}" Text="Frame rate limit (0 = monitor)" Width="240"/>
               <TextBox Width="70" Text="{Binding MaxFps, UpdateSourceTrigger=PropertyChanged}"/>
             </StackPanel>
-            <CheckBox Content="Keep the mouse on the game's screen while playing (free in menus, when paused and after Alt+Tab)" IsChecked="{Binding LockCursor}" Margin="0,8,0,0"/>
-            <CheckBox Content="Open the game menu when you switch to another program (pauses single player)" IsChecked="{Binding PauseOnFocusLoss}"/>
+            <CheckBox Content="Keep the mouse inside the game while playing (not in menus or when paused)" IsChecked="{Binding LockCursor}" Margin="0,8,0,0"/>
+            <CheckBox Content="Open the game menu when you Alt+Tab (pauses single-player games)" IsChecked="{Binding PauseOnFocusLoss}"/>
           </StackPanel>
         </ScrollViewer>
       </TabItem>
@@ -242,12 +242,12 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8,4">
           <StackPanel>
             <TextBlock Style="{StaticResource Section}" Text="AUDIO ENGINE"/>
-            <CheckBox Content="Use the SWGB Modern audio engine (WASAPI, 32-bit float mixing)" IsChecked="{Binding AudioEnabled}"/>
-            <TextBlock Style="{StaticResource Hint}" Text="Replaces DirectSound. Sound effects and music are mixed at your device's native rate with high-quality resampling and a soft limiter instead of hard clipping. Follows the Windows default output device."/>
+            <CheckBox Content="Use the improved audio engine" IsChecked="{Binding AudioEnabled}"/>
+            <TextBlock Style="{StaticResource Hint}" Text="Improves sound quality and prevents distortion when many sounds play at once. Follows your default Windows audio device."/>
             <Grid IsEnabled="{Binding AudioEnabled}">
               <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
               <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-              <TextBlock Style="{StaticResource Label}" Text="Resampler"/>
+              <TextBlock Style="{StaticResource Label}" Text="Resampling quality"/>
               <ComboBox Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding Resamplers}" SelectedValue="{Binding Resampler}"/>
               <TextBlock Grid.Row="1" Style="{StaticResource Label}" Text="Master volume"/>
               <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,6">
@@ -260,10 +260,10 @@
                 <TextBlock Text="{Binding Latency, StringFormat={}{0} ms}" Margin="10,0,0,0" VerticalAlignment="Center"/>
               </StackPanel>
             </Grid>
-            <CheckBox Content="Soft limiter (prevents harsh clipping when many sounds overlap)" IsChecked="{Binding Limiter}" IsEnabled="{Binding AudioEnabled}"/>
+            <CheckBox Content="Limiter (prevents distortion when many sounds play at once)" IsChecked="{Binding Limiter}" IsEnabled="{Binding AudioEnabled}"/>
             <TextBlock Style="{StaticResource Section}" Text="VOLUME SLIDERS"/>
-            <CheckBox Content="Keep in-game volume sliders from changing the Windows volume" IsChecked="{Binding IsolateVolume}"/>
-            <TextBlock Style="{StaticResource Hint}" Text="The game's sliders change the volume of Windows itself. This makes them change only the game's music and sounds."/>
+            <CheckBox Content="Keep in-game volume separate from the Windows volume" IsChecked="{Binding IsolateVolume}"/>
+            <TextBlock Style="{StaticResource Hint}" Text="In the original game, the volume sliders change your Windows volume. With this option, they only change the game's music and sound effects."/>
           </StackPanel>
         </ScrollViewer>
       </TabItem>
@@ -274,22 +274,22 @@
           <StackPanel>
             <TextBlock Style="{StaticResource Section}" Text="SMOOTHNESS"/>
             <StackPanel Orientation="Horizontal">
-              <TextBlock Style="{StaticResource Label}" Text="Game redraw rate (fps)" Width="200"/>
+              <TextBlock Style="{StaticResource Label}" Text="Game frame rate (fps)" Width="200"/>
               <TextBox Width="70" Text="{Binding GameFps, UpdateSourceTrigger=PropertyChanged}"/>
             </StackPanel>
-            <TextBlock Style="{StaticResource Hint}" Text="The original engine redraws the battlefield 20 times per second (10 for the main view). More pictures do not make the game faster: it goes by the clock. 20 is the original behaviour."/>
+            <TextBlock Style="{StaticResource Hint}" Text="The original game runs at 20 fps. A higher frame rate makes it smoother without changing the game speed."/>
             <StackPanel Orientation="Horizontal">
               <TextBlock Style="{StaticResource Label}" Text="Minimap refresh (ms)" Width="200"/>
               <TextBox Width="70" Text="{Binding MinimapMs, UpdateSourceTrigger=PropertyChanged}"/>
             </StackPanel>
-            <TextBlock Style="{StaticResource Hint}" Text="Original: 333 ms."/>
+            <TextBlock Style="{StaticResource Hint}" Text="The original is 333 ms."/>
             <TextBlock Style="{StaticResource Section}" Text="SYSTEM"/>
-            <CheckBox Content="Let the processor rest when the game waits (the original keeps one core at 100%)" IsChecked="{Binding IdleCpu}"/>
-            <CheckBox Content="Save a crash report in Game\CrashDumps when the game crashes (stays on this PC, the newest 10 are kept)" IsChecked="{Binding CrashDumps}"/>
-            <CheckBox Content="Write a diagnostic log (SWGBModern.log)" IsChecked="{Binding Log}"/>
+            <CheckBox Content="Reduce CPU usage (the original game keeps one core at 100%)" IsChecked="{Binding IdleCpu}"/>
+            <CheckBox Content="Save a crash dump if the game crashes (never uploaded)" IsChecked="{Binding CrashDumps}"/>
+            <CheckBox Content="Write a log file (SWGBModern.log)" IsChecked="{Binding Log}"/>
             <TextBlock Style="{StaticResource Section}" Text="MULTIPLAYER"/>
             <TextBlock><Run Text="DirectPlay: "/><Run Text="{Binding DirectPlayText, Mode=OneWay}"/></TextBlock>
-            <Button Content="Enable DirectPlay (Windows feature, asks for administrator)" HorizontalAlignment="Left" Margin="0,8,0,0"
+            <Button Content="Enable DirectPlay (requires administrator rights)" HorizontalAlignment="Left" Margin="0,8,0,0"
                     Visibility="{Binding DirectPlayMissing, Converter={StaticResource Vis}}" Click="DirectPlay_Click"/>
           </StackPanel>
         </ScrollViewer>
@@ -307,8 +307,8 @@
               <Button Content="Project page" Click="Project_Click"/>
             </StackPanel>
             <TextBlock Style="{StaticResource Section}" Text="DIAGNOSTICS"/>
-            <CheckBox Content="Diagnostics: detailed log and the capture key" IsChecked="{Binding Diagnostics}"/>
-            <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,6" TextWrapping="Wrap" Text="While playing, press Ctrl+Shift+F12 to save the 3 seconds before and after as a video, stills and a screenshot, plus a summary with stats and the log. The log gets one line per second with frame rates, stutters, CPU and memory. Uses a little extra CPU while on."/>
+            <CheckBox Content="Turn on diagnostics (detailed log and capture key)" IsChecked="{Binding Diagnostics}"/>
+            <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,6" TextWrapping="Wrap" Text="Press Ctrl+Shift+F12 in game to save a video, screenshots and a log of the 3 seconds before and after. Attach them when you report a bug. Uses slightly more CPU while on."/>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
               <Button Content="Open captures" Click="OpenCaptures_Click"/>
             </StackPanel>
@@ -319,7 +319,7 @@
               <Button Content="Reset settings" Click="Reset_Click"/>
             </StackPanel>
             <TextBlock Style="{StaticResource Section}" Text="ABOUT"/>
-            <TextBlock Style="{StaticResource Hint}" Text="SWGB Modern draws the game with a modern renderer and sound engine, adds widescreen and smooth movement, and fixes problems on current Windows. It never changes the original game files, and Uninstall removes everything it added. You need your own copy of the game. Not affiliated with Lucasfilm, LucasArts, Disney or GOG."/>
+            <TextBlock Style="{StaticResource Hint}" Text="SWGB Modern lets you play Star Wars: Galactic Battlegrounds on modern Windows with widescreen, smoother graphics and better sound. Your original game files are never changed, and you can uninstall the mod at any time. You need your own copy of the game. Not affiliated with Lucasfilm, LucasArts, Disney or GOG."/>
           </StackPanel>
         </ScrollViewer>
       </TabItem>

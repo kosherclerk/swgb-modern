@@ -38,14 +38,14 @@ public partial class MainWindow : Window
                 if (_vm.CheckUpdates) await CheckForUpdates(interactive: false);
             }
         };
-        Closing += (_, e) => { if (_vm.ModBusy) { e.Cancel = true; _vm.Status = "A mod is being copied: wait, or press Cancel on the Mods tab."; } };
+        Closing += (_, e) => { if (_vm.ModBusy) { e.Cancel = true; _vm.Status = "A mod is still being copied. Wait for it to finish or cancel it on the Mods tab."; } };
         Closing += (_, _) => { try { _vm.SaveAll(); } catch { } };
     }
 
     private CancellationTokenSource? _convCts;
 
-    private void ProfileFaithful_Click(object sender, RoutedEventArgs e) { _vm.ApplyProfile("faithful"); _vm.Status = "Faithful profile selected - press Save or Play."; }
-    private void ProfileEnhanced_Click(object sender, RoutedEventArgs e) { _vm.ApplyProfile("enhanced"); _vm.Status = "Enhanced profile selected - press Save or Play."; }
+    private void ProfileFaithful_Click(object sender, RoutedEventArgs e) { _vm.ApplyProfile("faithful"); _vm.Status = "Faithful profile selected. Click Save or Play to apply it."; }
+    private void ProfileEnhanced_Click(object sender, RoutedEventArgs e) { _vm.ApplyProfile("enhanced"); _vm.Status = "Enhanced profile selected. Click Save or Play to apply it."; }
 
     /// <summary>First start: let the player choose between the original look and all enhancements.</summary>
     private void AskProfileIfFirstRun()
@@ -53,10 +53,10 @@ public partial class MainWindow : Window
         if (_vm.Prefs.Profile != null) return;
         var r = MessageBox.Show(this,
             "How would you like to play?\n\n" +
-            "YES: Enhanced. Widescreen, 60 fps, sharp text and smooth fog of war.\n\n" +
-            "NO: Faithful. The original look (4:3, 20 fps, plain pixels), with only the compatibility fixes " +
-            "(modern renderer, sound, crash and CPU fixes).\n\nYou can change every option later on the Components tab.",
-            "SWGB Modern - choose a profile", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            "Yes: Enhanced. Widescreen, 60 fps, sharp text and smooth fog of war.\n\n" +
+            "No: Faithful. The original look with compatibility fixes only.\n\n" +
+            "You can change this at any time on the Components tab.",
+            "Choose a profile", MessageBoxButton.YesNo, MessageBoxImage.Question);
         _vm.ApplyProfile(r == MessageBoxResult.Yes ? "enhanced" : "faithful");
         try { _vm.SaveAll(); } catch { }
     }
@@ -69,7 +69,7 @@ public partial class MainWindow : Window
 
     private bool TryInstall(bool silent)
     {
-        if (_vm.GameDir == null) { if (!silent) MessageBox.Show(this, "Choose the game folder first.", "SWGB Modern"); return false; }
+        if (_vm.GameDir == null) { if (!silent) MessageBox.Show(this, "Select the game folder first.", "SWGB Modern"); return false; }
         try
         {
             var inst = new Installer(_vm.GameDir);
@@ -82,17 +82,17 @@ public partial class MainWindow : Window
                 _vm.CopySettingsTo(mod.Dir);
             }
             _vm.RefreshInstallState();
-            if (!silent) _vm.Status = "Mod installed.";
+            if (!silent) _vm.Status = "SWGB Modern was installed.";
             return true;
         }
         catch (UnauthorizedAccessException)
         {
-            MessageBox.Show(this, "Windows denied writing to the game folder. If the game is in Program Files, run the launcher as administrator once, or move the game to a folder you own.",
+            MessageBox.Show(this, "Windows blocked access to the game folder. If the game is in Program Files, run the launcher once as administrator or move the game to another folder.",
                             "SWGB Modern", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         catch (IOException ex) when (ex.HResult == unchecked((int)0x80070020))
         {
-            MessageBox.Show(this, "The game is running. Close it and try again.", "SWGB Modern");
+            MessageBox.Show(this, "The game is still running. Close it and try again.", "SWGB Modern");
         }
         catch (Exception ex) { Error("Installation failed", ex); }
         return false;
@@ -101,7 +101,7 @@ public partial class MainWindow : Window
     private void Install_Click(object sender, RoutedEventArgs e)
     {
         if (_vm.GameDir == null) { TryInstall(false); return; }
-        try { new Installer(_vm.GameDir).Install(); _vm.SaveAll(); _vm.RefreshInstallState(); _vm.Status = "Mod installed / repaired."; }
+        try { new Installer(_vm.GameDir).Install(); _vm.SaveAll(); _vm.RefreshInstallState(); _vm.Status = "SWGB Modern was installed."; }
         catch (Exception ex) { Error("Installation failed", ex); }
     }
 
@@ -109,15 +109,15 @@ public partial class MainWindow : Window
     {
         if (_vm.GameDir == null) return;
         var r = MessageBox.Show(this,
-            "Remove SWGB Modern from this game?\n\nThe mod's DLLs and generated files are removed and any files it replaced are restored. " +
-            "Choose 'Yes' to also delete your SWGB Modern settings, 'No' to keep them.",
+            "This removes the mod and restores any files it replaced.\n\nDo you also want to delete your settings and crash dumps?\n\n" +
+            "Yes: delete everything\nNo: uninstall, but keep them\nCancel: don't uninstall",
             "Uninstall SWGB Modern", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         if (r == MessageBoxResult.Cancel) return;
         try
         {
             new Installer(_vm.GameDir).Uninstall(keepSettings: r == MessageBoxResult.No);
             _vm.RefreshInstallState();
-            _vm.Status = "SWGB Modern was removed. The game is back to its original state.";
+            _vm.Status = "SWGB Modern was uninstalled. The game is back to its original state.";
         }
         catch (Exception ex) { Error("Uninstall failed", ex); }
     }
@@ -133,8 +133,8 @@ public partial class MainWindow : Window
 
     private async Task Play()
     {
-        if (_vm.ModBusy) { _vm.Status = "Wait until the mod is copied."; return; }
-        if (_vm.SelectedGame == null) { MessageBox.Show(this, "No game executable found. Choose the game folder.", "SWGB Modern"); return; }
+        if (_vm.ModBusy) { _vm.Status = "Wait until the mod has been copied."; return; }
+        if (_vm.SelectedGame == null) { MessageBox.Show(this, "No game was found. Select the game folder.", "SWGB Modern"); return; }
         if (!CheckEf(starting: true) || !TryInstall(silent: true)) return;
         await ConvertIntrosIfNeeded();
         try
@@ -185,7 +185,7 @@ public partial class MainWindow : Window
         var dlg = new OpenFolderDialog { Title = "Select the Star Wars Galactic Battlegrounds folder" };
         if (dlg.ShowDialog(this) != true) return;
         var dir = GameLocator.Normalize(dlg.FolderName);
-        if (dir == null) { MessageBox.Show(this, "That folder does not contain battlegrounds_x1.exe or Battlegrounds.exe (or a Game subfolder with them).", "SWGB Modern"); return; }
+        if (dir == null) { MessageBox.Show(this, "The game wasn't found in this folder. Select the folder that contains battlegrounds_x1.exe or Battlegrounds.exe.", "SWGB Modern"); return; }
         _vm.GameDir = dir;
         _vm.SaveAll();
     }
@@ -196,29 +196,29 @@ public partial class MainWindow : Window
         if (_vm.ActiveDir == null) return;
         var log = Path.Combine(_vm.ActiveDir, "SWGBModern.log");
         if (File.Exists(log)) Shell(log);
-        else MessageBox.Show(this, "No log yet. Enable 'Write a diagnostic log' on the Fixes tab and run the game.", "SWGB Modern");
+        else MessageBox.Show(this, "There is no log yet. Turn on 'Write a log file' on the Fixes tab and start the game.", "SWGB Modern");
     }
     private void OpenDumps_Click(object sender, RoutedEventArgs e)
     {
         if (_vm.ActiveDir == null) return;
         var d = Path.Combine(_vm.ActiveDir, "CrashDumps");
-        if (Directory.Exists(d)) Shell(d); else MessageBox.Show(this, "No crashes recorded.", "SWGB Modern");
+        if (Directory.Exists(d)) Shell(d); else MessageBox.Show(this, "There are no crash dumps.", "SWGB Modern");
     }
     private void OpenCaptures_Click(object sender, RoutedEventArgs e)
     {
         if (_vm.ActiveDir == null) return;
         var d = Path.Combine(_vm.ActiveDir, "SWGBModern", "captures");
         if (Directory.Exists(d)) Shell(d);
-        else MessageBox.Show(this, "No captures yet. Turn on Diagnostics, play, and press Ctrl+Shift+F12.", "SWGB Modern");
+        else MessageBox.Show(this, "There are no captures yet. Turn on diagnostics and press Ctrl+Shift+F12 while playing.", "SWGB Modern");
     }
     private void Reset_Click(object sender, RoutedEventArgs e)
     {
         if (_vm.GameDir == null) return;
-        if (MessageBox.Show(this, "Reset all SWGB Modern settings to defaults?", "SWGB Modern", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        if (MessageBox.Show(this, "Reset all settings to their defaults?", "SWGB Modern", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         var ini = Path.Combine(_vm.GameDir, Installer.IniName);
         if (Installer.Payload(Installer.IniName) is { } def) File.WriteAllBytes(ini, def);
         _vm.Reload();
-        _vm.Status = "Settings reset.";
+        _vm.Status = "Settings were reset.";
     }
 
     private async void DirectPlay_Click(object sender, RoutedEventArgs e)
@@ -229,9 +229,9 @@ public partial class MainWindow : Window
             {
                 UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Normal,
             });
-            _vm.Status = "Windows is adding DirectPlay...";
+            _vm.Status = "Enabling DirectPlay...";
             if (p != null) await p.WaitForExitAsync();
-            _vm.Status = SystemInfo.DirectPlayInstalled() ? "DirectPlay enabled." : "DirectPlay was not enabled.";
+            _vm.Status = SystemInfo.DirectPlayInstalled() ? "DirectPlay was enabled." : "DirectPlay could not be enabled.";
         }
         catch (System.ComponentModel.Win32Exception) { _vm.Status = "Cancelled."; }
     }
@@ -241,7 +241,7 @@ public partial class MainWindow : Window
     /// <summary>Install any stable version, newer or older.</summary>
     private async void Versions_Click(object sender, RoutedEventArgs e)
     {
-        if (_updating) { _vm.Status = "An update check or download is running."; return; }
+        if (_updating) { _vm.Status = "An update check or download is already in progress."; return; }
         List<ReleaseInfo> all;
         try
         {
@@ -249,8 +249,8 @@ public partial class MainWindow : Window
             all = await Updater.AllAsync();
             _vm.Status = "";
         }
-        catch (Exception ex) { _vm.Status = "Could not load the versions."; Error("Could not load the list of versions", ex); return; }
-        if (all.Count == 0) { MessageBox.Show(this, "There is no other version to choose yet.", "SWGB Modern"); return; }
+        catch (Exception ex) { _vm.Status = "Could not load the list of versions."; Error("Could not load the list of versions", ex); return; }
+        if (all.Count == 0) { MessageBox.Show(this, "There are no other versions yet.", "SWGB Modern"); return; }
 
         var list = new System.Windows.Controls.ListBox { Height = 230, Margin = new Thickness(0, 8, 0, 8) };
         foreach (var r in all)
@@ -294,7 +294,7 @@ public partial class MainWindow : Window
         panel.Children.Add(new System.Windows.Controls.TextBlock
         {
             TextWrapping = TextWrapping.Wrap,
-            Text = $"You have {_vm.Version}. Choose a version to install: the launcher replaces itself, restarts and installs that version's files into the game. Your settings are kept.",
+            Text = $"You have {_vm.Version}. Select the version you want to install. The launcher will restart, and your settings will be kept.",
         });
         panel.Children.Add(list);
         panel.Children.Add(notes);
@@ -302,7 +302,7 @@ public partial class MainWindow : Window
         panel.Children.Add(buttons);
         var dlg = new Window
         {
-            Title = "SWGB Modern - choose version", Owner = this, Content = panel, Width = 560, SizeToContent = SizeToContent.Height,
+            Title = "Choose a version", Owner = this, Content = panel, Width = 560, SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
             Background = Background, Foreground = Foreground,
         };
@@ -313,8 +313,8 @@ public partial class MainWindow : Window
         if (!Updater.IsNewer(pick))
         {
             var ok = MessageBox.Show(this,
-                $"Install the older version {pick.Tag}?\n\nAutomatic update checks will be turned off so it does not offer to update again at every start. " +
-                "You can turn them back on (Updates tab), or use Check for updates / Choose version at any time.",
+                $"Install the older version {pick.Tag}?\n\nThis turns off automatic update checks, so you won't be asked to update every time you start the launcher. " +
+                "You can turn them back on at any time on the Updates tab.",
                 "Install an older version", MessageBoxButton.OKCancel, MessageBoxImage.Question);
             if (ok != MessageBoxResult.OK) return;
             _vm.CheckUpdates = false;
@@ -327,7 +327,7 @@ public partial class MainWindow : Window
             _vm.Status = $"Downloading {pick.Tag}...";
             await Updater.DownloadAndRestartAsync(pick, new Progress<double>(p => _vm.Status = $"Downloading {pick.Tag}... {p:P0}"));
         }
-        catch (Exception ex) { _vm.Status = "Install failed."; Error($"Could not install {pick.Tag}", ex); }
+        catch (Exception ex) { _vm.Status = "Installation failed."; Error($"Could not install {pick.Tag}", ex); }
         finally { _updating = false; }
     }
     private void Project_Click(object sender, RoutedEventArgs e) => Shell($"https://github.com/{Updater.Repository}");
@@ -348,7 +348,7 @@ public partial class MainWindow : Window
             }
             var r = MessageBox.Show(this, $"SWGB Modern {rel.Tag} is available (you have {_vm.Version}).\n\n{Trim(rel.Notes)}\n\nUpdate now?",
                                     "Update available", MessageBoxButton.YesNo, MessageBoxImage.Information);
-            if (r != MessageBoxResult.Yes) { _vm.Status = $"Update {rel.Tag} available."; return; }
+            if (r != MessageBoxResult.Yes) { _vm.Status = $"Update {rel.Tag} is available."; return; }
             _vm.Status = "Downloading update...";
             await Updater.DownloadAndRestartAsync(rel, new Progress<double>(p => _vm.Status = $"Downloading update... {p:P0}"));
         }
@@ -367,9 +367,9 @@ public partial class MainWindow : Window
         if (game == null || !_vm.PlayIntro || _vm.Generating || !Intros.NeedConversion(game)) return;
         if (!Intros.HaveFfmpeg)
         {
-            var r = MessageBox.Show(this, "The intro videos use the old Indeo codec, which Windows no longer includes.\n\n" +
-                                          "Download FFmpeg (about 100 MB, kept in your user folder) and convert them now? It takes a few seconds. " +
-                                          "Choose No to start without intro videos.", "SWGB Modern", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            var r = MessageBox.Show(this, "The intro videos use an old codec that is no longer part of Windows.\n\n" +
+                                          "Do you want to download FFmpeg (about 100 MB) and convert them now? The conversion takes a few seconds. " +
+                                          "Click No to play without the intro videos.", "SWGB Modern", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (r != MessageBoxResult.Yes) return;
         }
         _vm.Generating = true;
@@ -379,7 +379,7 @@ public partial class MainWindow : Window
         {
             await Intros.EnsureFfmpegAsync(log, _convCts.Token);
             await Intros.ConvertAsync(game, log, _convCts.Token);
-            _vm.Status = "Intro videos converted.";
+            _vm.Status = "The intro videos were converted.";
         }
         catch (OperationCanceledException) { _vm.Status = "Cancelled."; }
         catch (Exception ex) { _vm.Status = "Intro conversion failed: " + ex.Message; }

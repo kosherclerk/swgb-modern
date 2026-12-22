@@ -28,14 +28,14 @@ public partial class MainWindow
                 case EfAnswer.Undo:
                     ef.Write(_vm.Prefs.EfBefore!);
                     _vm.Prefs.EfBefore = null;
-                    _vm.Status = "Expanding Fronts has its old settings back.";
+                    _vm.Status = "The previous Expanding Fronts settings were restored.";
                     break;
                 case EfAnswer.Apply:
                     var old = ef.Apply(dlg.Preset, _vm.HdText, w, h);
                     var kept = _vm.Prefs.EfBefore ??= new();
                     foreach (var (n, v) in old) kept.TryAdd(n, v);      // the player's own values, not those of an earlier preset
                     if (dlg.Preset == EfPreset.EfText) _vm.HdText = false;
-                    _vm.Status = "Expanding Fronts' settings changed.";
+                    _vm.Status = "The Expanding Fronts settings were changed.";
                     break;
             }
             _vm.SaveAll();
@@ -43,7 +43,7 @@ public partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            Error("Could not check Expanding Fronts' settings", ex);
+            Error("Could not check the Expanding Fronts settings", ex);
             return true;
         }
     }

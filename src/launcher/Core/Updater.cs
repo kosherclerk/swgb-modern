@@ -92,9 +92,9 @@ public static class Updater
     /// </summary>
     public static async Task DownloadAndRestartAsync(ReleaseInfo r, IProgress<double>? progress)
     {
-        if (string.IsNullOrEmpty(r.DownloadUrl)) throw new InvalidOperationException("The release has no SWGBModern.exe asset.");
-        if (r.Sha256.Length != 64) throw new InvalidDataException("GitHub states no checksum for this release, so the download cannot be checked. Nothing was changed.");
-        string self = Environment.ProcessPath ?? throw new InvalidOperationException("Cannot locate the launcher executable.");
+        if (string.IsNullOrEmpty(r.DownloadUrl)) throw new InvalidOperationException("This release doesn't include SWGBModern.exe.");
+        if (r.Sha256.Length != 64) throw new InvalidDataException("GitHub didn't provide a checksum for this release, so the download can't be verified. Nothing was changed.");
+        string self = Environment.ProcessPath ?? throw new InvalidOperationException("Could not find the launcher executable.");
         string dir = Path.GetDirectoryName(self)!;
         string tmp = Path.Combine(dir, "SWGBModern.update.tmp");
         using (var http = Http())
@@ -122,7 +122,7 @@ public static class Updater
         if (!got.Equals(r.Sha256, StringComparison.OrdinalIgnoreCase))
         {
             try { File.Delete(tmp); } catch { }
-            throw new InvalidDataException("The downloaded file is damaged (its checksum does not match the release). Nothing was changed; please try again.");
+            throw new InvalidDataException("The download is corrupted. Nothing was changed. Please try again.");
         }
         string old = self + ".old";
         if (File.Exists(old)) File.Delete(old);

@@ -39,11 +39,11 @@ public sealed class EfSettings
     {
         var l = new List<EfConflict>();
         if (Get(WindowMode) is > 0)
-            l.Add(new("Window Mode is on", "The game closes again while starting: both EF and SWGB Modern would replace its display. For a window, use this launcher's Display tab.", true));
+            l.Add(new("Window Mode is on", "The game will close on startup. To play in a window, use the Display tab in this launcher instead.", true));
         if (FilesBroken)
-            l.Add(new("EF's converted picture files are missing or empty", "The game stops with an error about graphics. EF can make them again, which takes about 10 seconds at the next start.", true));
+            l.Add(new("Some of EF's converted graphics files are missing or empty", "The game will show a graphics error. EF can create the files again, which takes about 10 seconds on the next launch.", true));
         if (hdText && Get(OwnText) is > 0)
-            l.Add(new("Alternative Text Rendering is on", "It takes the place of SWGB Modern's HD text, which then does nothing.", false));
+            l.Add(new("Alternative Text Rendering is on", "HD text in SWGB Modern has no effect while this is on.", false));
         return l;
     }
 

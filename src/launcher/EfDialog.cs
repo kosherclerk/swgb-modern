@@ -26,13 +26,13 @@ public sealed class EfDialog : Window
         };
 
         var p = new StackPanel { Margin = new Thickness(18) };
-        p.Children.Add(Line(conflicts.Count == 0 ? "Nothing in Expanding Fronts' settings clashes with SWGB Modern." : "Some of Expanding Fronts' settings clash with SWGB Modern:", null, FontWeights.SemiBold));
+        p.Children.Add(Line(conflicts.Count == 0 ? "Your Expanding Fronts settings work with SWGB Modern." : "Some Expanding Fronts settings conflict with SWGB Modern:", null, FontWeights.SemiBold));
         foreach (var c in conflicts)
         {
             p.Children.Add(Line("•  " + c.Title, "Accent", FontWeights.SemiBold, 10));
             p.Children.Add(Line(c.Why, "Muted", null, 2));
         }
-        p.Children.Add(Line("Choose a preset:", null, FontWeights.SemiBold, 16));
+        p.Children.Add(Line("What would you like to do?", null, FontWeights.SemiBold, 16));
         void Option(EfPreset v, string title, string text)
         {
             var body = new StackPanel();
@@ -43,10 +43,10 @@ public sealed class EfDialog : Window
             p.Children.Add(r);
         }
         if (conflicts.Count == 0) Preset = EfPreset.Widescreen;
-        if (conflicts.Count > 0) Option(EfPreset.Fix, "Fix only what clashes (recommended)", "Everything else stays as you set it in EF's Configurator.");
-        Option(EfPreset.Widescreen, "Widescreen", $"Fixes what clashes, and sets EF to {resolution} and 60 FPS.");
-        Option(EfPreset.EfText, "Use EF's own text", "EF's Alternative Text Rendering instead of HD text, which is switched off here for all versions of the game.");
-        p.Children.Add(Line("These are the settings of EF's Configurator, shared by every copy of Expanding Fronts on this PC. You can put the old ones back with 'EF settings...' on the Play tab.", "Muted", null, 14));
+        if (conflicts.Count > 0) Option(EfPreset.Fix, "Fix the conflicts only (recommended)", "Your other settings won't change.");
+        Option(EfPreset.Widescreen, "Widescreen at 60 fps", $"Fixes any conflicts and sets EF to {resolution} and 60 FPS.");
+        Option(EfPreset.EfText, "Use EF's text rendering", "Turns on Alternative Text Rendering in EF and turns off HD text in SWGB Modern for all games.");
+        p.Children.Add(Line("This changes the settings in EF's Configurator for every copy of Expanding Fronts on this PC. To undo it, click 'EF settings...' on the Play tab.", "Muted", null, 14));
 
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
         void Add(string text, EfAnswer a, bool main = false, bool cancel = false)
@@ -57,7 +57,7 @@ public sealed class EfDialog : Window
         }
         Add(starting ? "Apply and play" : "Apply", EfAnswer.Apply, main: true);
         if (starting) Add("Play without changes", EfAnswer.Leave);
-        if (canUndo && !starting) Add("Put old settings back", EfAnswer.Undo);
+        if (canUndo && !starting) Add("Restore previous settings", EfAnswer.Undo);
         Add("Cancel", EfAnswer.Cancel, cancel: true);
         p.Children.Add(row);
         Content = p;

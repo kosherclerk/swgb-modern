@@ -17,8 +17,8 @@ static void CheckEfWindowMode() {
     if (DetectExe() != GameExe::ExpandingFronts || !GetModuleHandleW(L"wndmode.dll")) return;
     LOG("Expanding Fronts' Window Mode is on: it cannot work together with this ddraw.dll");
     const int r = MessageBoxW(nullptr,
-        L"Expanding Fronts' own \"Window Mode\" does not work together with SWGB Modern: the game would close right away.\n\n"
-        L"Turn it off now? Then start the game again. SWGB Modern can show the game in a window itself (Display tab of its launcher).",
+        L"Expanding Fronts' \"Window Mode\" doesn't work with SWGB Modern and would make the game close on startup.\n\n"
+        L"Do you want to turn it off? You will need to start the game again afterwards. To play in a window, use the Display tab in the SWGB Modern launcher instead.",
         L"SWGB Modern", MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
     if (r != IDYES) return;
     const DWORD off = 0;
