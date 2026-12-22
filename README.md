@@ -47,7 +47,6 @@ The mod is two DLLs and a settings file next to the game, so it also works when 
 
 **Optional enhancements** (off in the *Faithful* profile, on in *Enhanced*)
 - **HD text**: interface text drawn at your screen's resolution, with the original layout.
-- **Alternative text rendering** (instead of HD text; in neither profile): smoothed letters in the game's own resolution, part of its picture. It costs no extra CPU.
 - **Smooth fog of war**: evenly darkened instead of a black checkerboard.
 - **Mouse-wheel zoom** (separate switch): the battlefield from 125% down to 60%, while the panel keeps its size. Zooming out costs more CPU, because the game draws a larger battlefield.
 
@@ -98,7 +97,7 @@ Before copying, `.drs` and `genie*.dat` files are checked: files made for Age of
 |---|---|
 | [Settings](docs/Settings.md) | every key of `SWGBModern.ini`, and diagnostics |
 | [Performance](docs/Performance.md) | the comparison with cnc-ddraw and how it was measured |
-| [How it works](docs/HowItWorks.md) | rendering, engine patches, HD text and alternative text, multiplayer safety |
+| [How it works](docs/HowItWorks.md) | rendering, engine patches, HD text, multiplayer safety |
 | [Colour pipeline](docs/ColorPipeline.md) | how the engine draws, with addresses |
 | [Expanding Fronts](docs/ExpandingFronts.md) | how it is built and how it runs with this mod |
 | [Building and testing](docs/Development.md) | tools, build commands, test suite |

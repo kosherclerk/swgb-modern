@@ -1,13 +1,13 @@
 """Technology tree: while it scrolls, every picture must be a part of the tree
 as it looks at rest - no torn pieces, no texts left behind or missing.
 Without zoom only: scaled by a fraction, no picture is another one shifted.
-usage: techtree.py <text: 0 original, 1 HD, 2 alternative>"""
+usage: techtree.py <hdtext 0|1>"""
 import sys
 from gamelib import *
 
 hd = int(sys.argv[1])
 bad = []
-with Session(Enhancements__HDText=int(hd == 1), Enhancements__AltText=int(hd == 2), Zoom__Enabled=0) as s:
+with Session(Enhancements__HDText=hd, Zoom__Enabled=0) as s:
     s.campaign()
     key(0x71); time.sleep(1.2)                                  # F2
     first = grab(); first.save('tree_%d.png' % hd)

@@ -59,7 +59,6 @@ Filter, scaling, window mode, VSync and the frame limit apply as soon as the fil
 | Key | Default | Meaning |
 |---|---|---|
 | `HDText` | `0` | HD text: interface text redrawn sharp at the screen resolution, same layout as the original |
-| `AltText` | `0` | Alternative text rendering: smoothed letters in the game's own resolution, drawn into its picture. With `HDText=1` it does nothing; with both `0` the game's original letters are shown |
 | `SmoothFog` | `0` | fog of war: full detail, evenly darkened instead of a black checkerboard |
 | `FogBrightness` | `73` | fogged areas: percent of normal brightness |
 

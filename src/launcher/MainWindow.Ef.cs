@@ -16,7 +16,7 @@ public partial class MainWindow
         try
         {
             var ef = new EfSettings(dir);
-            var conflicts = ef.Conflicts(_vm.HdText || _vm.AltText);
+            var conflicts = ef.Conflicts(_vm.HdText);
             if (starting && conflicts.Count == 0) return true;
             var (w, h) = _vm.EffectiveResolution();
             var dlg = new EfDialog(this, conflicts, $"{w}x{h}", starting, _vm.Prefs.EfBefore is { Count: > 0 });
@@ -31,9 +31,10 @@ public partial class MainWindow
                     _vm.Status = "Expanding Fronts has its old settings back.";
                     break;
                 case EfAnswer.Apply:
-                    var old = ef.Apply(dlg.Preset, _vm.HdText || _vm.AltText, w, h);
+                    var old = ef.Apply(dlg.Preset, _vm.HdText, w, h);
                     var kept = _vm.Prefs.EfBefore ??= new();
                     foreach (var (n, v) in old) kept.TryAdd(n, v);      // the player's own values, not those of an earlier preset
+                    if (dlg.Preset == EfPreset.EfText) _vm.HdText = false;
                     _vm.Status = "Expanding Fronts' settings changed.";
                     break;
             }

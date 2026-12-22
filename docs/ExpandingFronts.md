@@ -25,7 +25,7 @@ The first program of EF to be opened, the game or the Configurator, shows "Prepa
 
 EF's *Alternative Text Rendering* puts jumps into Windows' own `TextOutA`, `DrawTextA`, `GetTextExtentPoint32A` and their wide versions, and draws with DirectWrite instead, **into the game's own picture, in the game's resolution**. From then on a text is ordinary pixels: when the game scrolls, darkens or covers it, that happens to the text as to everything else. Nothing has to be tracked, so nothing can be left behind.
 
-HD text keeps the letters out of the picture and draws them over it in the screen's resolution. It is sharper wherever the picture is enlarged (in the 800x600 menus always), but the mod has to work out what is left of every text in each frame, and mistakes there are the leftovers and cut letters of earlier versions. The two are the same size when the game runs in the monitor's own resolution. SWGB Modern has its own version of EF's way as the second text option, *Alternative text rendering*, for every version of the game ([how it works](HowItWorks.md#alternative-text-rendering)). It uses no code of EF's and smooths in grey, so letters have no coloured edges.
+HD text keeps the letters out of the picture and draws them over it in the screen's resolution. It is sharper wherever the picture is enlarged (in the 800x600 menus always), but the mod has to work out what is left of every text in each frame, and mistakes there are the leftovers and cut letters of earlier versions. The two are the same size when the game runs in the monitor's own resolution. So there is no code of EF's to take over that would make HD text simpler; whoever prefers EF's way can choose it (below).
 
 ## Measured on this machine (4K monitor at 150%, RX 9070 XT)
 
@@ -69,7 +69,7 @@ These are from EF's own troubleshooting section:
 | EF setting | With SWGB Modern |
 |---|---|
 | Window Mode | Has to be off. `wndmode.dll` hooks DirectDraw a second time and the game ends while starting. Started without the launcher, the mod says so and offers to turn it off. |
-| Alternative Text Rendering | SWGB Modern's own text option (HD text or alternative text rendering) does nothing while it is on. The launcher offers to turn it off. |
+| Alternative Text Rendering | HD text does nothing while it is on. Use one of the two. |
 | Resolution patch, 60 FPS, Large Text, Alternative Chat Box, fog patterns, Delink System Volume, Keydown Object Hotkeys | Work together (each tried on its own, with HD text on). |
 
 - SWGB Modern recognises EF by the `.patch` section, so a renamed `battlegrounds_x1.exe` (the GameRanger setup) is still detected. Under EF it applies only the renderer, audio, input, DPI and volume layers, and reads (never changes) the engine's screen and pause state for the mouse lock and the menu on Alt+Tab. EF's own engine patches stay in charge.
@@ -77,5 +77,5 @@ These are from EF's own troubleshooting section:
 
 ## EF ideas not adopted (yet)
 
-- Keydown object hotkeys, the large-maps (640×640) experiment, scenario-editor unlocks and autosave, and EF's content and AI fixes. These are either game-content changes or need deeper engine work with multiplayer-sync risk.
+- Keydown object hotkeys, DirectWrite text, the large-maps (640×640) experiment, scenario-editor unlocks and autosave, and EF's content and AI fixes. These are either game-content changes or need deeper engine work with multiplayer-sync risk.
 - Changing the multiplayer turn length. The world update step (above) only acts in single player; in a network game the communication layer sets every step.

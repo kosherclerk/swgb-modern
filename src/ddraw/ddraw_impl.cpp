@@ -4,7 +4,6 @@
 #include "zoom.h"
 #include "patches.h"
 #include "textoverlay.h"
-#include "textsmooth.h"
 #include <immintrin.h>
 #include "presenter.h"
 #include "window.h"
@@ -232,7 +231,6 @@ DDSurface::~DDSurface() {
         if (g_shift.s == this) g_shift.s = nullptr;
     }
     TextOverlay::Forget(this);
-    TextSmooth::Forget(this);
     if (pal_) pal_->Release();
     if (clipper_) clipper_->Release();
     if (dc_) { if (oldBmp_) SelectObject(dc_, oldBmp_); DeleteDC(dc_); }
@@ -431,7 +429,6 @@ HRESULT DDSurface::Blt(LPRECT dstRect, LPDIRECTDRAWSURFACE srcI, LPRECT srcRect,
                 key = {true, (uint8_t)src->srcKeyLo_, (uint8_t)src->srcKeyHi_};
             }
             if (key.hi < key.lo) key.hi = key.lo;
-            src->copiedKey_ = key.on ? key.lo : -1;
             bool mirLR = fx && (flags & DDBLT_DDFX) && (fx->dwDDFX & DDBLTFX_MIRRORLEFTRIGHT);
             bool mirUD = fx && (flags & DDBLT_DDFX) && (fx->dwDDFX & DDBLTFX_MIRRORUPDOWN);
             bool plain = !stretch && !key.on && !mirLR && !mirUD;

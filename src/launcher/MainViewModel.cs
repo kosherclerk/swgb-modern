@@ -297,11 +297,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
     public bool EnhSmooth { get => GameFps > 20; set { GameFps = value ? 60 : 20; MinimapMs = value ? 100 : 333; On(); } }
     public bool EnhFilter { get => Filter != "nearest"; set { Filter = value ? "sharp" : "nearest"; On(); } }
-    private bool _hdText, _altText, _playIntro = true, _smoothFog;
+    private bool _hdText, _playIntro = true, _smoothFog;
     public bool SmoothFog { get => _smoothFog; set => Set(ref _smoothFog, value); }
-    // One or the other; neither is the game's own letters.
-    public bool HdText { get => _hdText; set { Set(ref _hdText, value); if (value) AltText = false; } }
-    public bool AltText { get => _altText; set { Set(ref _altText, value); if (value) HdText = false; } }
+    public bool HdText { get => _hdText; set => Set(ref _hdText, value); }
     public bool PlayIntro { get => _playIntro; set => Set(ref _playIntro, value); }
     private bool _generating;
     public bool Generating { get => _generating; set { Set(ref _generating, value); On(nameof(NotGenerating)); } }
@@ -313,7 +311,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         EnhWidescreen = enhanced;
         EnhSmooth = enhanced;
         Filter = enhanced ? "sharp" : "nearest";
-        AltText = false;
         HdText = enhanced;
         SmoothFog = enhanced;
         PanelStyle = "stretch";
@@ -388,8 +385,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         AudioEnabled = ini.GetBool("Audio", "Enabled", true);
         Log = ini.GetBool("Debug", "Log", false);
         Diagnostics = ini.GetBool("Debug", "Diagnostics", false);
-        AltText = ini.GetBool("Enhancements", "AltText", false);
-        HdText = ini.GetBool("Enhancements", "HDText", false);   // goes first, as in the game
+        HdText = ini.GetBool("Enhancements", "HDText", false);
         SmoothFog = ini.GetBool("Enhancements", "SmoothFog", false);
         PlayIntro = ini.GetBool("Video", "PlayIntro", true);
         foreach (var n in new[] { nameof(EnhWidescreen), nameof(EnhSmooth), nameof(EnhFilter), nameof(ProfileText) }) On(n);
@@ -457,7 +453,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ini.Set("Debug", "Log", Log || Diagnostics);
         ini.Set("Debug", "Diagnostics", Diagnostics);
         ini.Set("Enhancements", "HDText", HdText);
-        ini.Set("Enhancements", "AltText", AltText);
         ini.Set("Enhancements", "SmoothFog", SmoothFog);
         ini.Set("Video", "PlayIntro", PlayIntro);
         ini.Set("Debug", "CrashDumps", CrashDumps);
