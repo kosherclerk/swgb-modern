@@ -60,6 +60,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (EqualityComparer<T>.Default.Equals(field, value)) return false;
         field = value;
         On(n);
+        if (n is nameof(ResolutionMode)) On(nameof(EnhWidescreen));
+        if (n is nameof(GameFps)) On(nameof(EnhSmooth));
+        if (n is nameof(ResolutionMode) or nameof(GameFps) or nameof(HdText) or nameof(SmoothFog)) On(nameof(ProfileText));
         if (n is nameof(ResolutionMode) or nameof(SelectedScale) or nameof(CustomWidth) or nameof(CustomHeight)) On(nameof(ResolutionSummary));
         return true;
     }
@@ -164,7 +167,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (g == SelectedGame) RulesCode = code;
     }
     private bool _modBusy;
-    public bool ModBusy { get => _modBusy; set { Set(ref _modBusy, value); On(nameof(ModIdle)); } }
+    public bool ModBusy { get => _modBusy; set { Set(ref _modBusy, value); On(nameof(ModIdle)); On(nameof(CanInstall)); On(nameof(CanUninstall)); } }
     public bool ModIdle => !ModBusy;
     private double _modProgress;
     public double ModProgress { get => _modProgress; set => Set(ref _modProgress, value); }
@@ -193,10 +196,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _status = "";
     public string Status { get => _status; set => Set(ref _status, value); }
     private string _installState = "";
+    /// <summary>There is something to uninstall.</summary>
+    public bool IsInstalled => GameDir != null && new Installer(GameDir).State() != InstallState.NotInstalled;
+    public bool CanInstall => ModIdle && GameDir != null;
+    public bool CanUninstall => ModIdle && IsInstalled;
     public string InstallStateText { get => _installState; set => Set(ref _installState, value); }
     public string Version => "v" + Installer.Version;
     public string DirectPlayText => SystemInfo.DirectPlayInstalled() ? "Installed" : "Not installed (only needed for LAN and IP games)";
     public bool DirectPlayMissing => !SystemInfo.DirectPlayInstalled();
+    public void DirectPlayChanged() { On(nameof(DirectPlayText)); On(nameof(DirectPlayMissing)); }
 
     // display
     private string _renderer = "auto", _mode = "borderless", _scaleMode = "aspect", _filter = "nearest";
@@ -311,10 +319,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Prefs.Profile = name;
         foreach (var n in new[] { nameof(EnhWidescreen), nameof(EnhSmooth), nameof(ProfileText) }) On(n);
     }
-    public string ProfileText => Prefs.Profile switch
+    // from the options themselves: they can be changed one by one after choosing a profile
+    public string ProfileText => (EnhWidescreen, EnhSmooth, HdText, SmoothFog) switch
     {
-        "faithful" => "Faithful (original look with compatibility fixes)",
-        "enhanced" => "Enhanced (widescreen, 60 fps, HD text and smooth fog)",
+        (false, false, false, false) => "Faithful (original look with compatibility fixes)",
+        (true, true, true, true) => "Enhanced (widescreen, 60 fps, HD text and smooth fog)",
         _ => "Custom",
     };
 
@@ -348,8 +357,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public void Reload()
     {
         RefreshGames(Prefs.LastGame);
-        if (GameDir == null) { Status = "Game not found. Select its folder."; InstallStateText = ""; return; }
-        var ini = new IniFile(IniPath);
+        if (GameDir == null) { Status = "Game not found. Select its folder."; InstallStateText = ""; On(nameof(CanInstall)); On(nameof(CanUninstall)); return; }
+        Load(new IniFile(IniPath));
+        RefreshInstallState();
+    }
+
+    private void Load(IniFile ini)
+    {
         Renderer = Pick(Renderers, ini.GetString("Display", "Renderer", "auto"), "auto");
         Mode = Pick(Modes, ini.GetString("Display", "Mode", "borderless"), "borderless");
         ScaleMode = Pick(ScaleModes, ini.GetString("Display", "ScaleMode", "aspect"), "aspect");
@@ -383,7 +397,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         PlayIntro = ini.GetBool("Video", "PlayIntro", true);
         foreach (var n in new[] { nameof(EnhWidescreen), nameof(EnhSmooth), nameof(ProfileText) }) On(n);
         CrashDumps = ini.GetBool("Debug", "CrashDumps", true);
-        RefreshInstallState();
     }
 
     private static string Pick(List<Choice> list, string value, string def) =>
@@ -396,12 +409,27 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             InstallState.Installed => "Installed and up to date",
             InstallState.Outdated => "Installed. An update will be applied when you click Play.",
-            InstallState.Damaged => "Some files were changed. Click Install / Repair to fix them.",
-            _ => "Not installed yet. It will be installed when you click Play.",
+            InstallState.Damaged => "Some of the mod's files were changed or are missing. Click Install / Repair or Play to fix them.",
+            _ => "Not installed. It will be installed when you click Play.",
         };
+        On(nameof(CanInstall)); On(nameof(CanUninstall));
     }
 
-    public void SaveAll()
+    /// <summary>Everything on the tabs back to the defaults. Not saved yet.</summary>
+    public void ResetSettings()
+    {
+        var ini = IniFile.FromText(IniPath, Installer.Payload(Installer.IniName) is { } def ? System.Text.Encoding.UTF8.GetString(def) : "");
+        Load(ini);
+        ResolutionMode = "auto";
+        Prefs.Scale = 0; SelectedScale = null;
+        var (w, h, _) = SystemInfo.PrimaryMonitor();
+        NativeRes = $"{w}x{h}";
+        RebuildScales();
+        LargeAddressAware = false; CloseOnPlay = false; CheckUpdates = true;
+    }
+
+    /// <summary>closing: don't put a settings file into a game the mod isn't installed in (or was just removed from).</summary>
+    public void SaveAll(bool closing = false)
     {
         Prefs.GameDir = GameDir;
         Prefs.LastGame = SelectedGame?.Key ?? Prefs.LastGame;
@@ -410,7 +438,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Prefs.NativeW = nw; Prefs.NativeH = nh;
         Prefs.Scale = SelectedScale?.Scale ?? 0;
         Prefs.Save();
-        if (GameDir == null) return;
+        if (GameDir == null || closing && !File.Exists(IniPath) && !IsInstalled) return;
         var ini = new IniFile(IniPath);
         if (!File.Exists(IniPath) && Installer.Payload(Installer.IniName) is { } def)
             ini = IniFile.FromText(IniPath, System.Text.Encoding.UTF8.GetString(def));

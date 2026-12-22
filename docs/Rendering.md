@@ -45,7 +45,7 @@ The order matters. Filters blend neighboring pixels, and blending palette indice
 
 All GPU renderers share the same code for Bicubic and Lanczos, found in [`upscale.inc`](../src/ddraw/shaders/upscale.inc).
 
-When you zoom, the battlefield and the command panel are drawn separately so that the panel stays the same size.
+When you zoom, the battlefield and the command panel are drawn separately so that the panel stays the same size. The game draws its menus and windows as part of the battlefield, so the view goes to 100% while one is open.
 
 ## HD text
 

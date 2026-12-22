@@ -58,6 +58,16 @@ try
         inst.Uninstall(true);
         Check("... and works afterwards", Read(dd) == "another wrapper" && !Directory.Exists(P("Inst", "SWGBModern")));
 
+        inst.Install(); File.Delete(man);
+        Check("a lost manifest: shown as damaged", inst.State() == InstallState.Damaged);
+        inst.Uninstall(true);
+        Check("... and uninstalling still removes the mod and restores their DLL", Read(dd) == "another wrapper" && !File.Exists(P("Inst", "dsound.dll")) && inst.State() == InstallState.NotInstalled);
+        var cap = P("Inst", "SWGBModern", "captures", "one", "video.mp4");
+        inst.Install(); Text(cap, "x"); Text(P("Inst", Installer.IniName), "x"); inst.Uninstall(true);
+        Check("captures are kept with the settings", File.Exists(cap) && Directory.GetFileSystemEntries(P("Inst", "SWGBModern")).Length == 1 && File.Exists(P("Inst", Installer.IniName)));
+        inst.Uninstall(false);
+        Check("... or deleted with them", !Directory.Exists(P("Inst", "SWGBModern")) && !File.Exists(P("Inst", Installer.IniName)));
+
         var ini = P("Inst", "a.ini"); Text(ini, "[A]\r\n#x=1\r\nx=2 ; note\r\nmine=7\r\n");
         var i = new IniFile(ini); i.Set("A", "x", 5); i.Save();
         Check("settings: comments and own keys stay", Read(ini) == "[A]\r\n#x=1\r\nx=5   ; note\r\nmine=7\r\n" && !File.Exists(ini + ".new"));

@@ -27,7 +27,7 @@ public partial class MainWindow
         if (Inside(dlg.FolderName, _vm.GameDir)) { MessageBox.Show(this, "Select a folder outside the game folder.", "SWGB Modern"); return; }
         _vm.Prefs.ModsFolder = dlg.FolderName;
         _vm.ModsFolderChanged();
-        _vm.SaveAll();
+        Save();
     }
 
     private static bool Inside(string folder, string? parent) =>

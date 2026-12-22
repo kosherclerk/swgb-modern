@@ -27,7 +27,7 @@ public partial class MainWindow : Window
             if (Environment.GetCommandLineArgs().Contains("--updated"))
             {
                 Updater.CleanupAfterUpdate();
-                TryInstall(silent: true);
+                if (_vm.IsInstalled) TryInstall(silent: true);   // after Uninstall, only Play or Install puts it back
                 _vm.Status = $"Updated to {_vm.Version}.";
             }
             else
@@ -39,7 +39,7 @@ public partial class MainWindow : Window
             }
         };
         Closing += (_, e) => { if (_vm.ModBusy) { e.Cancel = true; _vm.Status = "A mod is still being copied. Wait for it to finish or cancel it on the Mods tab."; } };
-        Closing += (_, _) => { try { _vm.SaveAll(); } catch { } };
+        Closing += (_, _) => { try { _vm.SaveAll(closing: true); } catch { } };
     }
 
     private CancellationTokenSource? _convCts;
@@ -61,65 +61,69 @@ public partial class MainWindow : Window
         try { _vm.SaveAll(); } catch { }
     }
 
-    private void Save_Click(object sender, RoutedEventArgs e)
+    private void Save_Click(object sender, RoutedEventArgs e) { if (Save()) _vm.Status = "Settings saved."; }
+    private bool Save()
     {
-        try { _vm.SaveAll(); _vm.Status = "Settings saved."; }
-        catch (Exception ex) { Error("Could not save settings", ex); }
+        try { _vm.SaveAll(); return true; }
+        catch (Exception ex) { FileError("Could not save settings", ex); return false; }
     }
 
-    private bool TryInstall(bool silent)
+    /// <summary>Puts the mod's files where they are missing or out of date; repair: writes them again in any case.</summary>
+    private bool TryInstall(bool silent, bool repair = false)
     {
         if (_vm.GameDir == null) { if (!silent) MessageBox.Show(this, "Select the game folder first.", "SWGB Modern"); return false; }
         try
         {
             var inst = new Installer(_vm.GameDir);
-            if (inst.State() != InstallState.Installed) inst.Install();
+            if (repair || inst.State() != InstallState.Installed) inst.Install();
             _vm.SaveAll();
             if (_vm.SelectedGame?.Mod is { } mod)
             {
                 var own = new Installer(mod.Dir);
-                if (own.State() != InstallState.Installed) own.Install();
+                if (repair || own.State() != InstallState.Installed) own.Install();
                 _vm.CopySettingsTo(mod.Dir);
             }
             _vm.RefreshInstallState();
             if (!silent) _vm.Status = "SWGB Modern was installed.";
             return true;
         }
-        catch (UnauthorizedAccessException)
-        {
-            MessageBox.Show(this, "Windows blocked access to the game folder. If the game is in Program Files, run the launcher once as administrator or move the game to another folder.",
-                            "SWGB Modern", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-        catch (IOException ex) when (ex.HResult == unchecked((int)0x80070020))
-        {
-            MessageBox.Show(this, "The game is still running. Close it and try again.", "SWGB Modern");
-        }
-        catch (Exception ex) { Error("Installation failed", ex); }
+        catch (Exception ex) { FileError("Installation failed", ex); }
         return false;
     }
 
-    private void Install_Click(object sender, RoutedEventArgs e)
+    /// <summary>The two usual reasons in plain words, anything else as it is.</summary>
+    private void FileError(string what, Exception ex)
     {
-        if (_vm.GameDir == null) { TryInstall(false); return; }
-        try { new Installer(_vm.GameDir).Install(); _vm.SaveAll(); _vm.RefreshInstallState(); _vm.Status = "SWGB Modern was installed."; }
-        catch (Exception ex) { Error("Installation failed", ex); }
+        bool running = ex is IOException && ex.HResult == unchecked((int)0x80070020) ||
+                       ex is UnauthorizedAccessException && Process.GetProcesses().Any(p => p.ProcessName.StartsWith("battlegrounds", StringComparison.OrdinalIgnoreCase));
+        if (running)
+            MessageBox.Show(this, "The game is still running. Close it and try again.", "SWGB Modern");
+        else if (ex is UnauthorizedAccessException)
+            MessageBox.Show(this, "Windows blocked access to the game folder. If the game is in Program Files, run the launcher once as administrator or move the game to another folder.",
+                            "SWGB Modern", MessageBoxButton.OK, MessageBoxImage.Warning);
+        else Error(what, ex);
     }
+
+    private void Install_Click(object sender, RoutedEventArgs e) => TryInstall(silent: false, repair: true);
 
     private void Uninstall_Click(object sender, RoutedEventArgs e)
     {
         if (_vm.GameDir == null) return;
         var r = MessageBox.Show(this,
-            "This removes the mod and restores any files it replaced.\n\nDo you also want to delete your settings and crash dumps?\n\n" +
-            "Yes: delete everything\nNo: uninstall, but keep them\nCancel: don't uninstall",
+            "This removes the mod from the game folder and restores any files it replaced. The game, your saved games" +
+            (_vm.Games.Any(g => g.Mod != null) ? " and the versions on the Mods tab" : "") + " are not affected.\n\n" +
+            "Do you also want to delete the mod's settings, crash dumps and captures?\n\n" +
+            "Yes: uninstall and delete them\nNo: uninstall, but keep them\nCancel: don't uninstall",
             "Uninstall SWGB Modern", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         if (r == MessageBoxResult.Cancel) return;
         try
         {
             new Installer(_vm.GameDir).Uninstall(keepSettings: r == MessageBoxResult.No);
-            _vm.RefreshInstallState();
-            _vm.Status = "SWGB Modern was uninstalled. The game is back to its original state.";
+            if (r == MessageBoxResult.Yes) _vm.ResetSettings();
+            _vm.Status = "SWGB Modern was uninstalled. Clicking Play installs it again.";
         }
-        catch (Exception ex) { Error("Uninstall failed", ex); }
+        catch (Exception ex) { FileError("Uninstall failed", ex); }
+        _vm.RefreshInstallState();
     }
 
     private bool _starting;
@@ -187,7 +191,7 @@ public partial class MainWindow : Window
         var dir = GameLocator.Normalize(dlg.FolderName);
         if (dir == null) { MessageBox.Show(this, "The game wasn't found in this folder. Select the folder that contains battlegrounds_x1.exe or Battlegrounds.exe.", "SWGB Modern"); return; }
         _vm.GameDir = dir;
-        _vm.SaveAll();
+        Save();
     }
 
     private void OpenFolder_Click(object sender, RoutedEventArgs e) { if (_vm.GameDir != null) Shell(_vm.GameDir); }
@@ -215,10 +219,15 @@ public partial class MainWindow : Window
     {
         if (_vm.GameDir == null) return;
         if (MessageBox.Show(this, "Reset all settings to their defaults?", "SWGB Modern", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
-        var ini = Path.Combine(_vm.GameDir, Installer.IniName);
-        if (Installer.Payload(Installer.IniName) is { } def) File.WriteAllBytes(ini, def);
-        _vm.Reload();
-        _vm.Status = "Settings were reset.";
+        try
+        {
+            // the whole file: also the settings that only it has
+            if (Installer.Payload(Installer.IniName) is { } def) File.WriteAllBytes(Path.Combine(_vm.GameDir, Installer.IniName), def);
+            _vm.ResetSettings();
+            _vm.SaveAll();
+            _vm.Status = "Settings were reset.";
+        }
+        catch (Exception ex) { FileError("Could not reset the settings", ex); }
     }
 
     private async void DirectPlay_Click(object sender, RoutedEventArgs e)
@@ -232,6 +241,7 @@ public partial class MainWindow : Window
             _vm.Status = "Enabling DirectPlay...";
             if (p != null) await p.WaitForExitAsync();
             _vm.Status = SystemInfo.DirectPlayInstalled() ? "DirectPlay was enabled." : "DirectPlay could not be enabled.";
+            _vm.DirectPlayChanged();
         }
         catch (System.ComponentModel.Win32Exception) { _vm.Status = "Cancelled."; }
     }
@@ -335,7 +345,7 @@ public partial class MainWindow : Window
     private bool _updating;   // one check or download at a time: they write the same file
     private async Task CheckForUpdates(bool interactive)
     {
-        if (_updating) return;
+        if (_updating) { if (interactive) _vm.Status = "An update check or download is already in progress."; return; }
         _updating = true;
         try
         {

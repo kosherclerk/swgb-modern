@@ -53,4 +53,4 @@ If the game crashed, click *Open crash dumps* and attach the latest file too. Cr
 | `SWGBModern` | Captures, backups and converted videos |
 | `*.4gb.exe` | Copy of the game executable, if you use the 4 GB option |
 
-*Uninstall* on the Play tab removes these files and restores anything they replaced. It asks whether you want to keep your settings and crash dumps.
+*Uninstall* on the Play tab removes these files and restores anything they replaced. It asks whether you want to keep your settings, crash dumps and captures. Your saved games are never touched, and versions on the Mods tab keep their own copy of the mod.

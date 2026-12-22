@@ -71,6 +71,8 @@ Changes to the filter, scaling, window mode, VSync and frame rate limit apply as
 | `SnapAt100` | `1` | Stop at 100% when zooming past it |
 | `StepPct` | `10` | Zoom step per wheel notch, in percent |
 
+Zoom only works while you play. When you open a menu or a window such as the objectives, the view goes to 100% and the wheel does nothing. Your zoom comes back when you close it. While you type a chat message, the view stays as it is.
+
 ## [Video]
 
 | Key | Default | Meaning |

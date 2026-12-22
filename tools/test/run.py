@@ -17,7 +17,7 @@ offline = [('text layer, screens like the game', script('textlayer.sh', 500, 2, 
            ('sprite reader with damaged data', script('slpfuzz.sh', 10)),
            ('mod manager', ['dotnet', 'run', '--project', os.path.join(here, 'mods')])]
 ingame = [('random calls with sanitizers', script('sanitize.sh')), ('Vulkan validation', script('vkcheck.sh')), ('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', game('camera.py', 1)), ('zoom', game('zoom.py', 0)), ('zoom with HD text', game('zoom.py', 1)),
-          ('smooth fog while scrolling', game('fog.py')), ('HD text: databank, cards, scores', game('hdtext.py')), ('HD text: window while zooming', game('dialog.py')),
+          ('smooth fog while scrolling', game('fog.py')), ('HD text: databank, cards, scores', game('hdtext.py')), ('zoom and menus', game('dialog.py')),
           ('technology tree', game('techtree.py', 0)), ('technology tree, HD text', game('techtree.py', 1)),
           ('arrow keys', game('keys.py')), ('arrow keys, base game', game('keys.py', 'Battlegrounds.exe')),
           ('focus and screens', game('screens.py')), ('focus and screens with zoom, base game', game('screens.py', 'Battlegrounds.exe', 1)),

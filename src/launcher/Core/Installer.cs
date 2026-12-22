@@ -73,7 +73,7 @@ public sealed class Installer
     public InstallState State()
     {
         var m = LoadManifest();
-        if (m == null) return InstallState.NotInstalled;
+        if (m == null) return PayloadFiles.Any(f => IsOurs(Path.Combine(GameDir, f))) ? InstallState.Damaged : InstallState.NotInstalled;
         foreach (var (file, hash) in m.Files)
             if (ShaFile(Path.Combine(GameDir, file)) != hash) return InstallState.Damaged;
         foreach (var f in PayloadFiles)
@@ -111,26 +111,35 @@ public sealed class Installer
 
     public void Uninstall(bool keepSettings)
     {
-        var m = LoadManifest();
-        if (m != null)
+        // The manifest can be lost: our own DLLs are recognised without it, and
+        // whatever is in the backup folder is the player's.
+        var m = LoadManifest() ?? new Manifest();
+        foreach (var f in PayloadFiles.Union(m.Files.Keys))
         {
-            foreach (var (f, hash) in m.Files)
-            {
-                var p = Path.Combine(GameDir, Path.GetFileName(f));   // names only: the manifest is a plain file
-                // Not deleted quietly: with the game running it stays, and the backup would be lost below.
-                if (File.Exists(p) && (IsOurs(p) || ShaFile(p) == hash)) File.Delete(p);
-            }
-            foreach (var g in m.Generated) TryDelete(Path.Combine(GameDir, Path.GetFileName(g)));
-            foreach (var b in m.BackedUp)
-            {
-                var src = Path.Combine(BackupDir, Path.GetFileName(b));
-                var to = Path.Combine(GameDir, Path.GetFileName(b));
-                if (File.Exists(src) && !IsOurs(src) && !File.Exists(to)) File.Copy(src, to);
-            }
+            var p = Path.Combine(GameDir, Path.GetFileName(f));   // names only: the manifest is a plain file
+            // Not deleted quietly: with the game running it stays, and the backup would be lost below.
+            if (File.Exists(p) && (IsOurs(p) || ShaFile(p) == m.Files.GetValueOrDefault(f))) File.Delete(p);
+        }
+        foreach (var g in m.Generated) TryDelete(Path.Combine(GameDir, Path.GetFileName(g)));
+        foreach (var b in PayloadFiles.Union(m.BackedUp))
+        {
+            var src = Path.Combine(BackupDir, Path.GetFileName(b));
+            var to = Path.Combine(GameDir, Path.GetFileName(b));
+            if (File.Exists(src) && !IsOurs(src) && !File.Exists(to)) File.Copy(src, to);
         }
         foreach (var f in new[] { "SWGBModern.log", "SWGBModern_frame.bmp", "SWGBModern.start" }) TryDelete(Path.Combine(GameDir, f));
         if (!keepSettings) TryDelete(Path.Combine(GameDir, IniName));
-        try { if (Directory.Exists(ModDir)) Directory.Delete(ModDir, true); } catch { }
+        try
+        {
+            if (Directory.Exists(ModDir))
+            {
+                foreach (var f in Directory.GetFiles(ModDir)) File.Delete(f);
+                foreach (var d in Directory.GetDirectories(ModDir))
+                    if (!keepSettings || !Path.GetFileName(d).Equals("captures", StringComparison.OrdinalIgnoreCase)) Directory.Delete(d, true);
+                if (!Directory.EnumerateFileSystemEntries(ModDir).Any()) Directory.Delete(ModDir);
+            }
+        }
+        catch { }
         try { var cd = Path.Combine(GameDir, "CrashDumps"); if (Directory.Exists(cd) && !keepSettings) Directory.Delete(cd, true); } catch { }
     }
 

@@ -32,6 +32,10 @@ bool Splits(int w, int h);
 int PanelH();        // bottom panel rows (same in both)
 // current zoom (1 = original scale, < 1 zoomed out); animated towards the target
 float Current();
+// A menu or dialog is over the battlefield: the wheel does nothing and the view
+// goes to 100%, or its buttons could end up behind the panel. Closing it brings
+// the player's zoom back. keepView: only the wheel is off (the chat line).
+void SetMenu(bool open, bool keepView);
 // wheel: +1 per notch towards zooming in, -1 out; returns true if consumed
 bool OnWheel(int notches);
 // advance the animation; true while it is still moving

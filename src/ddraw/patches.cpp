@@ -471,6 +471,7 @@ void TrackScreen() {
     snprintf(last, sizeof(last), "%s", name);
     snprintf(lastDialog, sizeof(lastDialog), "%s", dialog);
     LOG("screen: %s%s%s", last, *dialog ? " / " : "", lastDialog);
+    Zoom::SetMenu(!OnBattlefield(), strcmp(lastDialog, "Send Quick Message Dialog") == 0);
     if (strcmp(name, "Game Screen") == 0) Zoom::SetWhole(false);
     else if (strcmp(name, "One Button Tech Tree Screen") == 0 || strcmp(name, "Status Screen") == 0) Zoom::SetWhole(true);
 }

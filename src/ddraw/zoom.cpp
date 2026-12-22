@@ -17,6 +17,8 @@ double g_holdUntil = 0;            // detent: notches before this time are ignor
 // The zoom is animated in log space (every notch looks the same size) with
 // time-based easing, independent of the frame rate.
 volatile float g_z = 1, g_target = 1;
+bool g_menu = false;               // see SetMenu
+float g_kept = 1;                  // the player's zoom while a menu is open
 double g_lastAnim = 0;
 double g_lastChange = -100;
 
@@ -60,8 +62,16 @@ int Zoom::InternalH() { return g_ih; }
 int Zoom::PanelH() { return kPanel; }
 float Zoom::Current() { return g_on ? g_z : 1.0f; }
 
+void Zoom::SetMenu(bool open, bool keepView) {
+    if (!g_on) return;
+    if (!g_menu) g_kept = g_target;
+    g_menu = open;
+    g_target = open && !keepView ? 1.0f : g_kept;
+}
+
 bool Zoom::OnWheel(int notches) {
     if (!g_on || !notches) return false;
+    if (g_menu) return true;
     double now = Seconds();
     if (now < g_holdUntil) return true;     // resting at 100%
     float from = g_target;
