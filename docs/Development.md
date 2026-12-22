@@ -18,12 +18,16 @@ You need:
 
 ```bash
 python tools/test/run.py quick   # under a minute, doesn't need the game
-python tools/test/run.py all     # about 15 minutes, takes over your mouse and screen
+python tools/test/run.py all     # about 20 minutes, takes over your mouse and screen
+python tools/test/run.py changed # quick, plus the game tests for the files you changed
+python tools/test/run.py fog     # only the tests with this word in their name
+python tools/test/run.py failed  # only the tests that failed last time
+python tools/test/run.py ef      # only the Expanding Fronts part, about 5 minutes
 ```
 
 **`quick`** runs the DLLs against a small stand-in for the game whose correct output is known. It covers maps, fog, scrolling, panels and overlapping text. It also feeds corrupted data to the sprite reader, tests the mod manager on a fake game folder and checks that failing renderers get disabled.
 
-**`all`** also runs the real game. It expects a copy in `../Game`, or in the folder set in `SWGB_GAME`, and restores its files afterwards. It covers:
+**`all`** also runs the real game. It expects a copy in `../Game`, or in the folder set in `SWGB_GAME`, and restores its files afterwards. It also tests Expanding Fronts and fails if there is no copy of it in `../_test_ef/Game`. Your EF settings are restored afterwards. It covers:
 
 - smooth scrolling, zoom and smooth fog
 - HD text in the Databank, the technology tree, the score display and the Objectives window

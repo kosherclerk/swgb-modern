@@ -218,18 +218,33 @@ std::string FitScreenArt(const uint8_t* data, size_t size, int W, int H) {
 }
 
 // Technology tree: the art drawn behind the rows (152 pixels wide columns, one
-// set per original height) stretched to the height the rows are spaced for.
+// set per original height) in the height the rows are spaced for. Up to 1200 lines
+// it is stretched. Further than that the numbers look odd, so it is made longer
+// instead: each of its four bands (256 lines) has scan lines that repeat every 7
+// lines, with nothing else on them, above its number (from line 44) and below it
+// (from line 200). More of those are put in.
+int TreeRow(int y, int to) {
+    enum { kBand = 256, kPeriod = 7, kAbove = 44, kBelow = 200, kNumberEnd = 157 };
+    int band = std::min(3, y * 4 / to);
+    const int top = (band * to + 3) / 4, height = ((band + 1) * to + 3) / 4 - top, more = height - kBand;
+    // the engine writes "1st Tech Level" 0.55 down the band: the number ends above it
+    const int above = std::max(0, std::min(more, height * 55 / 100 - 10 - kNumberEnd)) / kPeriod * kPeriod;
+    y -= top;
+    if (y >= kAbove) y = y < kAbove + above ? kAbove + (y - kAbove) % kPeriod : y - above;
+    if (y >= kBelow) y = y < kBelow + more - above ? kBelow + (y - kBelow) % kPeriod : y - (more - above);
+    return band * kBand + y;
+}
 bool IsTreeArt(uint32_t id) { return id == 50341 || id == 50342; }
 std::string FitTreeArt(const uint8_t* data, size_t size, int H) {
     std::vector<SlpFrame> fr;
     if (!SlpDecode(data, size, fr)) return std::string();
-    const int from = H < 1024 ? 768 : 1024, to = Resources::TechTreeHeight(H);
+    const int from = H < 1024 ? 768 : 1024, to = H;
     for (SlpFrame& f : fr) {
         if (f.w != 152 || f.h != from) continue;
         SlpFrame n;
         n.w = f.w; n.h = to; n.hx = f.hx; n.hy = f.hy * to / from;
         n.px.resize((size_t)n.w * n.h);
-        for (int y = 0; y < to; y++) memcpy(&n.at(0, y), &f.at(0, (2 * y + 1) * from / (2 * to)), n.w * sizeof(int16_t));
+        for (int y = 0; y < to; y++) memcpy(&n.at(0, y), &f.at(0, to > 1200 ? TreeRow(y, to) : (2 * y + 1) * from / (2 * to)), n.w * sizeof(int16_t));
         f = n;
     }
     return SlpEncode(fr);
@@ -320,9 +335,6 @@ void* __fastcall ResGetHook(uint32_t type, uint32_t id, int* allocFlag, int* siz
 }
 
 } // namespace
-
-// The art looks odd stretched much further than to 1200 lines.
-int Resources::TechTreeHeight(int H) { return std::min(H, 1200); }
 
 bool Resources::Install(uintptr_t getter, uintptr_t gameFree, uintptr_t gameMalloc, const uint8_t* prologue, size_t prologueLen, int W, int H, int PW,
                         std::initializer_list<uint32_t> layoutIds) {

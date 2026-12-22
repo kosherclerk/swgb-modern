@@ -9,7 +9,7 @@ public sealed record EfConflict(string Title, string Why, bool Stops);
 public enum EfPreset
 {
     Fix,          // only what clashes
-    Widescreen,   // also EF's resolution as chosen in this launcher, and 60 FPS
+    Widescreen,   // also this mod's widescreen and zoom instead of EF's resolution patch, and 60 FPS
     EfText,       // EF's own text drawing instead of this mod's HD text
 }
 
@@ -20,8 +20,7 @@ public enum EfPreset
 public sealed class EfSettings
 {
     public const string DefaultKey = @"Software\LucasArts Entertainment Company LLC\Star Wars Galactic Battlegrounds: Expanding Fronts\Configurator";
-    private const string WindowMode = "Window Mode", OwnText = "Alternative Text Rendering", Patch = "Resolution Patch Enabled",
-                         SizeX = "Screen Size X", SizeY = "Screen Size Y", AutoSize = "Auto Screen Size", Fps = "Enable FPS";
+    private const string WindowMode = "Window Mode", OwnText = "Alternative Text Rendering", Patch = "Resolution Patch Enabled", Fps = "Enable FPS";
     // On its first run (game or Configurator) EF makes these from the game's own
     // files, with its colours, and then writes "5" into Data\palette. With that
     // marker it never looks at them again, and without them it cannot start.
@@ -48,19 +47,19 @@ public sealed class EfSettings
     }
 
     /// <summary>Applies a preset; returns the values it replaced (null: was not set).</summary>
-    public Dictionary<string, int?> Apply(EfPreset preset, bool hdText, int width, int height)
+    public Dictionary<string, int?> Apply(EfPreset preset, bool hdText)
     {
         var want = new Dictionary<string, int> { [WindowMode] = 0 };
         if (preset == EfPreset.EfText) want[OwnText] = 1;
         else if (hdText) want[OwnText] = 0;
         if (preset == EfPreset.Widescreen)
         {
-            want[Patch] = 1; want[AutoSize] = 0; want[Fps] = 1;
-            want[SizeX] = Math.Max(1024, width); want[SizeY] = Math.Max(768, height);   // EF accepts nothing smaller
+            want[Patch] = 0;    // both write to the same places in the game: with EF's on, ddraw.dll leaves the size to EF
+            want[Fps] = 1;
         }
         var old = new Dictionary<string, int?>();
         foreach (var (n, v) in want)
-            if (Get(n) is var was && was != v && (was != null || v != 0)) old[n] = was;
+            if (Get(n) is var was && was != v && (was != null || v != 0 || n == Patch)) old[n] = was;
         Write(old.Keys.ToDictionary(n => n, n => (int?)want[n]));
         if (FilesBroken) File.Delete(Marker);
         return old;

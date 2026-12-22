@@ -1,6 +1,6 @@
 # Expanding Fronts
 
-Expanding Fronts (EF) is a community mod for Clone Campaigns with its own content and engine changes. SWGB Modern works alongside it. EF stays in charge of its engine changes, while SWGB Modern handles graphics, sound and input.
+Expanding Fronts (EF) is a community mod for Clone Campaigns with its own content and engine changes. SWGB Modern works alongside it. EF stays in charge of its engine changes, while SWGB Modern handles graphics, sound and input. Smooth fog works in EF, and so do the mod's widescreen and zoom if you turn off EF's own resolution patch.
 
 The information on this page is based on EF 1.5.5.
 
@@ -13,7 +13,18 @@ The easiest way is through the launcher:
 
 This gives EF its own copy of the game. Installing EF over your original game would replace two of its files, `win32.dll` and `MUSIC\Track02.ogg`.
 
-You can also set it up manually by copying `ddraw.dll`, `dsound.dll` and `SWGBModern.ini` next to `battlegrounds_x2.exe`. Set the game resolution in EF's Configurator.
+You can also set it up manually by copying `ddraw.dll`, `dsound.dll` and `SWGBModern.ini` next to `battlegrounds_x2.exe`.
+
+## Widescreen and zoom
+
+EF's resolution patch and SWGB Modern's widescreen change the same parts of the game, so only one of them can be active. EF's setting decides which one:
+
+| *Resolution patch* in EF's Configurator | Result |
+|---|---|
+| Off | SWGB Modern sets the resolution. Widescreen, zoom and the full-height technology tree work as they do in Clone Campaigns. |
+| On (EF's default) | EF sets the resolution and uses its own redrawn panel. Zoom isn't available. |
+
+To switch in the launcher, click *EF settings...* on the Play tab and choose *Widescreen and zoom at 60 fps*. The frame rate always comes from EF's own 60 FPS option.
 
 ## Compatible settings
 
@@ -25,16 +36,14 @@ The launcher checks EF's settings before each launch and offers to fix any confl
 | Alternative Text Rendering | Works, but disables HD text. Use one or the other. |
 | Resolution patch, 60 FPS, Large Text, Alternative Chat Box, fog patterns, Delink System Volume, Keydown Object Hotkeys | Work fine. Each was tested individually with HD text on. |
 
-The mod's own widescreen, smooth fog and zoom don't work in EF.
-
 ## What you gain
 
 Measured on a 4K monitor at 150% scaling with an RX 9070 XT:
 
 | | Original Clone Campaigns | EF 1.5.5 | Clone Campaigns + SWGB Modern | EF + SWGB Modern |
 |---|---|---|---|---|
-| Display | Switches the monitor to 800×600 | Switches the monitor's resolution | Borderless 4K, integer scaling | Borderless 4K, scaled |
-| Game resolution | Up to 1280×1024 | Widescreen (1366×768 on "Auto" here) | 1920×1080 | EF widescreen |
+| Display | Switches the monitor to 800×600 | Switches the monitor's resolution | Borderless 4K, integer scaling | Same |
+| Game resolution | Up to 1280×1024 | Widescreen (1366×768 on "Auto" here) | 1920×1080 | 1920×1080, or EF's own widescreen |
 | CPU in menus | About 100% of one core | About 80% of one core | About 3% | About 3% |
 | Renderer | 8-bit DirectDraw | DirectDraw, or GDI in windowed mode | Direct3D 10.1/11/12, OpenGL, Vulkan or software | Same |
 | Volume sliders | Change the Windows volume | Optional "Delink" setting | Only change the game | Only change the game* |
@@ -77,7 +86,9 @@ The first time you open EF or its Configurator, it shows "Preparing game files..
 ### How SWGB Modern behaves under EF
 
 - It detects EF by the `.patch` section, so a renamed `battlegrounds_x1.exe` (the GameRanger setup) also works.
-- It only applies its graphics, audio, input, DPI and volume features. It reads the engine's screen and pause state for the mouse lock and the Alt+Tab menu, but never changes it.
+- It applies its graphics, audio, input, DPI and volume features, and smooth fog. It reads the engine's screen and pause state for the mouse lock and the Alt+Tab menu, but never changes it.
+- If `Resolution Patch Enabled` is 0 in EF's registry settings, it also applies widescreen, zoom and the technology tree fix. A comparison of EF's program in memory with Clone Campaigns showed that EF leaves all of those places unchanged in that case. With the setting on, it changes most of them.
+- It never changes EF's frame rate, scrolling or game speed.
 - EF marks its window thread as DPI-unaware, which made Windows enlarge and crop the image on scaled displays. SWGB Modern creates the game window as per-monitor DPI aware to avoid this.
 - Its crash dumps are turned off, because EF has its own crash reporter.
 

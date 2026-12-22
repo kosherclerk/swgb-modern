@@ -44,7 +44,7 @@ public sealed class EfDialog : Window
         }
         if (conflicts.Count == 0) Preset = EfPreset.Widescreen;
         if (conflicts.Count > 0) Option(EfPreset.Fix, "Fix the conflicts only (recommended)", "Your other settings won't change.");
-        Option(EfPreset.Widescreen, "Widescreen at 60 fps", $"Fixes any conflicts and sets EF to {resolution} and 60 FPS.");
+        Option(EfPreset.Widescreen, "Widescreen and zoom at 60 fps", $"Fixes any conflicts, turns on 60 FPS in EF and turns off its resolution patch. SWGB Modern then sets the resolution ({resolution}), and its zoom setting works in EF too.");
         Option(EfPreset.EfText, "Use EF's text rendering", "Turns on Alternative Text Rendering in EF and turns off HD text in SWGB Modern for all games.");
         p.Children.Add(Line("This changes the settings in EF's Configurator for every copy of Expanding Fronts on this PC. To undo it, click 'EF settings...' on the Play tab.", "Muted", null, 14));
 

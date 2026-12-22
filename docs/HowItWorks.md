@@ -38,7 +38,7 @@ Before showing the frame, the mod restores the background and draws the same tex
 
 The hard part is knowing when something covers the text, such as the cursor, the fog or a menu. The mod handles this with one rule: it only replaces a piece of text while the game's frame still contains exactly the pixels that were drawn there. Everything else is shown as the game drew it.
 
-Scores, chat and messages are first drawn to small off-screen surfaces and then copied to the screen. The mod tracks those copies too. The same overlay keeps interface text at its normal size when you zoom the battlefield.
+Scores, chat and messages are first drawn to small off-screen surfaces and then copied to the screen. The mod tracks those copies too. The same overlay keeps interface text and the tooltip box at their normal size when you zoom the battlefield.
 
 ## Audio
 

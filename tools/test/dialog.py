@@ -2,13 +2,15 @@
 is open the wheel does nothing and the view is at 100%; closing it brings the
 zoom back. A button's label stays in its button on the way there, and moving the
 cursor over the OK button must not take its letters apart.
-usage: dialog.py [folder with another build's DLLs]"""
+usage: dialog.py [program] [folder with another build's DLLs]"""
 import glob
 import os
 import sys
 import time
 
-from gamelib import GAME, Session, click, grab, key, move, wheel
+from gamelib import GAME, Session, click, grab, key, move, wheel, program
+
+exe = program()
 
 failed = 0
 
@@ -22,10 +24,12 @@ def check(ok, what):
 def offset(pic):
     """how far the label is from the middle of the Objectives button, in button heights"""
     white = [[x for x in range(pic.w) if min(pic.data[(y * pic.w + x) * 4:(y * pic.w + x) * 4 + 3]) > 235] for y in range(pic.h)]
-    rows = [y for y, r in enumerate(white) if len(r) > pic.w * .5]          # the frame's upper and lower line
+    frame = white if 'x2' not in exe else [                                 # blue in Expanding Fronts
+        [x for x in range(pic.w) if pic.data[(y * pic.w + x) * 4] > 130 and pic.data[(y * pic.w + x) * 4 + 2] < 90] for y in range(pic.h)]
+    rows = [y for y, r in enumerate(frame) if len(r) > pic.w * .5]          # the frame's upper and lower line
     if not rows or rows[-1] - rows[0] < pic.h * .3: return None
     top, bottom = rows[0], rows[-1]
-    left, right = min(white[(top + bottom) // 2]), max(white[(top + bottom) // 2])
+    left, right = min(frame[(top + bottom) // 2]), max(frame[(top + bottom) // 2])
     text = [y for y in range(top + 12, bottom - 11) if any(left + 20 < x < right - 20 for x in white[y])]
     return ((text[0] + text[-1]) / 2 - (top + bottom) / 2) / (bottom - top) if text else None
 
@@ -57,7 +61,7 @@ def zoom_to(steps):
 def objectives(): click(*s.game(1868, 937))
 
 
-with Session(dlls=sys.argv[1] if len(sys.argv) > 1 else None, Display__Filter='nearest', Enhancements__HDText=1, Enhancements__SmoothFog=1,
+with Session(exe=exe, dlls=sys.argv[1] if len(sys.argv) > 1 else None, Display__Filter='nearest', Enhancements__HDText=1, Enhancements__SmoothFog=1,
              Zoom__Enabled=1, Zoom__MaxOut=70, Zoom__MaxIn=150, Debug__DumpFrameSeconds=1) as s:
     s.campaign()
     zoom_to(0); full = view()

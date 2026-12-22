@@ -31,7 +31,7 @@ public partial class MainWindow
                     _vm.Status = "The previous Expanding Fronts settings were restored.";
                     break;
                 case EfAnswer.Apply:
-                    var old = ef.Apply(dlg.Preset, _vm.HdText, w, h);
+                    var old = ef.Apply(dlg.Preset, _vm.HdText);
                     var kept = _vm.Prefs.EfBefore ??= new();
                     foreach (var (n, v) in old) kept.TryAdd(n, v);      // the player's own values, not those of an earlier preset
                     if (dlg.Preset == EfPreset.EfText) _vm.HdText = false;

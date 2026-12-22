@@ -37,7 +37,7 @@
               <ComboBox Grid.Column="1" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}" DisplayMemberPath="Name" SelectedValuePath="ExePath" HorizontalAlignment="Left" MinWidth="360"/>
             </Grid>
             <TextBlock Style="{StaticResource Hint}" Visibility="{Binding IsExpandingFronts, Converter={StaticResource Vis}}"
-                       Text="Set widescreen and 60 fps in Expanding Fronts' own Configurator. SWGB Modern handles graphics, window mode and sound, and checks for conflicting settings before each launch."/>
+                       Text="To use widescreen, zoom and 60 fps, click 'EF settings...' and choose 'Widescreen and zoom at 60 fps'. SWGB Modern also checks for conflicting settings before each launch."/>
             <Button Content="EF settings..." Click="EfSettings_Click" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="{Binding IsExpandingFronts, Converter={StaticResource Vis}}"/>
             <Grid Margin="0,6,0,0">
               <Grid.ColumnDefinitions><ColumnDefinition Width="160"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

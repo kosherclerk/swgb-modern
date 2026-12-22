@@ -181,7 +181,12 @@ public sealed class ModLibrary
             if (source != null) m.Sources.Add(source.Root);
             if (GameLocator.Executables(temp).All(g => g.Variant != runs)) throw new InvalidOperationException("The game executable this mod needs wasn't found in the game folder or in the mod.");
             Save(m, temp);
-            Directory.Move(temp, m.Dir);
+            // A virus scanner still reads the files just written: Windows refuses until it is done.
+            for (int i = 0; ; i++)
+            {
+                try { Directory.Move(temp, m.Dir); break; }
+                catch (Exception e) when (i < 20 && !Directory.Exists(m.Dir) && e is IOException or UnauthorizedAccessException) { Thread.Sleep(250); }
+            }
             return m;
         }
         catch

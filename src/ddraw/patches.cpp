@@ -1,6 +1,7 @@
 // Engine patches applied in memory to known executables only.
 #include "patches.h"
 #include "zoom.h"
+#include "textoverlay.h"
 #include "hook.h"
 #include "ddraw_impl.h"
 #include "resources.h"
@@ -79,12 +80,13 @@ struct ExeLayout {
     uintptr_t panelSystem;                 // "mov ecx, panel system" before asking for the panel on top
     uintptr_t world;                       // -> the world being played (null in the menus); +28h: paused
     uintptr_t techTree;                    // technology tree: first "cmp height,768"
+    uintptr_t textPanel, textPanelBack;    // text panel: draw(), and the part of it that draws the background
     uint32_t layoutTableId;                // "Resolution Specific Rects" table
     std::vector<ImmSite> sites;            // 1280x1024 mode identification
 };
 
 const ExeLayout kCloneCampaigns = {
-    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x77fdb4, 0x463922, 53290,
+    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x77fdb4, 0x463922, 0x4d2a40, 0x4d2b40, 53290,
     {
         {0x45a364, 0x500, 'W'},                          // in-game mode select from config
         {0x45acb9, 0x500, 'W'}, {0x45acbe, 0x400, 'H'},  // options screen apply
@@ -98,7 +100,7 @@ const ExeLayout kCloneCampaigns = {
     }};
 
 const ExeLayout kBaseGame = {
-    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x77d704, 0x462ef2, 50006,
+    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x77d704, 0x462ef2, 0x4d2540, 0x4d2640, 50006,
     {
         {0x459a04, 0x500, 'W'},
         {0x45a359, 0x500, 'W'}, {0x45a35e, 0x400, 'H'},
@@ -357,10 +359,10 @@ const char* DialogName() { return PanelName(0x1C); }
 // other height got the art of one size with the spacing of another (1080: art
 // for 1024, spacing for 1200): the rows drifted away from their levels and the
 // last one was off the screen. Up to 1023 lines the 768 set is used, above it
-// the 1024 set, both stretched to the height of the screen (resources.cpp
+// the 1024 set, both brought to the height of the screen (resources.cpp
 // does the art). 600 lines, the menu's size, stays as it is.
 void ApplyTechTree(const ExeLayout& L, int H) {
-    float spacing = Resources::TechTreeHeight(H) / 600.0f;
+    float spacing = H / 600.0f;
     uint32_t f;
     memcpy(&f, &spacing, 4);
     const uintptr_t m = L.techTree;
@@ -370,6 +372,47 @@ void ApplyTechTree(const ExeLayout& L, int H) {
     n += PatchImm(m + 0x56B, 0x3FA3D70A, f);   // spacing with the 768 set
     n += PatchImm(m + 0x585, 0x3FDA740E, f);   // ... and the 1024 set
     LOG("technology tree: %d of 6 places patched, spacing %.3f", n, spacing);
+}
+
+// The tooltip in the lower left corner is a text panel with a picture behind its
+// text: a black checkerboard, tiled over the panel. While zooming is possible, the
+// text is shown at the corner of the visible battlefield, but the game draws the
+// box at the corner of its own, larger one. So the box is left out there and goes
+// with the text. Of all text panels in the game only the tooltip has such a picture.
+// Panel: +0Ch x, y, width, height; +20h draw area (+18h width, height); +15Ch picture.
+typedef void(__fastcall* PanelFn)(uint8_t* panel, void* edx);
+PanelFn g_panelDraw = nullptr, g_panelBack = nullptr;
+bool g_inPanelDraw = false;
+
+void __fastcall PanelDrawHook(uint8_t* panel, void* edx) {
+    g_inPanelDraw = true;
+    g_panelDraw(panel, edx);
+    g_inPanelDraw = false;
+    TextOverlay::SetBox({});
+}
+
+void __fastcall PanelBackHook(uint8_t* panel, void* edx) {
+    int r[4], size[2], picture;
+    const uint8_t* area;
+    memcpy(r, panel + 0x0C, sizeof(r)); memcpy(&area, panel + 0x20, sizeof(area)); memcpy(&picture, panel + 0x15C, sizeof(picture));
+    if (g_inPanelDraw && picture && area) {
+        memcpy(size, area + 0x18, sizeof(size));
+        if (Zoom::Splits(size[0], size[1]) && r[1] + r[3] <= Zoom::InternalH() - Zoom::PanelH() && r[2] > 0 && r[3] > 0) {
+            TextOverlay::SetBox({r[0], r[1], r[0] + r[2], r[1] + r[3]});
+            return;
+        }
+    }
+    g_panelBack(panel, edx);
+}
+
+void ApplyTooltip(const ExeLayout& L) {
+    if (!Zoom::On()) return;
+    static const uint8_t draw[] = {0x51, 0x55, 0x56, 0x8B, 0xF1}, back[] = {0x83, 0xEC, 0x18, 0x53, 0x55};
+    if (PatchCheck(L.textPanel, draw, sizeof(draw)) && PatchCheck(L.textPanelBack, back, sizeof(back))) {
+        g_panelBack = (PanelFn)HookFunction(L.textPanelBack, back, sizeof(back), (void*)&PanelBackHook);
+        if (g_panelBack) g_panelDraw = (PanelFn)HookFunction(L.textPanel, draw, sizeof(draw), (void*)&PanelDrawHook);
+    }
+    LOG("tooltip box: %s", g_panelDraw ? "ok" : "skipped");
 }
 
 // Only looks at the engine's state, changes nothing.
@@ -396,14 +439,8 @@ void ApplyScreens(const ExeLayout& L) {
 // for tools/test (camera.csv: ms, x, y).
 bool g_trace = false;
 
-void ApplyEngine(const ExeLayout& L) {
-    LOG("engine patches for %s", L.name);
-    ApplyFrameRate(L);
-    ApplySmoothScroll(L);
-    ApplyViewRounding(L);
-    ApplyScreens(L);
-    g_trace = CfgBool("Debug", "CameraTrace", false);
-    Effects::InstallEngineHooks(L.blitter, L.blitState);
+// Widescreen, zoom and what depends on the size of the game's picture.
+void ApplyScreenSize(const ExeLayout& L) {
     Zoom::Init();
     int W = Zoom::InternalW(), H = Zoom::InternalH();   // == GameWidth x GameHeight unless zooming
     bool widescreen = CfgBool("Fixes", "Widescreen", true) && W >= 800 && H >= 600 && !(W == 1280 && H == 1024);
@@ -438,7 +475,34 @@ void ApplyEngine(const ExeLayout& L) {
     int ok = 0;
     for (auto& site : L.sites) ok += PatchImm(site.at, site.oldv, site.kind == 'W' ? W : H);
     ApplyTechTree(L, H);
+    ApplyTooltip(L);
     LOG("widescreen: %d/%d immediate sites patched for %dx%d", ok, (int)L.sites.size(), W, H);
+}
+
+void ApplyEngine(const ExeLayout& L) {
+    LOG("engine patches for %s", L.name);
+    ApplyFrameRate(L);
+    ApplySmoothScroll(L);
+    ApplyViewRounding(L);
+    ApplyScreens(L);
+    g_trace = CfgBool("Debug", "CameraTrace", false);
+    Effects::InstallEngineHooks(L.blitter, L.blitState);
+    ApplyScreenSize(L);
+}
+
+// Expanding Fronts is the Clone Campaigns program; efpatch.dll changes it in memory
+// after this DLL is loaded. EF keeps its frame rate and everything else it changes.
+// It never touches the sprite blitter, so smooth fog works. Its "Resolution patch"
+// writes to the same places as widescreen here: with that on, the screen size is
+// EF's. With it off, EF leaves all of them alone (compared in memory, EF 1.5.5).
+void ApplyExpandingFronts(const ExeLayout& L) {
+    DWORD own = 1, size = sizeof(own);     // not set: EF was never started and will turn it on
+    RegGetValueW(HKEY_CURRENT_USER, L"Software\\LucasArts Entertainment Company LLC\\Star Wars Galactic Battlegrounds: Expanding Fronts\\Configurator",
+                 L"Resolution Patch Enabled", RRF_RT_REG_DWORD, nullptr, &own, &size);
+    LOG("engine patches for Expanding Fronts, screen size: %s", own ? "EF's own" : "this mod's");
+    WatchScreens(L);
+    Effects::InstallEngineHooks(L.blitter, L.blitState);
+    if (!own) ApplyScreenSize(L);
 }
 
 } // namespace
@@ -447,9 +511,7 @@ namespace Patches {
 void Apply(GameExe exe) {
     if (exe == GameExe::CloneCampaigns) ApplyEngine(kCloneCampaigns);
     else if (exe == GameExe::BaseGame) ApplyEngine(kBaseGame);
-    // Expanding Fronts is the Clone Campaigns program with its own patches: the
-    // engine's state is in the same places, the code stays as EF made it.
-    else if (exe == GameExe::ExpandingFronts) WatchScreens(kCloneCampaigns);
+    else if (exe == GameExe::ExpandingFronts) ApplyExpandingFronts(kCloneCampaigns);
 }
 // Is the battlefield on top, with no menu, dialog or question over it?
 bool OnBattlefield() {

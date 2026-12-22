@@ -1,11 +1,13 @@
 """Smooth fog: after the camera moved, the picture (put together from many small
 pieces) must equal the same view drawn anew in one go.
 Moves two ways at once: tiles in the corner of the new strips are clipped twice.
-usage: fog.py [folder with the dlls]"""
+In Expanding Fronts with the size of its own resolution patch.
+usage: fog.py [program] [folder with the dlls]"""
 import sys
 from gamelib import *
 
 bad = []
+exe = program()
 
 
 def different(a, b):
@@ -23,7 +25,7 @@ def different(a, b):
 def view(): return grab(0, int(SH * .05), SW, int(SH * .69))
 
 
-with Session(dlls=sys.argv[1] if len(sys.argv) > 1 else None, Enhancements__SmoothFog=1, Display__Filter='nearest') as s:
+with Session(exe=exe, ef={'Resolution Patch Enabled': 1}, dlls=sys.argv[1] if len(sys.argv) > 1 else None, Enhancements__SmoothFog=1, Display__Filter='nearest') as s:
     s.player(); s.menu(600, 228); time.sleep(1.2); s.menu(119, 566)
     s.wait_log(r'game (?!800x600)\d+x\d+ ->', 25); time.sleep(2.5)
     key(0x0D); time.sleep(.2); text('FORCEEXPLORE'); key(0x0D); time.sleep(.5)      # everything explored: fog all around

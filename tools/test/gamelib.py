@@ -3,9 +3,11 @@
 Session(settings) installs the built DLLs and the settings into the test game
 folder, starts the game and puts everything back afterwards. The player's own
 settings are never used or changed; it refuses to run while a game is open.
-SWGB_GAME = game folder (default: ../Game next to the repository).
+SWGB_GAME = game folder (default: ../Game next to the repository, and
+../_test_ef/Game for Expanding Fronts).
 """
 import ctypes as C
+import json
 import os
 import re
 import shutil
@@ -14,10 +16,11 @@ import subprocess
 import sys
 import tempfile
 import time
+import winreg
 import zlib
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-GAME = os.environ.get('SWGB_GAME') or os.path.join(ROOT, '..', 'Game')
+GAME = os.environ.get('SWGB_GAME') or (os.path.join(ROOT, '..', '_test_ef', 'Game') if any('_x2' in a for a in sys.argv) else os.path.join(ROOT, '..', 'Game'))
 OUT = os.path.join(tempfile.gettempdir(), 'swgbm-test')
 os.makedirs(OUT, exist_ok=True)
 user, gdi, kernel = C.windll.user32, C.windll.gdi32, C.windll.kernel32
@@ -155,6 +158,54 @@ def ini_with(text_, settings):
     return text_
 
 
+def program():
+    """takes the game program (*.exe) out of the test's arguments"""
+    exe = next((a for a in sys.argv[1:] if a.lower().endswith('.exe')), None)
+    if exe: sys.argv.remove(exe)
+    return exe or 'battlegrounds_x1.exe'
+
+
+class EfRegistry:
+    """Expanding Fronts' settings for a test. EF has one set for every copy on the
+    PC, so the player's own are put back afterwards; should a test be killed, the
+    next one does it from the file."""
+    KEY = r'Software\LucasArts Entertainment Company LLC\Star Wars Galactic Battlegrounds: Expanding Fronts'
+    KEPT = os.path.join(OUT, 'ef_settings.json')
+    # the game's size is this mod's; nothing that clashes with it
+    TEST = {'Resolution Patch Enabled': 0, 'Window Mode': 0, 'Alternative Text Rendering': 0, 'Enable FPS': 1}
+
+    @classmethod
+    def read(cls, sub):
+        out = {}
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, cls.KEY + '\\' + sub) as k:
+                for i in range(winreg.QueryInfoKey(k)[1]):
+                    name, value, kind = winreg.EnumValue(k, i); out[name] = [value, kind]
+        except FileNotFoundError: pass
+        return out
+
+    @classmethod
+    def write(cls, sub, values):
+        now = cls.read(sub)
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, cls.KEY + '\\' + sub, 0, winreg.KEY_ALL_ACCESS) as k:
+            for name in now.keys() - values.keys(): winreg.DeleteValue(k, name)
+            for name, (value, kind) in values.items(): winreg.SetValueEx(k, name, 0, kind, value)
+
+    @classmethod
+    def set(cls, values):
+        if not os.path.exists(cls.KEPT):
+            old = {sub: cls.read(sub) for sub in ('1.0', 'Configurator')}
+            with open(cls.KEPT, 'w') as f: json.dump(old, f)
+        cls.write('Configurator', dict(cls.read('Configurator'), **{n: [v, winreg.REG_DWORD] for n, v in dict(cls.TEST, **values).items()}))
+
+    @classmethod
+    def restore(cls):
+        if not os.path.exists(cls.KEPT): return
+        with open(cls.KEPT) as f: old = json.load(f)
+        for sub, values in old.items(): cls.write(sub, values)
+        os.remove(cls.KEPT)
+
+
 class Session:
     DEFAULTS = {'Display.GameWidth': 1920, 'Display.GameHeight': 1080, 'Display.Renderer': 'auto', 'Display.Filter': 'nearest',
                 'Display.Mode': 'borderless', 'Display.ScaleMode': 'aspect', 'Display.VSync': 1, 'Fixes.GameFPS': 60,
@@ -162,7 +213,8 @@ class Session:
 
     FILES = ('ddraw.dll', 'dsound.dll', 'SWGBModern.ini', 'camera.csv', 'ddraw.ini', 'SWGBModern.start')
 
-    def __init__(self, exe='battlegrounds_x1.exe', dlls=None, wrapper=None, wrapper_ini=None, **settings):
+    def __init__(self, exe='battlegrounds_x1.exe', dlls=None, wrapper=None, wrapper_ini=None, ef=None, **settings):
+        self.ef = ef or {}                      # Expanding Fronts: settings of its Configurator to change
         self.wrapper_ini = wrapper_ini or {}    # its settings to change (first occurrence: the general section)
         self.wrapper = wrapper                  # folder of another ddraw.dll + ddraw.ini to run instead of the mod
         self.dlls = dlls or os.path.join(ROOT, 'build', 'out')
@@ -178,6 +230,7 @@ class Session:
             if os.path.exists(os.path.join(GAME, f)):
                 shutil.copy2(os.path.join(GAME, f), self.keep)
         try:
+            if 'x2' in self.exe: EfRegistry.set(self.ef)
             for f in self.FILES:
                 if os.path.exists(os.path.join(GAME, f)): os.remove(os.path.join(GAME, f))
             for f in ('ddraw.dll', 'ddraw.ini') if self.wrapper else ('ddraw.dll', 'dsound.dll'):
@@ -212,6 +265,7 @@ class Session:
                 self.p.kill()
             self.p.wait()
         time.sleep(.3)
+        EfRegistry.restore()
         for f in self.FILES:
             kept, there = os.path.join(self.keep, f), os.path.join(GAME, f)
             if os.path.exists(kept):
@@ -291,28 +345,42 @@ class Session:
     def pause_menu(self, entry):
         """clicks an entry of the game menu (F10), which Expanding Fronts places elsewhere"""
         ef = 'x2' in self.exe
-        x, y = {'quit': (1944, 691) if ef else (1936, 836), 'restart': (1944, 989) if ef else (1936, 1048)}[entry]
+        x, y = {'quit': (1936, 803) if ef else (1936, 836), 'restart': (1936, 1015) if ef else (1936, 1048)}[entry]
         click(x * SW / 3840, y * SH / 2160)
+
+    def screen(self, name, limit=5):
+        """waits until the game shows this screen (from the mod's log); False: it never came"""
+        if self.wrapper: self.settle(min(limit, 3), .4); return True
+        end = time.time() + limit
+        while time.time() < end:
+            seen = re.findall(r'screen: (.*)', self.log())
+            if seen and seen[-1].strip() == name: time.sleep(.15); return True     # it still has to be drawn
+            time.sleep(.03)
+        return False
 
     def player(self):
         """Single Player, creating the test player when asked for one"""
-        self.menu(364, 214); self.settle(2, .4)
-        self.menu(422, 299); text('TEST'); self.menu(324, 353); self.settle(2, .4)
-        self.menu(364, 214); self.settle(2, .4)
+        self.menu(364, 214)
+        if self.screen('Main Menu / PlayerName Dialog', .8) or self.wrapper:
+            self.menu(422, 299); text('TEST'); self.menu(324, 353); self.screen('Main Menu', 2)
+            self.menu(364, 214)
+        self.settle(2, .3)
 
     def campaign(self, objectives=False):
         """Episode I, Boss Nass, mission 1: always the same map. objectives: leave that window open"""
         self.player()
-        self.menu(600, 113); self.settle(3, .4)
-        self.menu(271, 123); self.settle(3, .4)
-        self.menu(112, 140); self.settle(2, .4)
-        self.menu(318, 481); time.sleep(2.2)      # the briefing
+        self.menu(600, 113); self.screen('Campaign Game Screen')
+        self.menu(271, 123); self.screen('Game Mission Dialog')
+        self.menu(112, 140); self.screen('Game Mission Dialog / Scenario Difficulty Dialog')
+        self.menu(318, 481)
+        if self.wrapper: time.sleep(2.2)
+        else: self.screen('Multimedia Screen', 8); time.sleep(.6)      # the briefing
         self.briefing = grab()
         key(0x1B)
-        self.wait_log(r'game (?!800x600)\d+x\d+ ->', 12)
-        time.sleep(1.2)
-        if not objectives: key(0x0D)              # Objectives: OK
-        time.sleep(.8)
+        self.wait_log(r'game (?!800x600)\d+x\d+ ->' if self.wrapper else 'screen: Game Screen', 12)
+        self.screen('Game Screen / Objective Dialog', 3)
+        if not objectives: key(0x0D); self.screen('Game Screen', 3)    # Objectives: OK
+        time.sleep(.5)
         return self
 
 

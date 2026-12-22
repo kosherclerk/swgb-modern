@@ -53,6 +53,7 @@ struct Visible {                           // published with the frame
 };
 
 bool g_hd = false;
+RECT g_box = {};                           // see SetBox
 std::vector<Item> g_items;                 // in drawing order (all under State().lock)
 std::vector<Visible> g_visible;            // texts of the current screen picture
 unsigned g_serial = 1;                     // changes with g_visible
@@ -87,6 +88,7 @@ inline uint64_t Mix(uint64_t h, uint64_t v) { return (h ^ v) * 0x9E3779B97F4A7C1
 uint64_t Signature(const Item& it, const TextOverlay::Draw& d) {
     uint64_t h = Mix(Mix(Mix(1, (uint64_t)(uint32_t)it.x << 32 | (uint32_t)it.y), (uint64_t)(uint32_t)it.w << 32 | (uint32_t)it.h), d.ink);
     h = Mix(Mix(Mix(h, d.align), (uint32_t)d.charExtra), d.blend);
+    if (!IsRectEmpty(&d.box)) h = Mix(Mix(h, (uint64_t)(uint32_t)d.box.left << 32 | (uint32_t)d.box.top), (uint64_t)(uint32_t)d.box.right << 32 | (uint32_t)d.box.bottom);
     const uint8_t* f = (const uint8_t*)&d.font;
     for (size_t i = 0; i < offsetof(LOGFONTW, lfFaceName) && i + 4 <= sizeof(LOGFONTW); i += 4) { uint32_t v; memcpy(&v, f + i, 4); h = Mix(h, v); }
     for (const wchar_t* c = d.font.lfFaceName; c < d.font.lfFaceName + LF_FACESIZE && *c; c++) h = Mix(h, *c);
@@ -485,6 +487,7 @@ struct Label {
 } // namespace
 
 void TextOverlay::Configure(bool hd) { g_hd = hd; }
+void TextOverlay::SetBox(const RECT& box) { g_box = box; }
 
 bool TextOverlay::Wanted(const DDSurface* s) {
     // any surface: scores, chat and messages are drawn into small ones of
@@ -621,6 +624,7 @@ void TextOverlay::Record(DDSurface* s, int x, int y, int w, int h, const uint8_t
     Guard g;
     Item it;
     it.surf = s; it.x = x; it.y = y; it.w = w; it.h = h;
+    d.box = g_box;
     Insert(std::move(it), before, after, mask, nullptr, std::move(d));
 }
 
@@ -740,6 +744,7 @@ void TextOverlay::TransferEnd(DDSurface* dst) {
         const int dx = it.x - m.srcX, dy = it.y - m.srcY;
         d.blend = m.blend; d.ink = m.ink;
         for (Line& l : d.lines) { l.x += dx; l.y += dy; OffsetRect(&l.clip, dx, dy); }
+        if (!IsRectEmpty(&d.box)) OffsetRect(&d.box, dx, dy);
         if (m.cut) ClipLines(d, {it.x, it.y, it.x + it.w, it.y + it.h});
         before.resize(it.letter.size());
         for (int y = 0; y < it.h; y++) memcpy(&before[(size_t)y * it.w], row(it, y), it.w);
@@ -801,7 +806,7 @@ bool TextOverlay::Prepare(const DDSurface* src, RECT& d, RECT& s, int pw, int ph
     for (Item& it : g_items) {
         if (it.surf != src) { if (full) it.shown = false; continue; }
         // zoom without HD text: only the texts at the battlefield's edges
-        if (!g_hd && (!IsZoomScreen(src) || it.y + offY >= Zoom::InternalH() - Zoom::PanelH() || Centred(it.x + offX, it.y + offY, it.w, it.h))) { it.shown = false; it.seen = now; continue; }
+        if (!g_hd && (!IsZoomScreen(src) || it.y + offY >= Zoom::InternalH() - Zoom::PanelH() || (IsRectEmpty(&it.look->d.box) && Centred(it.x + offX, it.y + offY, it.w, it.h)))) { it.shown = false; it.seen = now; continue; }
         any = true;
         const uint8_t* cur = src->bits_ + (size_t)it.y * src->pitch_ + it.x;
         const bool was = it.shown;
@@ -915,18 +920,44 @@ bool TextOverlay::Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, i
     any = false;
     // the zoomed battlefield's texts stay out of the panel and vice versa
     const int panelTop = zoomed ? (int)lroundf((dispH - Zoom::PanelH()) * ky) : ch;
+    // darkened boxes first, once each: every other game pixel black, as the game does it
+    auto boxOf = [](const Visible& v) { RECT b = v.look->d.box; OffsetRect(&b, v.fx - v.look->x, v.fy - v.look->y); return b; };
+    std::vector<RECT> boxes;
+    for (const Visible& v : g_latched) {
+        if (IsRectEmpty(&v.look->d.box)) continue;
+        const RECT b = boxOf(v);
+        if (std::any_of(boxes.begin(), boxes.end(), [&](const RECT& o) { return EqualRect(&o, &b); })) continue;
+        boxes.push_back(b);
+        int dx = b.left, dy = b.top;
+        if (zoomed) Place(b.right - b.left, b.bottom - b.top, b.left, b.top, dx, dy);
+        const int x1 = dx + b.right - b.left, y1b = dy + b.bottom - b.top;
+        rows((int)lroundf(dy * ky), std::min((int)lroundf(y1b * ky), panelTop));
+        any = true;
+        for (int y = dy; y < y1b; y++) {
+            const int ty0 = std::max((int)lroundf(y * ky), 0), ty1 = std::min((int)lroundf((y + 1) * ky), panelTop);
+            for (int x = dx + (~(dx + y) & 1); x < x1; x += 2) {
+                const int tx0 = std::max((int)lroundf(x * kx), 0), tx1 = std::min((int)lroundf((x + 1) * kx), cw);
+                for (int ty = ty0; ty < ty1; ty++) for (int tx = tx0; tx < tx1; tx++) px[(size_t)ty * cw + tx] = 0xFF000000u;
+            }
+        }
+    }
     for (const Visible& v : g_latched) {
         Look& it = *v.look;
         const int fx = v.fx, fy = v.fy;
+        const bool boxed = !IsRectEmpty(&it.d.box);
         float z = 1, ox, oy;                       // the text's own scale; its box on the canvas
-        if (zoomed && Centred(fx, fy, it.w, it.h)) {
+        if (zoomed && !boxed && Centred(fx, fy, it.w, it.h)) {
             float gx, gy;
             Zoom::GameToDisplay((float)fx, (float)fy, gx, gy);
             z = zoomNow;
             ox = gx * kx; oy = gy * ky;
         } else {
             int dx = fx, dy = fy;
-            if (zoomed) Place(it.w, it.h, fx, fy, dx, dy);
+            if (zoomed && boxed) {                 // all lines move with their box
+                const RECT b = boxOf(v);
+                Place(b.right - b.left, b.bottom - b.top, b.left, b.top, dx, dy);
+                dx += fx - b.left; dy += fy - b.top;
+            } else if (zoomed) Place(it.w, it.h, fx, fy, dx, dy);
             ox = dx * kx; oy = dy * ky;
         }
         const float tkx = kx * z, tky = ky * z;

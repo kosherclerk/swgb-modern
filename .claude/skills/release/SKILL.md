@@ -9,7 +9,8 @@ The launcher offers every GitHub release to players, so a release starts only
 from the user's own request. If they gave no version number, propose one.
 
 1. `git status` is clean and `main` contains `origin/main`. `run.py all` has
-   passed on this code; if not, run it first.
+   passed on this code, with its Expanding Fronts part; if not, run it first.
+   Without that part there is no release.
 2. Set `<Version>` in `src/launcher/SWGBModern.csproj`, then run
    `./package.sh <version>`. It writes `dist/SWGBModern.exe`.
 3. Search the exe, both DLLs in `build/out` and the diff since the last tag for

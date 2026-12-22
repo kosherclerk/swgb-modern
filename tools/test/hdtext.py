@@ -1,20 +1,23 @@
 """HD text in the game: lines must not fall back to the game's own font or
 disappear. Databank while its lists are dragged; technology tree with a
 description card (nothing around it changes, no letter drawn twice); scores
-while the zoomed camera moves fast.   usage: hdtext.py [folder with the dlls]"""
+while the zoomed camera moves fast.   usage: hdtext.py [program] [folder with the dlls]"""
 import math
 import sys
 from collections import Counter
 import gamelib
 from gamelib import *
 
+exe = program()
+
 bad = []
 
 
 def old_font(p):
-    """rows of p with white text but no smooth letter edges"""
+    """rows of p with white text but no smooth letter edges, in two strips that overlap:
+    a single one can have only the straight middle of some letters"""
     out = []
-    for y in range(0, p.h - 40, 40):
+    for y in range(0, p.h - 40, 20):
         white = smooth = 0
         for yy in range(y, y + 40, 3):
             r = p.data[yy * p.w * 4:(yy + 1) * p.w * 4]
@@ -23,7 +26,7 @@ def old_font(p):
                     if red > 240: white += 1
                     else: smooth += 1
         if white > 150 and smooth < white * .004: out.append(y)
-    return out
+    return [y for y in out if y + 20 in out]
 
 
 def drag(x, y0, y1, area, seconds, speed):
@@ -37,7 +40,7 @@ def drag(x, y0, y1, area, seconds, speed):
     return list(shots.values())
 
 
-with Session(dlls=sys.argv[1] if len(sys.argv) > 1 else None, Display__Filter='nearest', Enhancements__HDText=1, Enhancements__SmoothFog=1,
+with Session(exe=exe, dlls=sys.argv[1] if len(sys.argv) > 1 else None, Display__Filter='nearest', Enhancements__HDText=1, Enhancements__SmoothFog=1,
              Zoom__Enabled=1, Zoom__MaxOut=100, Zoom__MaxIn=150) as s:
     k = min(SW / 800, SH / 600); ox, oy = (SW - 800 * k) / 2, (SH - 600 * k) / 2
     X, Y = lambda v: int(ox + v * k), lambda v: int(oy + v * k)
@@ -51,21 +54,26 @@ with Session(dlls=sys.argv[1] if len(sys.argv) > 1 else None, Display__Filter='n
     key(0x1B); time.sleep(.8)
 
     s.player(); s.menu(600, 228); time.sleep(1.2); s.menu(293, 517); time.sleep(1.5)
-    rest = lambda: (move(X(400), Y(598)), time.sleep(.5))
+    # Expanding Fronts shows the tree in the size of the game, not of the menus
+    ef = 'x2' in exe
+    outside = s.game(960, 1068) if ef else (X(400), Y(598)); beside = int(s.game(425, 0)[0]) if ef else X(180)
+    cards = [(n, *s.game(x, y)) for n, x, y in (('mounted trooper', 645, 173), ('trooper', 710, 173), ('second row', 645, 310))] if ef else \
+            [(n, X(x), Y(y)) for n, x, y in (('mounted trooper', 544, 110), ('heavy', 544, 190), ('advanced', 544, 340))]
+    rest = lambda: (move(*outside), time.sleep(.5))
     rest(); plain = grab()
-    for name, x, y in (('mounted trooper', 544, 110), ('heavy', 544, 190), ('advanced', 544, 340)):
-        s.menu(x, y); time.sleep(.6); p = grab()
-        yellow = lambda q, xx, yy: q.at(xx, yy) == (255, 255, 0)
+    for name, x, y in cards:
+        click(x, y); time.sleep(.6); p = grab()
+        yellow = lambda q, xx, yy: q.at(xx, yy) == ((255, 255, 255) if ef else (255, 255, 0))
         inside = [(xx, yy) for yy in range(0, SH, 12) for xx in range(0, SW, 12) if yellow(p, xx, yy)]
         if len(inside) < 500: bad.append('card %s: not there' % name); continue
         m = int(6 * k)                                                  # its border and shadow
         x0, x1 = min(a for a, _ in inside) - m, max(a for a, _ in inside) + m; y0, y1 = min(b for _, b in inside) - m, max(b for _, b in inside) + m
         # text left of the card and under it stays; the tree itself may light up what was clicked
-        left = [(xx, yy) for yy in range(int(oy), SH - int(20 * k), 2) for xx in range(int(ox), X(180), 2)
+        left = [(xx, yy) for yy in range(int(oy), SH - int(20 * k), 2) for xx in range(0 if ef else int(ox), beside, 2)
                 if not (x0 <= xx <= x1 and y0 <= yy <= y1) and p.at(xx, yy) != plain.at(xx, yy)]
         # "Create M" + bold "Mounted": the M must look like every other bold M
         twice = False
-        if name == 'mounted trooper':
+        if name == 'mounted trooper' and not ef:
             crop = lambda gx, gy, gw, gh: grab(X(gx), Y(gy), int(gw * k), int(gh * k))
             a, b = crop(243, 157, 11, 14), crop(202, 201, 16, 17)
             rows = [[a.data[(r * a.w + 2) * 4:(r * a.w + a.w - 2) * 4] for r in range(4, a.h - 4)]][0]
@@ -73,11 +81,11 @@ with Session(dlls=sys.argv[1] if len(sys.argv) > 1 else None, Display__Filter='n
                             for dy in range(0, b.h - len(rows)) for dx in range(0, b.w - len(rows[0]) // 4))
         print('card %s: %d pixels changed beside it%s' % (name, len(left), ', first letter drawn twice' if twice else ''))
         if len(left) > 40 or twice: bad.append('card %s' % name); p.save('hdtext_card_%s.png' % name.replace(' ', '_'))
-        s.menu(300, 590); time.sleep(.3)                                # closes the card
+        click(*(outside if ef else (X(300), Y(590)))); time.sleep(.3)                                # closes the card
         rest()
     key(0x1B); time.sleep(.8)
 
-    s.menu(119, 566); s.wait_log(r'game (?!800x600)\d+x\d+ ->', 25); time.sleep(2.5)
+    s.menu(119, 566); s.wait_log('screen: Game Screen', 25); time.sleep(2.5)
     mid = (SW // 2, SH // 2 - 200); move(*mid); key(0x73); time.sleep(.6)            # F4: scores
     for i in range(6): wheel(1); time.sleep(.25)
     time.sleep(2.2)

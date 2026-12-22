@@ -39,6 +39,7 @@ struct Draw {                 // one TextOut / DrawText call
     int charExtra = 0;
     int ink = 0;              // palette index of the text's pixels
     uint32_t blend = 0;       // 0xFF000000 | RGB: shown in this colour instead (a text fading in)
+    RECT box = {};            // the darkened box it stands in, if that is drawn here (see SetBox)
     std::vector<Line> lines;
 };
 
@@ -47,6 +48,9 @@ bool Wanted(const DDSurface* s);   // record text drawn into this surface?
 // text drawn into surface s; before/after = the box's pixels around the call,
 // mask = 1 for its letters
 void Record(DDSurface* s, int x, int y, int w, int h, const uint8_t* before, const uint8_t* after, const uint8_t* mask, Draw&& d);
+// The texts drawn from now on stand in this darkened box (empty: in none). The
+// game's own was left out: it is drawn with them, wherever they are shown.
+void SetBox(const RECT& box);
 void Forget(const DDSurface* s);   // the surface is being destroyed
 // 1:1 copy src(s) -> dst(d) between surfaces: texts move along. Begin before
 // the copy, End after it.

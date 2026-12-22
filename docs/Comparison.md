@@ -47,7 +47,7 @@ Here is the same mission at 4K. CPU usage is for a single core:
 
 See [Performance](Performance.md) for the full results and test setup.
 
-The downside is that the engine patches only work with the base game and Clone Campaigns 1.1. In Expanding Fronts or a modified executable you still get the renderers, filters, HD text and audio, but not this mod's widescreen, smooth fog or zoom.
+The downside is that the engine patches only work with the base game, Clone Campaigns 1.1 and Expanding Fronts. In other modified executables you still get the renderers, filters, HD text and audio, but not this mod's widescreen, smooth fog or zoom.
 
 ## What about Expanding Fronts?
 
