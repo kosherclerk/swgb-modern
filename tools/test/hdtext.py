@@ -4,6 +4,7 @@ description card (nothing around it changes, no letter drawn twice); scores
 while the zoomed camera moves fast.   usage: hdtext.py [folder with the dlls]"""
 import math
 import sys
+from collections import Counter
 import gamelib
 from gamelib import *
 
@@ -91,11 +92,17 @@ with Session(dlls=sys.argv[1] if len(sys.argv) > 1 else None, Display__Filter='n
     fixed = [i for i, v in enumerate(still[0]) if v == still[1][i] == still[2][i] and v & 0xFFFFFF]         # the same over any ground: letters
     shots = []
     for keys in ((0x26,), (0x28,), (0x27, 0x28), (0x25, 0x26), (0x25,), (0x27,)): go(keys, .9, shots)
-    shares = []
+    # The players' colours are the most common ones in the letters. Their pixels are counted, because the
+    # game changes numbers and order (somebody overtakes) meanwhile; the old font has 1.5 times as many full-coloured ones.
+    colours = [c for c, n in Counter(still[0][i] for i in fixed).most_common(8) if n >= 100]
+    def letters(m): n = Counter(m); return [n[c] for c in colours]
+    usual = letters(still[0]); shares = []; most = 0
     for p in shots:
-        m = memoryview(p.data).cast('I'); shares.append(sum(m[i] == still[0][i] for i in fixed) / max(1, len(fixed)))
-    print('scores: %d letter pixels, %d pictures, at least %.0f %% of them there' % (len(fixed), len(shots), 100 * min(shares)))
+        parts = [a / b for a, b in zip(letters(memoryview(p.data).cast('I')), usual)]
+        shares.append(min(parts, default=0)); most = max(most, max(parts, default=0))
+    print('scores: %d letter pixels, %d colours, %d pictures, %.0f to %.0f %% of them there' % (len(fixed), len(colours), len(shots), 100 * min(shares), 100 * most))
     if len(fixed) < 500: bad.append('scores: not found')
+    elif most > 1.3: bad.append('scores: old font')
     elif min(shares) < .8: bad.append('scores: letters missing'); shots[shares.index(min(shares))].save('hdtext_scores.png')
     grab().save('hdtext_end.png')
     if not s.alive(): bad.append('the game ended')
