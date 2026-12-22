@@ -60,7 +60,7 @@ for name in names:
         used = [l for l in s.log().splitlines() if 'Renderer: using' in l][-1].split('using ')[1]
         ok &= 'fallback' not in used
         ini = os.path.join(GAME, 'SWGBModern.ini')
-        for f in ('nearest', 'sharp', 'bilinear', 'bicubic', 'lanczos', 'fsr', 'xbrfsr'):
+        for f in ('nearest', 'sharp', 'bilinear', 'bicubic', 'lanczos'):
             text = ini_with(open(ini, encoding='utf-8').read(), {'Display.Filter': f})
             open(ini + '.new', 'w', encoding='utf-8').write(text)
             for _ in range(20):                      # in one step: the game may be reading it
@@ -72,7 +72,7 @@ for name in names:
             elif f in reference:
                 from gamelib import Image
                 d = differ(pic, Image(*reference[f]), 2 if f != 'bilinear' else 12)
-                notes.append('%s %.2f%%' % (f, d)); ok &= d < 0.3 or (name == 'software' and f in ('bicubic', 'lanczos', 'fsr', 'xbrfsr'))   # which it replaces by Sharp
+                notes.append('%s %.2f%%' % (f, d)); ok &= d < 0.3 or (name == 'software' and f in ('bicubic', 'lanczos'))   # which it replaces by Sharp
                 if d >= 0.3: pic.save('%s_%s.png' % (name, f))
         for n in range(2):                           # windowed and back
             key(0x12, True); key(0x0D); key(0x12, False); time.sleep(1.3)

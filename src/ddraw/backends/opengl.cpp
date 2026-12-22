@@ -86,7 +86,6 @@ public:
         uDst_ = glGetUniformLocation(progScale_, "dstSize");
         uFilter_ = glGetUniformLocation(progScale_, "filterMode");
         uUv_ = glGetUniformLocation(progScale_, "uvRect");
-        uSharp_ = glGetUniformLocation(progScale_, "sharpness");
         return glGetError() == GL_NO_ERROR;
     }
 
@@ -128,7 +127,6 @@ public:
         glBindTexture(GL_TEXTURE_2D, frameTex_);
         glUseProgram(progScale_);
         glUniform4f(uSrc_, (float)f.width, (float)f.height, 1.0f / f.width, 1.0f / f.height);
-        glUniform1f(uSharp_, opt.sharpness);
         if (!(overlay_ && overlay_->visible && overlay_->hideFrame))
             for (const Region& rg : RegionsFor(vp, opt)) {
                 glViewport(rg.x, ch - rg.y - rg.h, rg.w, rg.h);
@@ -227,7 +225,7 @@ private:
     int ovW_ = 0, ovH_ = 0;
     GLuint progPal_ = 0, progScale_ = 0, vao_ = 0, fbo_ = 0, idxTex_ = 0, palTex_ = 0, frameTex_ = 0;
     unsigned frameNo_ = 0;
-    GLint uPalH_ = -1, uSrc_ = -1, uDst_ = -1, uFilter_ = -1, uSharp_ = -1, uUv_ = -1;
+    GLint uPalH_ = -1, uSrc_ = -1, uDst_ = -1, uFilter_ = -1, uUv_ = -1;
     int fw_ = 0, fh_ = 0;
 };
 

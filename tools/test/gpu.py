@@ -19,7 +19,7 @@ with Session() as s:
             side ^= 1; move((SW - 1) * side, SH // 2 - 100); time.sleep(.6)
     threading.Thread(target=scroll).start()
     try:
-        for f in sys.argv[1:] or ['nearest', 'sharp', 'bilinear', 'bicubic', 'lanczos', 'fsr', 'xbrfsr']:
+        for f in sys.argv[1:] or ['nearest', 'sharp', 'bilinear', 'bicubic', 'lanczos']:
             text = ini_with(open(ini, encoding='utf-8').read(), {'Display.Filter': f})
             open(ini + '.new', 'w', encoding='utf-8').write(text); os.replace(ini + '.new', ini); time.sleep(1.5)
             c = "(Get-Counter '\\GPU Engine(pid_%d*engtype_3D)\\Utilization Percentage' -SampleInterval 1 -MaxSamples 3).CounterSamples | Measure-Object CookedValue -Sum | %% { $_.Sum / 3 }" % s.p.pid

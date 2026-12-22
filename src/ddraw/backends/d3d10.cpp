@@ -107,7 +107,7 @@ public:
         dev_->PSSetShader(psScale_);
         if (!(overlay_ && overlay_->visible && overlay_->hideFrame))
             for (const Region& rg : RegionsFor(vp, opt)) {
-                ScaleConstants sc = MakeScaleConstants(f, rg, opt);
+                ScaleConstants sc = MakeScaleConstants(f, rg);
                 void* p;
                 if (SUCCEEDED(cb_->Map(D3D10_MAP_WRITE_DISCARD, 0, &p))) { memcpy(p, &sc, sizeof(sc)); cb_->Unmap(); }
                 D3D10_VIEWPORT v2 = {rg.x, rg.y, (UINT)rg.w, (UINT)rg.h, 0, 1};

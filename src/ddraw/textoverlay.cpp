@@ -689,7 +689,34 @@ bool TextOverlay::TransferBegin(const DDSurface* src, DDSurface* dst, const RECT
     return !g_moving.empty();
 }
 
+// The cursor: the game saves what is under it, and puts it back before it moves
+// on. A text's own pixels that come back to their place, with the same picture under
+// them, are not a new text. Taken
+// for one, they cut the text into pieces wherever the cursor passes, and on a
+// screen that is not redrawn (a dialog) it stays like that.
+static bool PutBack(const Moving& m, const DDSurface* dst) {
+    const Item& it = m.it;
+    const auto& a = m.look->d.lines;
+    for (const Item& o : g_items) {
+        if (o.surf != dst || it.x < o.x || it.y < o.y || it.x + it.w > o.x + o.w || it.y + it.h > o.y + o.h) continue;
+        const auto& b = o.look->d.lines;
+        if (o.look->d.ink != m.ink || o.look->d.blend != m.blend || a.size() != b.size()) continue;
+        bool same = true;
+        for (size_t i = 0; i < a.size() && same; i++)
+            same = a[i].text == b[i].text && a[i].x + it.x - m.srcX == b[i].x + o.x - o.look->x && a[i].y + it.y - m.srcY == b[i].y + o.y - o.look->y;
+        for (int y = 0; y < it.h && same; y++)
+            for (int x = 0; x < it.w && same; x++) {
+                const size_t i = (size_t)y * it.w + x, j = (size_t)(it.y + y - o.y) * o.w + (it.x + x - o.x);
+                if (!o.lost.empty() && o.lost[j]) same = false;
+                else if (it.letter[i]) same = m.mask[i] == 2 && o.letter[j] && o.bg[j] == it.bg[i] && o.expect[j] == dst->bits_[(size_t)(it.y + y) * dst->pitch_ + it.x + x];
+            }
+        if (same) return true;
+    }
+    return false;
+}
+
 void TextOverlay::TransferEnd(DDSurface* dst) {
+    g_moving.erase(std::remove_if(g_moving.begin(), g_moving.end(), [&](const Moving& m) { return PutBack(m, dst); }), g_moving.end());
     // The copy brought all texts at once. They are recorded one after another,
     // as if drawn in that order: first the picture without them...
     std::vector<uint8_t> before, after, known;

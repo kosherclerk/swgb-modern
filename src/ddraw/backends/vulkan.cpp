@@ -254,7 +254,6 @@ public:
                 sc.srcSize[0] = (float)f.width; sc.srcSize[1] = (float)f.height; sc.srcSize[2] = 1.0f / f.width; sc.srcSize[3] = 1.0f / f.height;
                 sc.dstSize[0] = (float)rg.w; sc.dstSize[1] = (float)rg.h; sc.dstSize[2] = 1.0f / rg.w; sc.dstSize[3] = 1.0f / rg.h;
                 sc.filter = (int)rg.filter;
-                sc.sharpness = opt.sharpness;
                 sc.uvRect[0] = rg.u0; sc.uvRect[1] = rg.v0; sc.uvRect[2] = rg.u1 - rg.u0; sc.uvRect[3] = rg.v1 - rg.v0;
                 vkCmdPushConstants(cmd_, layoutScale_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(sc), &sc);
                 vkCmdDraw(cmd_, 3, 1, 0, 0);

@@ -38,14 +38,12 @@ The order matters. Filters blend neighboring pixels, and blending palette indice
 
 | Filter | Result |
 |---|---|
-| Nearest | Sharp square pixels. Exact at whole-number scales. |
+| Nearest | The default. Sharp square pixels, exact at whole-number scales. |
 | Sharp | Like Nearest, but with blended pixel edges to look even at fractional scales. |
 | Bilinear | Soft. |
-| Bicubic, Lanczos | Smooth, but crisper than Bilinear. |
-| FSR 1 | Smooths along edges, then sharpens. |
-| xBR + FSR | Turns jagged edges into clean lines and leaves dithering alone. |
+| Bicubic, Lanczos | Smooth, but crisper than Bilinear. Experimental. |
 
-All GPU renderers share the same filter code, found in [`upscale.inc`](../src/ddraw/shaders/upscale.inc).
+All GPU renderers share the same code for Bicubic and Lanczos, found in [`upscale.inc`](../src/ddraw/shaders/upscale.inc).
 
 When you zoom, the battlefield and the command panel are drawn separately so that the panel stays the same size.
 

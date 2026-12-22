@@ -26,7 +26,7 @@ python tools/test/run.py all     # about 15 minutes, takes over your mouse and s
 **`all`** also runs the real game. It expects a copy in `../Game`, or in the folder set in `SWGB_GAME`, and restores its files afterwards. It covers:
 
 - smooth scrolling, zoom and smooth fog
-- HD text in the Databank, the technology tree and the score display
+- HD text in the Databank, the technology tree, the score display and the Objectives window
 - pixel-by-pixel comparison of all six renderers, and their CPU usage in the menus
 - partial screen updates compared with full redraws
 - windowed mode, desktop resolution changes and quitting during the intro

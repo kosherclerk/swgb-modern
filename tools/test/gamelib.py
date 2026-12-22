@@ -156,7 +156,7 @@ def ini_with(text_, settings):
 
 
 class Session:
-    DEFAULTS = {'Display.GameWidth': 1920, 'Display.GameHeight': 1080, 'Display.Renderer': 'auto', 'Display.Filter': 'sharp',
+    DEFAULTS = {'Display.GameWidth': 1920, 'Display.GameHeight': 1080, 'Display.Renderer': 'auto', 'Display.Filter': 'nearest',
                 'Display.Mode': 'borderless', 'Display.ScaleMode': 'aspect', 'Display.VSync': 1, 'Fixes.GameFPS': 60,
                 'Enhancements.HDText': 0, 'Enhancements.SmoothFog': 0, 'Zoom.Enabled': 0, 'Video.PlayIntro': 0, 'Debug.Log': 1, 'Debug.Diagnostics': 0}
 
@@ -300,8 +300,8 @@ class Session:
         self.menu(422, 299); text('TEST'); self.menu(324, 353); self.settle(2, .4)
         self.menu(364, 214); self.settle(2, .4)
 
-    def campaign(self):
-        """Episode I, Boss Nass, mission 1: always the same map"""
+    def campaign(self, objectives=False):
+        """Episode I, Boss Nass, mission 1: always the same map. objectives: leave that window open"""
         self.player()
         self.menu(600, 113); self.settle(3, .4)
         self.menu(271, 123); self.settle(3, .4)
@@ -311,7 +311,8 @@ class Session:
         key(0x1B)
         self.wait_log(r'game (?!800x600)\d+x\d+ ->', 12)
         time.sleep(1.2)
-        key(0x0D); time.sleep(.8)                 # Objectives: OK
+        if not objectives: key(0x0D)              # Objectives: OK
+        time.sleep(.8)
         return self
 
 

@@ -145,7 +145,6 @@
             <CheckBox Content="Widescreen (choose the resolution on the Display tab)" IsChecked="{Binding EnhWidescreen}"/>
             <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,6" Text="In multiplayer, a wider screen lets you see more of the battlefield than players using the original resolutions."/>
             <CheckBox Content="60 fps (the original runs at 20 fps; game speed stays the same)" IsChecked="{Binding EnhSmooth}"/>
-            <CheckBox Content="Upscaling filter (choose one on the Display tab)" IsChecked="{Binding EnhFilter}"/>
             <CheckBox Content="HD text: sharp text at your screen's resolution" IsChecked="{Binding HdText}"/>
             <CheckBox Content="Smooth fog of war instead of the checkerboard pattern" IsChecked="{Binding SmoothFog}"/>
           </StackPanel>
@@ -215,15 +214,13 @@
             <TextBlock Style="{StaticResource Section}" Text="SCALING"/>
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
-              <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+              <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
               <TextBlock Style="{StaticResource Label}" Text="Fit"/>
               <ComboBox Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding ScaleModes}" SelectedValue="{Binding ScaleMode}"/>
               <TextBlock Grid.Row="1" Style="{StaticResource Label}" Text="Upscaling filter"/>
               <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding Filters}" SelectedValue="{Binding Filter}" MinWidth="320"/>
-              <TextBlock Grid.Row="2" Style="{StaticResource Label}" Text="{Binding Sharpness, StringFormat=FSR sharpness: {0}%}" IsEnabled="{Binding IsFsr}"/>
-              <Slider Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left" Width="320" Minimum="0" Maximum="100" TickFrequency="5" Value="{Binding Sharpness}" IsEnabled="{Binding IsFsr}"/>
             </Grid>
-            <TextBlock Style="{StaticResource Hint}" Text="Nearest is pixel-perfect at whole-number scales. Sharp looks similar but handles fractional scales better. Bilinear is soft. Bicubic and Lanczos are smoother, FSR smooths and sharpens edges, and xBR + FSR turns jagged edges into clean lines. At 4K, both FSR options need a dedicated graphics card. The Software renderer uses Sharp in place of the experimental filters."/>
+            <TextBlock Style="{StaticResource Hint}" Text="Nearest is pixel-perfect at whole-number scales. Sharp looks similar but handles fractional scales better. Bilinear is soft. Bicubic and Lanczos are smoother. The Software renderer uses Sharp in place of the experimental filters."/>
 
             <TextBlock Style="{StaticResource Section}" Text="TIMING"/>
             <CheckBox Content="VSync (prevents tearing and limits the frame rate to your monitor's refresh rate)" IsChecked="{Binding VSync}"/>

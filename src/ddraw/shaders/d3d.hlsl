@@ -7,8 +7,7 @@ cbuffer ScaleCB : register(b0) {
     float4 srcSize;   // w,h,1/w,1/h
     float4 dstSize;
     int    filterMode;
-    float  sharpness;
-    float2 pad;
+    float3 pad;
     float4 uvRect;    // source rectangle (u0, v0, width, height)
 };
 
@@ -53,7 +52,7 @@ float4 PSScale(VSOut i) : SV_Target {
         float2 g = (d - clamp(d, -r, r)) / max(1.0 - 2.0 * r, 1e-4) + 0.5;
         return float4(FrameTex.SampleLevel(LinearSamp, (floor(tx) + g) * srcSize.zw, 0).rgb, 1);
     }
-    if (filterMode >= 4) return float4(Upscale(filterMode, uv * srcSize.xy, srcSize.xy * uvRect.zw * dstSize.zw, sharpness), 1);
+    if (filterMode >= 4) return float4(Upscale(filterMode, uv * srcSize.xy), 1);
     // sharp bilinear
     float2 texel = uv * srcSize.xy;
     float2 scale = max(floor(dstSize.xy / (srcSize.xy * uvRect.zw) + 0.001), 1.0);   // + epsilon: GPU division is approximate

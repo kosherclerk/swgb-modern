@@ -118,7 +118,7 @@ public:
         ctx_->PSSetShader(psScale_, nullptr, 0);
         if (!(overlay_ && overlay_->visible && overlay_->hideFrame))
             for (const Region& rg : RegionsFor(vp, opt)) {
-                ScaleConstants sc = MakeScaleConstants(f, rg, opt);
+                ScaleConstants sc = MakeScaleConstants(f, rg);
                 if (SUCCEEDED(ctx_->Map(cb_, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) { memcpy(ms.pData, &sc, sizeof(sc)); ctx_->Unmap(cb_, 0); }
                 D3D11_VIEWPORT v2 = {(float)rg.x, (float)rg.y, (float)rg.w, (float)rg.h, 0, 1};
                 ctx_->RSSetViewports(1, &v2);

@@ -9,12 +9,10 @@ The details about other projects come from their own documentation as of Decembe
 | **Supports** | Many 2D DirectDraw games, including this one | Glide, DirectDraw and Direct3D games up to Direct3D 9 | DirectX 1–7 games | Galactic Battlegrounds and its mods |
 | **Approach** | Reimplements DirectDraw using OpenGL, Direct3D 9 or GDI | Reimplements the old APIs using Direct3D 11 and 12 | Keeps Windows' own DirectDraw and fixes its problems | Reimplements DirectDraw using Direct3D 10.1/11/12, Vulkan, OpenGL or the CPU |
 | **Platforms** | Windows ME to 11, and Wine on Linux, macOS and Android | Windows | Windows Vista to 11 | 64-bit Windows 10 and 11 |
-| **Upscaling** | Custom shaders | Bicubic, Lanczos, integer | See its wiki | Seven built-in filters, including FSR 1 and xBR |
+| **Upscaling** | Custom shaders | Bicubic, Lanczos, integer | See its wiki | Five built-in filters |
 | **Game-specific features** | Compatibility settings for many games | No | No | Widescreen interface, 60 fps, HD text, smooth fog, zoom |
 | **Audio** | No | No | No | Yes |
 | **Configuration** | Config tool | Config tool | Text files and in-game overlay | Launcher |
-
-dgVoodoo2's author has currently put the project on hold.
 
 ## When to use something else
 
@@ -42,10 +40,10 @@ Here is the same mission at 4K. CPU usage is for a single core:
 
 | | CPU in menus | CPU in battle | FPS while scrolling |
 |---|---:|---:|---:|
-| cnc-ddraw 7.1 | 100% | 99% | 10 |
-| cnc-ddraw 7.1 with its game speed limiter | 100% | 36% | 16 |
-| SWGB Modern, original look | 1% | 6% | 16 |
-| SWGB Modern, widescreen at 60 fps | 2% | 7% | 52 |
+| cnc-ddraw 7.1 | 97% | 98% | 10 |
+| cnc-ddraw 7.1 with its game speed limiter | 100% | 34% | 15 |
+| SWGB Modern, original look | 3% | 4% | 16 |
+| SWGB Modern, widescreen at 60 fps | 2% | 10% | 53 |
 
 See [Performance](Performance.md) for the full results and test setup.
 

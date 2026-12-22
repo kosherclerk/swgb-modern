@@ -9,7 +9,7 @@ disassembly. When a comment explains one, keep it: nothing else records it.
 - `./build.sh > build/log.txt 2>&1` builds the DLLs. Check its exit code before
   testing, because a failed build leaves no DLL or an old one.
 - `python tools/test/run.py quick` takes under a minute and needs no game.
-- `python tools/test/run.py all` takes about 10 minutes, so run it in the
+- `python tools/test/run.py all` takes about 15 minutes, so run it in the
   background. It takes over the mouse and screen: say so before starting it.
 
 ## Testing

@@ -36,7 +36,7 @@ Measured on a 4K monitor at 150% scaling with an RX 9070 XT:
 | Display | Switches the monitor to 800×600 | Switches the monitor's resolution | Borderless 4K, integer scaling | Borderless 4K, scaled |
 | Game resolution | Up to 1280×1024 | Widescreen (1366×768 on "Auto" here) | 1920×1080 | EF widescreen |
 | CPU in menus | About 100% of one core | About 80% of one core | About 3% | About 3% |
-| Renderer | 8-bit DirectDraw | DirectDraw, or GDI in windowed mode | Direct3D 10/11/12, OpenGL, Vulkan or software | Same |
+| Renderer | 8-bit DirectDraw | DirectDraw, or GDI in windowed mode | Direct3D 10.1/11/12, OpenGL, Vulkan or software | Same |
 | Volume sliders | Change the Windows volume | Optional "Delink" setting | Only change the game | Only change the game* |
 | Refresh rate | World 20 fps, view 10 Hz, minimap 3 Hz | 60 FPS option | World 60 fps, view 60 Hz, minimap 10 Hz | EF's 60 FPS option |
 

@@ -14,8 +14,7 @@ Changes to the filter, scaling, window mode, VSync and frame rate limit apply as
 | `GameWidth` | `0` | Width of the widescreen game resolution. `0` uses the original 4:3 modes. |
 | `GameHeight` | `0` | Height of the widescreen game resolution |
 | `ScaleMode` | `aspect` | `aspect` keeps the aspect ratio, `integer` only uses whole-number scales, `stretch` fills the screen |
-| `Filter` | `nearest` | `nearest`, `sharp` or `bilinear`. Experimental: `bicubic`, `lanczos`, `fsr`, `xbrfsr`. |
-| `Sharpness` | `50` | FSR sharpening, from 0 to 100 |
+| `Filter` | `nearest` | `nearest`, `sharp` or `bilinear`. Experimental: `bicubic`, `lanczos`. |
 | `VSync` | `1` | Sync frames to the monitor to prevent tearing |
 | `MaxFPS` | `0` | Frame rate limit. `0` uses the monitor's refresh rate when VSync is on. |
 | `LockCursor` | `1` | Keep the mouse inside the game while playing. It is released in menus, when paused and when you switch to another program. |

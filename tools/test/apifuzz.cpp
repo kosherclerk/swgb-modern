@@ -82,10 +82,10 @@ static void draw() {
     if (!rnd(60)) surf[0].s->Blt(nullptr, surf[1].s, nullptr, DDBLT_WAIT, nullptr);   // a frame
 }
 static void settings() {
-    static const char* filters[] = {"nearest", "sharp", "bilinear", "bicubic", "lanczos", "fsr", "xbrfsr", "?"};
+    static const char* filters[] = {"nearest", "sharp", "bilinear", "bicubic", "lanczos", "?"};
     static const char* scales[] = {"aspect", "integer", "stretch"};
     char f[8]; const char* ini = ".\\SWGBModern.ini";
-    WritePrivateProfileStringA("Display", "Filter", filters[rnd(8)], ini);
+    WritePrivateProfileStringA("Display", "Filter", filters[rnd(6)], ini);
     WritePrivateProfileStringA("Display", "ScaleMode", scales[rnd(3)], ini);
     sprintf(f, "%d", rnd(2)); WritePrivateProfileStringA("Display", "VSync", f, ini);
 }

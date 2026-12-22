@@ -156,7 +156,7 @@ public:
                 D3D12_RECT s2 = {rg.x, rg.y, rg.x + rg.w, rg.y + rg.h};
                 list_->RSSetViewports(1, &v2);
                 list_->RSSetScissorRects(1, &s2);
-                ScaleConstants sc = MakeScaleConstants(f, rg, opt);
+                ScaleConstants sc = MakeScaleConstants(f, rg);
                 list_->SetGraphicsRoot32BitConstants(1, sizeof(sc) / 4, &sc, 0);
                 list_->DrawInstanced(3, 1, 0, 0);
             }

@@ -52,8 +52,8 @@ Your original game files are never modified. To remove the mod, click *Uninstall
 - **True widescreen** with a rebuilt command panel that fits the wider screen.
 - **HD text** that is redrawn at your screen's resolution.
 - **Smooth fog of war** instead of the original checkerboard pattern.
-- **Mouse wheel zoom** from 125% down to 60%. The interface stays the same size.
-- **Seven upscaling filters**, from pixel-perfect to smooth, including FSR 1 and xBR.
+- **Mouse wheel zoom** from 200% down to 60%. The interface stays the same size.
+- **Five upscaling filters**, from pixel-perfect to smooth.
 - **Six renderers:** Direct3D 10.1, 11 and 12, Vulkan, OpenGL and software. If one doesn't work on your PC, the mod switches to another.
 
 <img src="docs/img/detail.jpg" alt="Left: original text and checkerboard fog. Right: HD text and smooth fog" width="800">
@@ -84,11 +84,11 @@ This is the same mission at 4K, compared with [cnc-ddraw](https://github.com/Fun
 
 | | CPU in menus | CPU in battle | CPU while scrolling | GPU | FPS while scrolling |
 |---|---:|---:|---:|---:|---:|
-| cnc-ddraw | 100% | 99% | 98% | 2% | 10 |
-| cnc-ddraw with its game speed limiter | 100% | 36% | 36% | 2% | 16 |
-| **SWGB Modern**, original look | **1%** | **6%** | **5%** | 2% | 16 |
-| **SWGB Modern**, widescreen at 60 fps | **2%** | **7%** | **16%** | 3% | **52** |
-| **SWGB Modern**, all enhancements | **2%** | **17%** | **37%** | 16% | **53** |
+| cnc-ddraw | 97% | 98% | 98% | 2% | 10 |
+| cnc-ddraw with its game speed limiter | 100% | 34% | 35% | 2% | 15 |
+| **SWGB Modern**, original look | **3%** | **4%** | **4%** | 1% | 16 |
+| **SWGB Modern**, widescreen at 60 fps | **2%** | **10%** | **13%** | 2% | **53** |
+| **SWGB Modern**, all enhancements | **2%** | **18%** | **34%** | 3% | **52** |
 
 cnc-ddraw supports hundreds of games and also runs on Linux, macOS and older versions of Windows. SWGB Modern supports only this game, which lets it add things a general wrapper can't. See the [full comparison](docs/Comparison.md) or the [test setup](docs/Performance.md).
 
@@ -128,10 +128,6 @@ See [Troubleshooting](docs/Troubleshooting.md) for more.
 | [Rendering](docs/Rendering.md) | How a frame gets from the game to your screen |
 | [Color pipeline](docs/ColorPipeline.md) | Reverse engineering notes on the game's graphics |
 | [Building and testing](docs/Development.md) | For developers |
-
-## Credits
-
-The FSR filter is based on AMD FidelityFX Super Resolution 1.0 (Copyright (c) 2021 Advanced Micro Devices, Inc., MIT license). The xBR filter is based on Hyllian's xBR shader (Copyright (c) 2011-2016 Hyllian, MIT license).
 
 ## License
 

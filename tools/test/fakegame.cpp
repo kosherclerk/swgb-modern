@@ -183,6 +183,7 @@ int main(int argc, char** argv) {
     dd->CreateSurface(&d, &prim, nullptr);
     d.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT; d.dwWidth = W; d.dwHeight = H; d.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN;
     dd->CreateSurface(&d, &back, nullptr); dd->CreateSurface(&d, &aux, nullptr);
+    LPDIRECTDRAWSURFACE saved; d.dwWidth = d.dwHeight = 24; dd->CreateSurface(&d, &saved, nullptr);
     PALETTEENTRY pe[256];
     for (int i = 0; i < 256; i++) pe[i] = {(BYTE)(i * 37), (BYTE)(i * 91), (BYTE)(i * 53), 0};
     pe[0] = {0, 0, 0, 0}; pe[255] = {255, 255, 255, 0};
@@ -204,7 +205,7 @@ int main(int argc, char** argv) {
     }
     if (int bad = shiftTest()) { printf("FAIL shifts in place: %d of 1500 differ\n", bad); fflush(stdout); TerminateProcess(GetCurrentProcess(), 1); }
     drawMap({0, 0, W, H});
-    long long ghostPx = 0, ghostSteps = 0, badTexts = 0, textPx = 0, lowPx = 0, dirtPx = 0; int firstBad = -1; const char* op = ""; char firstOp[64] = "";
+    long long ghostPx = 0, ghostSteps = 0, badTexts = 0, textPx = 0, lowPx = 0, dirtPx = 0, leftPx = 0; int firstBad = -1; const char* op = ""; char firstOp[64] = "";
     for (int step = 0; step < steps; step++) {
         int what = rnd(100);
         if (what < 45) {          // scroll: the map is redrawn, then every text, over the fresh map
@@ -236,9 +237,12 @@ int main(int argc, char** argv) {
             if (tip.on) drawTip();
         }
         if (apart) texts[10].on = false;   // the tooltip's place
-        // the cursor: drawn into the buffer for the copy, removed after it
-        int cx = rnd(W - 24), cy = rnd(H - 24); std::vector<BYTE> under(24 * 24), tunder(24 * 24);
-        { Pix b(back); for (int y = 0; y < 24; y++) for (int x = 0; x < 24; x++) { under[y * 24 + x] = b.at(cx + x, cy + y); tunder[y * 24 + x] = truth[(cy + y) * W + cx + x]; if (x <= y) b.at(cx + x, cy + y) = truth[(cy + y) * W + cx + x] = 10; } }
+        // the cursor: what is under it is saved in a surface of its own, it is drawn
+        // into the buffer for the copy, then the saved part is put back
+        int cx = rnd(W - 24), cy = rnd(H - 24); std::vector<BYTE> tunder(24 * 24);
+        RECT cur = {cx, cy, cx + 24, cy + 24}, all24 = {0, 0, 24, 24};
+        saved->Blt(&all24, back, &cur, 0, nullptr);
+        { Pix b(back); for (int y = 0; y < 24; y++) for (int x = 0; x < 24; x++) { tunder[y * 24 + x] = truth[(cy + y) * W + cx + x]; if (x <= y) b.at(cx + x, cy + y) = truth[(cy + y) * W + cx + x] = 10; } }
         RECT all = {0, 0, W, H};
         prim->Blt(&all, back, &all, 0, nullptr);
         {
@@ -250,8 +254,8 @@ int main(int argc, char** argv) {
                     if (s == g) {
                         lowPx++;
                         // left over although no cursor is on that text: dirt
-                        bool excused = false; POINT q = {x, y}; RECT cur = {cx - 3, cy - 3, cx + 27, cy + 27}, o;
-                        auto look = [&](RECT b) { if (PtInRect(&b, q) && IntersectRect(&o, &b, &cur)) excused = true; };
+                        bool excused = false; POINT q = {x, y}; RECT near_ = {cx - 3, cy - 3, cx + 27, cy + 27}, o;
+                        auto look = [&](RECT b) { if (PtInRect(&b, q) && IntersectRect(&o, &b, &near_)) excused = true; };
                         for (auto& t : texts) if (t.on) look(boxOf(t));
                         for (auto& p : panels) if (p.on) look({p.x, p.y, p.x + PW, p.y + PH});
                         if (tip.on) look({4, 396, 304, 474});
@@ -282,14 +286,20 @@ int main(int argc, char** argv) {
             { RECT o, bx = {4, 396, 304, 474}; if (tip.on && IntersectRect(&o, &bx, &rs[i])) ok = true; }
             if (!ok) { badTexts++; if (firstBad < 0) { firstBad = step; snprintf(firstOp, 64, "%s (stray text)", op); } }
         }
-        { Pix b(back); for (int y = 0; y < 24; y++) for (int x = 0; x < 24; x++) { b.at(cx + x, cy + y) = under[y * 24 + x]; truth[(cy + y) * W + cx + x] = tunder[y * 24 + x]; } }
+        back->Blt(&cur, saved, &all24, 0, nullptr);
+        for (int y = 0; y < 24; y++) for (int x = 0; x < 24; x++) truth[(cy + y) * W + cx + x] = tunder[y * 24 + x];
+        if (apart) {   // the cursor is gone: no bit of a game letter may stay
+            prim->Blt(&all, back, &all, 0, nullptr);
+            Pix p(prim), b(back);
+            for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) leftPx += b.at(x, y) != truth[y * W + x] && p.at(x, y) == b.at(x, y);
+        }
         MSG m; while (PeekMessageA(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageA(&m);
     }
     // apart (as on the game's screens): next to nothing may be left; overlapping
     // texts can hide what is under them
-    const bool dirty = dirtPx * 1000 > textPx * (apart ? 1 : 20);
-    printf("%s seed %s: %d steps, ghost pixels %lld in %lld steps, stray texts %lld, low-res left %.2f%% (%.1f%% with those under the cursor)%s%s\n",
-           ghostPx * 1000 > steps * 10 || badTexts || dirty ? "FAIL" : "ok", argc > 2 ? argv[2] : "1", steps, ghostPx, ghostSteps, badTexts, textPx ? dirtPx * 100.0 / textPx : 0.0, textPx ? lowPx * 100.0 / textPx : 0.0,
+    const bool dirty = dirtPx * 1000 > textPx * (apart ? 1 : 20) || leftPx * 1000 > textPx;
+    printf("%s seed %s: %d steps, ghost pixels %lld in %lld steps, stray texts %lld, low-res left %.2f%% (%.1f%% with those under the cursor, %lld px after it left)%s%s\n",
+           ghostPx * 1000 > steps * 10 || badTexts || dirty ? "FAIL" : "ok", argc > 2 ? argv[2] : "1", steps, ghostPx, ghostSteps, badTexts, textPx ? dirtPx * 100.0 / textPx : 0.0, textPx ? lowPx * 100.0 / textPx : 0.0, leftPx,
            firstBad >= 0 ? ", first at " : "", firstBad >= 0 ? firstOp : "");
     fflush(stdout);
     TerminateProcess(GetCurrentProcess(), ghostPx * 1000 > steps * 10 || badTexts || dirty ? 1 : 0);

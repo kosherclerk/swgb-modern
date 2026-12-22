@@ -29,7 +29,7 @@ VARIANTS = [('cnc-ddraw', dict(d3d9_filter=0)),
             ('mod, plain + idle fix', dict(PLAIN, Fixes__IdleCPU=1)),
             ('mod, 60 fps camera and units', SMOOTH),
             ('mod, 60 fps, widescreen', WIDE),
-            ('mod, all enhancements', dict(WIDE, Display__Filter='fsr', Enhancements__HDText=1, Enhancements__SmoothFog=1, Zoom__Enabled=1))]
+            ('mod, all enhancements', dict(WIDE, Enhancements__HDText=1, Enhancements__SmoothFog=1, Zoom__Enabled=1))]
 
 
 class Usage:

@@ -24,8 +24,6 @@ static Filter ParseFilter(const std::string& s) {
     if (s == "bilinear" || s == "linear") return Filter::Bilinear;
     if (s == "bicubic") return Filter::Bicubic;
     if (s == "lanczos") return Filter::Lanczos;
-    if (s == "fsr") return Filter::Fsr;
-    if (s == "xbrfsr" || s == "xbr") return Filter::XbrFsr;
     if (s == "smooth" || s == "smooth4x") return Filter::Bilinear;
     return Filter::Nearest;
 }
@@ -178,7 +176,6 @@ static void DumpFrameBMP(const Frame& f) {
 
 void Presenter::LoadOptions(PresentOptions& opt, int& maxFps) {
     opt.filter = ParseFilter(CfgStr("Display", "Filter", "nearest"));
-    opt.sharpness = std::max(0, std::min(100, CfgInt("Display", "Sharpness", 50))) / 100.0f;
     opt.vsync = CfgBool("Display", "VSync", true);
     scaleMode_ = (LONG)ParseScale(CfgStr("Display", "ScaleMode", "aspect"));
     rendererName_ = CfgStr("Display", "Renderer", "auto");
@@ -391,6 +388,11 @@ void Presenter::Run() {
         RECT rc = {};
         if (!GetClientRect(hwnd_, &rc)) break;            // the window is gone
         const int cw = rc.right, ch = rc.bottom;
+        // The zoom moves first: the text layer and the picture below must use the
+        // same step, or the texts trail behind while it moves.
+        const bool zoomed = Zoom::Splits(frame.width, frame.height);
+        const bool zoomMoving = zoomed && Zoom::Animate();
+        if (zoomMoving) SetEvent(frameEvent_);   // keep presenting until the zoom settles
         const bool textDirty = UpdateText(frame, cw, ch);
         if (Capture::Enabled()) {
             Capture::OnFrame(frame);
@@ -412,12 +414,6 @@ void Presenter::Run() {
         lastOverlay_ = use;
         r->SetOverlay(use);
 
-        // zoom: the game frame is larger than what is shown; the battlefield
-        // and the panel are drawn as two regions (see zoom.h)
-        const bool zoomed = Zoom::Splits(frame.width, frame.height);
-        const bool zoomMoving = zoomed && Zoom::Animate();
-        if (zoomMoving) SetEvent(frameEvent_);   // keep presenting until the zoom settles
-
         // Nothing new and nothing moved: keep the last presented image.
         // (The engine re-blits identical frames ~3x per real change.)
         if (!frame.Dirty() && !redraw && cw == lastCw && ch == lastCh && !ovDirty && !zoomMoving) {
@@ -426,6 +422,8 @@ void Presenter::Run() {
             lastCw = cw; lastCh = ch;
             const Viewport vp = ViewportFor(frame, cw, ch);
             opt.regions.clear();
+            // zoom: the game frame is larger than what is shown; the battlefield
+            // and the panel are drawn as two regions (see zoom.h)
             if (zoomed) Zoom::Regions(vp, frame.width, frame.height, opt.filter, opt.regions);
             if (frame.Dirty()) { stats.fresh++; totalNew++; }
             const int64_t t1 = Ticks();

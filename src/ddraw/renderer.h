@@ -13,7 +13,7 @@ namespace swgbm {
 // PixelArt (internal, mouse-wheel zoom): crisp texels with 1-pixel
 // anti-aliased edges at any non-integer scale; bilinear below 1x.
 enum class Filter { Nearest = 0, Sharp = 1, Bilinear = 2, PixelArt = 3,
-                    Bicubic = 4, Lanczos = 5, Fsr = 6, XbrFsr = 7 };   // shaders/upscale.inc
+                    Bicubic = 4, Lanczos = 5 };   // shaders/upscale.inc
 enum class ScaleMode { Aspect = 0, Integer = 1, Stretch = 2 };
 
 struct Viewport { int x, y, w, h; };
@@ -55,7 +55,6 @@ struct Region {
 struct PresentOptions {
     Filter filter = Filter::Nearest;
     bool vsync = true;
-    float sharpness = 0.5f;             // of the FSR filter, 0-1
     // Empty: the whole frame into the viewport. Otherwise these regions.
     std::vector<Region> regions;
 };
@@ -138,8 +137,7 @@ struct ScaleConstants {
     float srcSize[4];   // w, h, 1/w, 1/h of game frame
     float dstSize[4];   // viewport w, h, 1/w, 1/h
     int   filter;       // Filter enum
-    float sharpness;
-    float pad[2];
+    int   pad[3];
     float uvRect[4];    // source u0, v0, width, height (fractions of the frame)
 };
 

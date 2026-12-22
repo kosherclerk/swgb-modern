@@ -81,9 +81,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     };
     public List<Choice> Filters { get; } = new()
     {
-        new("nearest", "Nearest (pixel-perfect)"), new("sharp", "Sharp (recommended for fractional scales)"), new("bilinear", "Bilinear (soft)"),
+        new("nearest", "Nearest (pixel-perfect)"), new("sharp", "Sharp (for fractional scales)"), new("bilinear", "Bilinear (soft)"),
         new("bicubic", "Bicubic (smooth, experimental)"), new("lanczos", "Lanczos (smooth and crisp, experimental)"),
-        new("fsr", "AMD FSR 1 (smooth and sharpened, experimental)"), new("xbrfsr", "xBR + FSR (clean outlines, experimental)"),
     };
     public List<Choice> ResolutionModes { get; } = new()
     {
@@ -204,10 +203,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string Renderer { get => _renderer; set => Set(ref _renderer, value); }
     public string Mode { get => _mode; set => Set(ref _mode, value); }
     public string ScaleMode { get => _scaleMode; set => Set(ref _scaleMode, value); }
-    public string Filter { get => _filter; set { Set(ref _filter, value); On(nameof(IsFsr)); } }
-    public bool IsFsr => Filter == "fsr";
-    private int _sharpness = 50;
-    public int Sharpness { get => _sharpness; set => Set(ref _sharpness, Math.Clamp(value, 0, 100)); }
+    public string Filter { get => _filter; set => Set(ref _filter, value); }
     private bool _vsync = true, _lockCursor = true;
     public bool VSync { get => _vsync; set => Set(ref _vsync, value); }
     private bool _pauseOnFocusLoss = true;
@@ -295,7 +291,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         set { ResolutionMode = value ? (ResolutionMode == "classic" ? "auto" : ResolutionMode) : "classic"; On(); }
     }
     public bool EnhSmooth { get => GameFps > 20; set { GameFps = value ? 60 : 20; MinimapMs = value ? 100 : 333; On(); } }
-    public bool EnhFilter { get => Filter != "nearest"; set { Filter = value ? "sharp" : "nearest"; On(); } }
     private bool _hdText, _playIntro = true, _smoothFog;
     public bool SmoothFog { get => _smoothFog; set => Set(ref _smoothFog, value); }
     public bool HdText { get => _hdText; set => Set(ref _hdText, value); }
@@ -309,17 +304,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
         bool enhanced = name == "enhanced";
         EnhWidescreen = enhanced;
         EnhSmooth = enhanced;
-        Filter = enhanced ? "sharp" : "nearest";
+        Filter = "nearest";
         HdText = enhanced;
         SmoothFog = enhanced;
         PanelStyle = "stretch";
         Prefs.Profile = name;
-        foreach (var n in new[] { nameof(EnhWidescreen), nameof(EnhSmooth), nameof(EnhFilter), nameof(ProfileText) }) On(n);
+        foreach (var n in new[] { nameof(EnhWidescreen), nameof(EnhSmooth), nameof(ProfileText) }) On(n);
     }
     public string ProfileText => Prefs.Profile switch
     {
         "faithful" => "Faithful (original look with compatibility fixes)",
-        "enhanced" => "Enhanced (widescreen, 60 fps, HD text, smooth fog and Sharp filter)",
+        "enhanced" => "Enhanced (widescreen, 60 fps, HD text and smooth fog)",
         _ => "Custom",
     };
 
@@ -358,7 +353,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Renderer = Pick(Renderers, ini.GetString("Display", "Renderer", "auto"), "auto");
         Mode = Pick(Modes, ini.GetString("Display", "Mode", "borderless"), "borderless");
         ScaleMode = Pick(ScaleModes, ini.GetString("Display", "ScaleMode", "aspect"), "aspect");
-        Sharpness = ini.GetInt("Display", "Sharpness", 50);
         Filter = Pick(Filters, ini.GetString("Display", "Filter", "nearest"), "nearest");
         VSync = ini.GetBool("Display", "VSync", true);
         MaxFps = ini.GetInt("Display", "MaxFPS", 0);
@@ -387,7 +381,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         HdText = ini.GetBool("Enhancements", "HDText", false);
         SmoothFog = ini.GetBool("Enhancements", "SmoothFog", false);
         PlayIntro = ini.GetBool("Video", "PlayIntro", true);
-        foreach (var n in new[] { nameof(EnhWidescreen), nameof(EnhSmooth), nameof(EnhFilter), nameof(ProfileText) }) On(n);
+        foreach (var n in new[] { nameof(EnhWidescreen), nameof(EnhSmooth), nameof(ProfileText) }) On(n);
         CrashDumps = ini.GetBool("Debug", "CrashDumps", true);
         RefreshInstallState();
     }
@@ -424,7 +418,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ini.Set("Display", "Mode", Mode);
         ini.Set("Display", "ScaleMode", ScaleMode);
         ini.Set("Display", "Filter", Filter);
-        ini.Set("Display", "Sharpness", Sharpness);
         ini.Set("Display", "VSync", VSync);
         ini.Set("Display", "MaxFPS", MaxFps);
         ini.Set("Display", "LockCursor", LockCursor);
