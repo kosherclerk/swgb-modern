@@ -19,7 +19,7 @@
       <Grid>
         <StackPanel>
           <TextBlock Text="SWGB MODERN" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Accent}"/>
-          <TextBlock Text="Compatibility mod for Star Wars Galactic Battlegrounds" Foreground="{StaticResource Muted}"/>
+          <TextBlock Text="Star Wars: Galactic Battlegrounds on modern Windows" Foreground="{StaticResource Muted}"/>
         </StackPanel>
         <TextBlock Text="{Binding Version}" HorizontalAlignment="Right" VerticalAlignment="Top" Foreground="{StaticResource Muted}"/>
       </Grid>
@@ -134,14 +134,14 @@
             </StackPanel>
             <TextBlock Style="{StaticResource Hint}" Text="Profiles only set the switches below; you can still change any of them."/>
 
-            <TextBlock Style="{StaticResource Section}" Text="CORE - always active, keeps the original look"/>
+            <TextBlock Style="{StaticResource Section}" Text="CORE (keeps the original look)"/>
             <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,4"
-                       Text="Modern renderers (DirectDraw replacement) - borderless/windowed modes - correct mouse and text boxes at any scale - per-monitor DPI - no palette corruption or Alt+Tab crashes - CPU idle fix - local crash dumps."/>
+                       Text="Always on: a modern renderer in place of DirectDraw, borderless and windowed mode, correct mouse and text boxes at any scale, right colours, and safe Alt+Tab."/>
             <CheckBox Content="SWGB Modern audio engine (WASAPI, high-quality resampling)" IsChecked="{Binding AudioEnabled}"/>
             <CheckBox Content="In-game volume sliders do not change the Windows volume" IsChecked="{Binding IsolateVolume}"/>
             <CheckBox Content="Play the intro videos (through the mod's renderer)" IsChecked="{Binding PlayIntro}"/>
 
-            <TextBlock Style="{StaticResource Section}" Text="ENHANCEMENTS - optional, change the original look"/>
+            <TextBlock Style="{StaticResource Section}" Text="ENHANCEMENTS (change the original look)"/>
             <CheckBox Content="Widescreen battlefield (rebuilt command panel, set up on the Display tab)" IsChecked="{Binding EnhWidescreen}"/>
             <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,6" Text="Multiplayer note: a wider screen shows more of the battlefield than players on original resolutions see."/>
             <CheckBox Content="Smooth rendering: battlefield redrawn up to 60 times per second (original 20). Game speed unchanged." IsChecked="{Binding EnhSmooth}"/>
@@ -168,7 +168,7 @@
               <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding Monitors}" SelectedValue="{Binding Monitor}"
                         Visibility="{Binding MultiMonitor, Converter={StaticResource Vis}}"/>
             </Grid>
-            <TextBlock Style="{StaticResource Hint}" Text="Automatic picks Direct3D 11 and falls back to OpenGL, D3D12, Vulkan, D3D10 and finally Software. Alt+Enter switches between windowed and borderless while playing. A renderer change applies the next time the game starts; filter, scaling, window mode, VSync and frame limit apply immediately when you press Save."/>
+            <TextBlock Style="{StaticResource Hint}" Text="All renderers show the same picture. Automatic uses Direct3D 11, and the next one that works if it cannot start. One that crashes the game at two starts in a row is left out for a week, or until you choose another here. A new renderer or resolution is used from the next start of the game; filter, fit, window mode, VSync and frame limit apply as soon as you press Save. Alt+Enter switches between borderless and windowed while playing."/>
 
             <TextBlock Style="{StaticResource Section}" Text="RESOLUTION AND UI SCALE"/>
             <Grid>
@@ -263,7 +263,7 @@
             <CheckBox Content="Soft limiter (prevents harsh clipping when many sounds overlap)" IsChecked="{Binding Limiter}" IsEnabled="{Binding AudioEnabled}"/>
             <TextBlock Style="{StaticResource Section}" Text="VOLUME SLIDERS"/>
             <CheckBox Content="Keep in-game volume sliders from changing the Windows volume" IsChecked="{Binding IsolateVolume}"/>
-            <TextBlock Style="{StaticResource Hint}" Text="The game drives its sliders through the legacy Windows mixer, which changes your system volume. This routes them to the game's own music and sound volume instead."/>
+            <TextBlock Style="{StaticResource Hint}" Text="The game's sliders change the volume of Windows itself. This makes them change only the game's music and sounds."/>
           </StackPanel>
         </ScrollViewer>
       </TabItem>
@@ -277,15 +277,15 @@
               <TextBlock Style="{StaticResource Label}" Text="Game redraw rate (fps)" Width="200"/>
               <TextBox Width="70" Text="{Binding GameFps, UpdateSourceTrigger=PropertyChanged}"/>
             </StackPanel>
-            <TextBlock Style="{StaticResource Hint}" Text="The original engine redraws the battlefield 20 times per second (10 for the main view). This only adds frames: the simulation advances by real time, so game speed is unchanged (measured: identical in-game clock at 15, 20 and 60 fps). 20 = original behaviour."/>
+            <TextBlock Style="{StaticResource Hint}" Text="The original engine redraws the battlefield 20 times per second (10 for the main view). More pictures do not make the game faster: it goes by the clock. 20 is the original behaviour."/>
             <StackPanel Orientation="Horizontal">
               <TextBlock Style="{StaticResource Label}" Text="Minimap refresh (ms)" Width="200"/>
               <TextBox Width="70" Text="{Binding MinimapMs, UpdateSourceTrigger=PropertyChanged}"/>
             </StackPanel>
             <TextBlock Style="{StaticResource Hint}" Text="Original: 333 ms."/>
             <TextBlock Style="{StaticResource Section}" Text="SYSTEM"/>
-            <CheckBox Content="Reduce CPU usage when idle (the original game spins a CPU core at 100%)" IsChecked="{Binding IdleCpu}"/>
-            <CheckBox Content="Write crash dumps to Game\CrashDumps (local only, never uploaded)" IsChecked="{Binding CrashDumps}"/>
+            <CheckBox Content="Let the processor rest when the game waits (the original keeps one core at 100%)" IsChecked="{Binding IdleCpu}"/>
+            <CheckBox Content="Save a crash report in Game\CrashDumps when the game crashes (stays on this PC, the newest 10 are kept)" IsChecked="{Binding CrashDumps}"/>
             <CheckBox Content="Write a diagnostic log (SWGBModern.log)" IsChecked="{Binding Log}"/>
             <TextBlock Style="{StaticResource Section}" Text="MULTIPLAYER"/>
             <TextBlock><Run Text="DirectPlay: "/><Run Text="{Binding DirectPlayText, Mode=OneWay}"/></TextBlock>
@@ -319,7 +319,7 @@
               <Button Content="Reset settings" Click="Reset_Click"/>
             </StackPanel>
             <TextBlock Style="{StaticResource Section}" Text="ABOUT"/>
-            <TextBlock Style="{StaticResource Hint}" Text="SWGB Modern replaces DirectDraw and DirectSound with modern renderers and audio, adds true widescreen and smoother rendering, and fixes compatibility issues. Original game files are never modified; uninstalling restores everything. Not affiliated with Lucasfilm, LucasArts, Disney or GOG. Star Wars Galactic Battlegrounds is required."/>
+            <TextBlock Style="{StaticResource Hint}" Text="SWGB Modern draws the game with a modern renderer and sound engine, adds widescreen and smooth movement, and fixes problems on current Windows. It never changes the original game files, and Uninstall removes everything it added. You need your own copy of the game. Not affiliated with Lucasfilm, LucasArts, Disney or GOG."/>
           </StackPanel>
         </ScrollViewer>
       </TabItem>

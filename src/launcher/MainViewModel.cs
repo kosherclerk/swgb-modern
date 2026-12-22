@@ -320,7 +320,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string ProfileText => Prefs.Profile switch
     {
         "faithful" => "Faithful: original look, only compatibility fixes",
-        "enhanced" => "Enhanced: widescreen, smooth rendering, Sharp filter",
+        "enhanced" => "Enhanced: widescreen, 60 fps, HD text, smooth fog, Sharp filter",
         _ => "Custom",
     };
 
@@ -402,9 +402,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         InstallStateText = new Installer(GameDir).State() switch
         {
             InstallState.Installed => "Installed and up to date",
-            InstallState.Outdated => "Installed (an update from this launcher will be applied)",
-            InstallState.Damaged => "Installed files were changed - Repair recommended",
-            _ => "Not installed yet - installs automatically on Play",
+            InstallState.Outdated => "Installed; Play brings it up to date",
+            InstallState.Damaged => "Installed files were changed: press Install / Repair",
+            _ => "Not installed yet; Play installs it",
         };
     }
 

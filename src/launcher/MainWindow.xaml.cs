@@ -53,9 +53,9 @@ public partial class MainWindow : Window
         if (_vm.Prefs.Profile != null) return;
         var r = MessageBox.Show(this,
             "How would you like to play?\n\n" +
-            "YES - Enhanced: widescreen, smooth 60 fps rendering and the Sharp upscaling filter.\n\n" +
-            "NO - Faithful: the original look (4:3, 20 fps redraw, plain pixels). Only compatibility fixes " +
-            "(modern renderer, audio, crash and CPU fixes) are applied.\n\nYou can change every option later on the Components tab.",
+            "YES: Enhanced. Widescreen, 60 fps, sharp text and smooth fog of war.\n\n" +
+            "NO: Faithful. The original look (4:3, 20 fps, plain pixels), with only the compatibility fixes " +
+            "(modern renderer, sound, crash and CPU fixes).\n\nYou can change every option later on the Components tab.",
             "SWGB Modern - choose a profile", MessageBoxButton.YesNo, MessageBoxImage.Question);
         _vm.ApplyProfile(r == MessageBoxResult.Yes ? "enhanced" : "faithful");
         try { _vm.SaveAll(); } catch { }
@@ -238,7 +238,7 @@ public partial class MainWindow : Window
 
     private async void Update_Click(object sender, RoutedEventArgs e) => await CheckForUpdates(interactive: true);
 
-    /// <summary>Install any published version (rollback or update).</summary>
+    /// <summary>Install any stable version, newer or older.</summary>
     private async void Versions_Click(object sender, RoutedEventArgs e)
     {
         if (_updating) { _vm.Status = "An update check or download is running."; return; }
@@ -250,7 +250,7 @@ public partial class MainWindow : Window
             _vm.Status = "";
         }
         catch (Exception ex) { _vm.Status = "Could not load the versions."; Error("Could not load the list of versions", ex); return; }
-        if (all.Count == 0) { MessageBox.Show(this, "No versions found.", "SWGB Modern"); return; }
+        if (all.Count == 0) { MessageBox.Show(this, "There is no other version to choose yet.", "SWGB Modern"); return; }
 
         var list = new System.Windows.Controls.ListBox { Height = 230, Margin = new Thickness(0, 8, 0, 8) };
         foreach (var r in all)

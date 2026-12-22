@@ -23,6 +23,9 @@ public static class Updater
         return c;
     }
 
+    /// <summary>The first stable release. The list of versions starts here.</summary>
+    public static readonly Version Baseline = new(2, 0, 0);
+
     public static Version Current => typeof(Updater).Assembly.GetName().Version ?? new Version(0, 0, 0);
 
     public static async Task<ReleaseInfo?> LatestAsync()
@@ -53,7 +56,7 @@ public static class Updater
         return ("", "");
     }
 
-    /// <summary>Every published release that has a launcher download, newest first.</summary>
+    /// <summary>Every stable release (see Baseline) that has a launcher download, newest first.</summary>
     public static async Task<List<ReleaseInfo>> AllAsync()
     {
         using var http = Http();
@@ -64,7 +67,7 @@ public static class Updater
         {
             if (r.TryGetProperty("draft", out var d) && d.GetBoolean()) continue;
             string tag = r.GetProperty("tag_name").GetString() ?? "";
-            if (!Version.TryParse(tag.TrimStart('v', 'V'), out var ver)) continue;
+            if (!Version.TryParse(tag.TrimStart('v', 'V'), out var ver) || ver < Baseline) continue;
             var (url, sha) = Asset(r);
             if (url.Length == 0) continue;
             DateTime.TryParse(r.TryGetProperty("published_at", out var p) ? p.GetString() : null, out var when);
