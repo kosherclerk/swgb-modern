@@ -47,7 +47,7 @@ public sealed class LauncherPrefs
     public void Save()
     {
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(PathOf)!);
-        File.WriteAllText(PathOf, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        SafeFile.WriteText(PathOf, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
     }
 }
 

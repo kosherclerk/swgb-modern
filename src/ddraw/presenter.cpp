@@ -349,9 +349,21 @@ void Presenter::Run() {
     Frame frame;
     bool redraw = true;                        // everything, not only what changed
     int lastCw = -1, lastCh = -1;
+    DWORD lastTry = GetTickCount();            // to make a renderer
     while (running_) {
         WaitForSingleObject(frameEvent_, 200); // periodic wake keeps resizes smooth
         if (!running_) break;
+        if (InterlockedExchange(&displayChanged_, 0)) {   // another monitor, resolution or refresh rate
+            LoadOptions(opt, maxFps);
+            LOG("display changed: frame limiter %d fps", maxFps);
+            redraw = true;
+        }
+        if (!r && GetTickCount() - lastTry > 1000) {      // the graphics card may be back (driver update, reset)
+            r = CreateBackend();
+            backendName_ = r ? r->Name() : "none";
+            lastTry = GetTickCount();
+            redraw = true;
+        }
         if (settings.Changed()) {              // the launcher's Save applies while the game runs
             const std::string before = rendererName_;
             LoadOptions(opt, maxFps);
@@ -423,6 +435,7 @@ void Presenter::Run() {
                 if (!running_ || !IsWindow(hwnd_)) break;
                 r = CreateBackend();
                 backendName_ = r ? r->Name() : "none";
+                lastTry = GetTickCount();
                 continue;
             }
             stats.shown++;

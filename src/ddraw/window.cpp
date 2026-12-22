@@ -12,6 +12,7 @@
 #include "patches.h"
 #include <windowsx.h>
 #include <algorithm>
+#include <vector>
 
 namespace swgbm {
 namespace {
@@ -75,24 +76,26 @@ UINT_PTR WINAPI H_SetTimer(HWND h, UINT_PTR id, UINT ms, TIMERPROC fn) {
 }
 
 // Fonts given to child controls are scaled with the viewport so native EDIT
-// text matches the size of the upscaled image.
+// text matches the size of the upscaled image. Remembered by what the font is,
+// not by its handle: Windows gives a deleted font's handle to the next one.
 HFONT ScaledFont(HFONT f) {
-    struct Entry { HFONT src; int scale1000; HFONT dst; };
-    static Entry cache[64];
-    static int n = 0;
+    struct Entry { LOGFONTA src; HFONT dst; };
+    static std::vector<Entry> cache;
     Viewport v = Presenter::Get().CurrentViewport();
     if (!f || g_gh <= 0 || v.h <= 0) return f;
     int s1000 = (int)((int64_t)v.h * 1000 / ShownH());
     if (s1000 <= 1000) return f;
-    for (int i = 0; i < n; i++) if (cache[i].src == f && cache[i].scale1000 == s1000) return cache[i].dst;
-    LOGFONTA lf;
+    LOGFONTA lf = {};
     if (!GetObjectA(f, sizeof(lf), &lf)) return f;
+    lf.lfFaceName[LF_FACESIZE - 1] = 0;
+    for (char* c = lf.lfFaceName + strlen(lf.lfFaceName); c < lf.lfFaceName + LF_FACESIZE; c++) *c = 0;   // compared as bytes
     lf.lfHeight = (LONG)((int64_t)lf.lfHeight * s1000 / 1000);
     lf.lfWidth = (LONG)((int64_t)lf.lfWidth * s1000 / 1000);
     lf.lfQuality = CLEARTYPE_QUALITY;
+    for (const Entry& e : cache) if (!memcmp(&e.src, &lf, sizeof(lf))) return e.dst;
     HFONT d = CreateFontIndirectA(&lf);
     if (!d) return f;
-    if (n < 64) cache[n++] = {f, s1000, d};
+    cache.push_back({lf, d});
     return d;
 }
 
@@ -168,9 +171,29 @@ HMONITOR ChosenMonitor() {
     return MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
 }
 
+// Where the player put the window and, if they resized it, its size: kept when
+// the game changes its resolution (menu to battle), which used to centre it again.
+struct { bool placed = false, sized = false; POINT at = {}; int w = 0, h = 0; } g_own;
+SIZE g_given = {};   // the size the window got from us
+std::string g_placeSetting;   // changed in the settings: that wins over the player's own
+std::string PlaceSetting() { return CfgStr("Display", "WindowWidth", "0") + "x" + CfgStr("Display", "WindowHeight", "0") + " " + CfgStr("Display", "Monitor", ""); }
+
+void RememberPlace() {
+    RECT r;
+    if (!g_windowed || IsIconic(g_hwnd) || !pGetWindowRect(g_hwnd, &r)) return;
+    g_own.placed = true;
+    g_own.at = {r.left, r.top};
+    if (r.right - r.left != g_given.cx || r.bottom - r.top != g_given.cy) { g_own.sized = true; g_own.w = r.right - r.left; g_own.h = r.bottom - r.top; }
+}
+
 void ApplyWindowMode() {
     if (!g_hwnd) return;
     HMONITOR mon = ChosenMonitor();
+    if (g_windowed && g_own.placed) {   // unless that monitor is gone
+        const RECT bar = {g_own.at.x, g_own.at.y, g_own.at.x + 200, g_own.at.y + 30};
+        if (HMONITOR there = MonitorFromRect(&bar, MONITOR_DEFAULTTONULL)) mon = there;
+        else g_own = {};
+    }
     MONITORINFO mi = {sizeof(mi)};
     GetMonitorInfoW(mon, &mi);
     { static RECT last = {}; if (memcmp(&last, &mi.rcMonitor, sizeof(RECT))) { last = mi.rcMonitor; LOG("window: on monitor %ld,%ld %ldx%ld (%s)", mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top, g_windowed ? "windowed" : "borderless"); } }
@@ -189,15 +212,22 @@ void ApplyWindowMode() {
             int gw = ShownW(), gh = ShownH();
             int s = std::max(1, std::min((mw - 40) / gw, (mh - 80) / gh));
             ww = gw * s; wh = gh * s;
-            if (ww > mw || wh > mh || s == 1 && (gw * 1.3 < mw * 0.6)) { double f = std::min(mw * 0.8 / gw, mh * 0.8 / gh); ww = (int)(gw * f); wh = (int)(gh * f); }
+            if (ww > mw || wh > mh || (s == 1 && gw * 1.3 < mw * 0.6)) { double f = std::min(mw * 0.8 / gw, mh * 0.8 / gh); ww = (int)(gw * f); wh = (int)(gh * f); }
         }
         DWORD style = WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN;
         SetWindowLongW(g_hwnd, GWL_STYLE, style);
         SetWindowLongW(g_hwnd, GWL_EXSTYLE, WS_EX_APPWINDOW);
         RECT r = {0, 0, ww, wh};
         AdjustWindowRectEx(&r, style, FALSE, WS_EX_APPWINDOW);
-        int x = work.left + (mw - (r.right - r.left)) / 2, y = work.top + (mh - (r.bottom - r.top)) / 2;
-        pSetWindowPos(g_hwnd, HWND_NOTOPMOST, x, y, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+        int fw = r.right - r.left, fh = r.bottom - r.top;
+        if (g_own.sized) { fw = g_own.w; fh = g_own.h; }
+        else g_given = {fw, fh};
+        int x = work.left + (mw - fw) / 2, y = work.top + (mh - fh) / 2;
+        if (g_own.placed) {             // its title bar stays in reach
+            x = std::max<int>(work.left - fw + 200, std::min<int>(g_own.at.x, work.right - 200));
+            y = std::max<int>(work.top, std::min<int>(g_own.at.y, work.bottom - 40));
+        }
+        pSetWindowPos(g_hwnd, HWND_NOTOPMOST, x, y, fw, fh, SWP_FRAMECHANGED | SWP_SHOWWINDOW | (g_active ? 0 : SWP_NOACTIVATE | SWP_NOZORDER));
     }
     ApplyCursorClip();
 }
@@ -383,6 +413,7 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_APP + 0x5157) { // settings changed on disk
         g_windowed = CfgStr("Display", "Mode", "borderless") == "windowed";
         g_lockCursor = CfgBool("Display", "LockCursor", true);
+        if (const std::string now = PlaceSetting(); now != g_placeSetting) { g_own = {}; g_placeSetting = now; }
         ApplyWindowMode();
         return 0;
     }
@@ -428,7 +459,15 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         return 1;
     case WM_ENTERSIZEMOVE: case WM_EXITSIZEMOVE:
         g_sizing = msg == WM_ENTERSIZEMOVE;
+        if (!g_sizing) { RememberPlace(); Presenter::Get().DisplayChanged(); }   // may be on another monitor now
         ApplyCursorClip();
+        break;
+    case WM_DISPLAYCHANGE:
+        // Resolution, refresh rate or monitors changed: a borderless window kept
+        // its old size, and the frame limiter the old refresh rate.
+        LOG("display changed: %dx%d", LOWORD(lp), HIWORD(lp));
+        if (!IsIconic(h)) ApplyWindowMode();
+        Presenter::Get().DisplayChanged();
         break;
     case WM_ACTIVATEAPP:
         g_active = wp != 0;
@@ -467,6 +506,7 @@ void Window::InstallHooks() {
         fn((HANDLE)-4 /*PER_MONITOR_AWARE_V2*/);
     g_windowed = CfgStr("Display", "Mode", "borderless") == "windowed";
     g_lockCursor = CfgBool("Display", "LockCursor", true);
+    g_placeSetting = PlaceSetting();
     g_idleFix = CfgBool("Fixes", "IdleCPU", true);
     g_idleWaitMs = (DWORD)std::max(1, std::min(16, CfgInt("Fixes", "IdleWaitMs", 2)));
     struct H { const char* name; void* fn; void** orig; } hooks[] = {

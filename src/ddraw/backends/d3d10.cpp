@@ -127,6 +127,7 @@ private:
         bool full = false;
         if (o->width != ovW_ || o->height != ovH_) {
             SafeRelease(ovSrv_); SafeRelease(ovTex_);
+            ovW_ = ovH_ = 0;
             D3D10_TEXTURE2D_DESC td = {};
             td.Width = o->width; td.Height = o->height; td.MipLevels = 1; td.ArraySize = 1; td.SampleDesc.Count = 1;
             td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.Usage = D3D10_USAGE_DEFAULT; td.BindFlags = D3D10_BIND_SHADER_RESOURCE;

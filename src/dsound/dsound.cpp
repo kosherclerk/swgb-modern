@@ -21,6 +21,7 @@
 #include <math.h>
 #include <vector>
 #include <algorithm>
+#include <string>
 #include "../common/common.h"
 
 using namespace swgbm;
@@ -71,7 +72,6 @@ struct Engine {
     Quality quality = Quality::Sinc;
     bool limiter = true;
     std::vector<SincTable*> tables;
-    volatile LONG framesMixed = 0;
 
     SincTable* TableFor(float fc) {
         // quantise cutoff to 1/64 to share tables
@@ -85,6 +85,7 @@ struct Engine {
     }
     void Start();
     void Run();
+    bool Mix(std::vector<float>& mix, int frames);
 };
 Engine g_eng;
 
@@ -95,6 +96,9 @@ public:
         if (!primary && d->lpwfxFormat) {
             fmt_ = *d->lpwfxFormat;
             fmt_.cbSize = 0;
+            // follow from the rest; a wrong value would have the mixer read past the end
+            fmt_.nBlockAlign = (WORD)(fmt_.nChannels * fmt_.wBitsPerSample / 8);
+            fmt_.nAvgBytesPerSec = fmt_.nSamplesPerSec * fmt_.nBlockAlign;
             size_ = d->dwBufferBytes;
             data_.assign(size_, (fmt_.wBitsPerSample == 8) ? 0x80 : 0);
             freq_ = fmt_.nSamplesPerSec;
@@ -166,13 +170,14 @@ public:
     STDMETHOD(Initialize)(LPDIRECTSOUND, LPCDSBUFFERDESC) override { return DSERR_ALREADYINITIALIZED; }
     STDMETHOD(Lock)(DWORD off, DWORD bytes, LPVOID* p1, LPDWORD b1, LPVOID* p2, LPDWORD b2, DWORD flags) override {
         if (primary_) return DSERR_PRIOLEVELNEEDED;
+        if (!p1 || !b1) return DSERR_INVALIDPARAM;
         if (flags & DSBLOCK_FROMWRITECURSOR) { DWORD w; GetCurrentPosition(nullptr, &w); off = w; }
         if (flags & DSBLOCK_ENTIREBUFFER) bytes = size_;
         if (off >= size_ || bytes > size_) return DSERR_INVALIDPARAM;
         uint8_t* d = Data();
         *p1 = d + off;
         if (off + bytes <= size_) { *b1 = bytes; if (p2) *p2 = nullptr; if (b2) *b2 = 0; }
-        else { *b1 = size_ - off; if (p2) *p2 = d; if (b2) *b2 = bytes - *b1; }
+        else { *b1 = size_ - off; if (p2) *p2 = d; if (b2) *b2 = p2 ? bytes - *b1 : 0; }
         return DS_OK;
     }
     STDMETHOD(Play)(DWORD, DWORD, DWORD flags) override {
@@ -207,16 +212,16 @@ public:
     }
     STDMETHOD(Stop)() override {
         EnterCriticalSection(&g_eng.lock);
-        bool was = playing_;
+        if (playing_) FireStop();
         playing_ = false;
         LeaveCriticalSection(&g_eng.lock);
-        if (was) FireStop();
         return DS_OK;
     }
     STDMETHOD(Unlock)(LPVOID, DWORD, LPVOID, DWORD) override { return DS_OK; }
     STDMETHOD(Restore)() override { return DS_OK; }
     // IDirectSoundNotify
     STDMETHOD(SetNotificationPositions)(DWORD n, LPCDSBPOSITIONNOTIFY p) override {
+        if (n && !p) return DSERR_INVALIDPARAM;
         EnterCriticalSection(&g_eng.lock);
         notify_.assign(p, p + n);
         LeaveCriticalSection(&g_eng.lock);
@@ -337,7 +342,8 @@ public:
         if (!prim) {
             if (!d->lpwfxFormat || d->dwBufferBytes < 4 || d->dwBufferBytes > 0x0FFFFFFF) return DSERR_INVALIDPARAM;
             auto* f = d->lpwfxFormat;
-            if (f->wFormatTag != WAVE_FORMAT_PCM || (f->wBitsPerSample != 8 && f->wBitsPerSample != 16) || f->nChannels < 1 || f->nChannels > 2)
+            if (f->wFormatTag != WAVE_FORMAT_PCM || (f->wBitsPerSample != 8 && f->wBitsPerSample != 16) || f->nChannels < 1 || f->nChannels > 2 ||
+                f->nSamplesPerSec < 100 || f->nSamplesPerSec > 200000)
             {
                 LOG("audio: rejected buffer format tag %u, %u bit, %u ch, %u Hz", f->wFormatTag, f->wBitsPerSample, f->nChannels, (unsigned)f->nSamplesPerSec);
                 return DSERR_BADFORMAT;
@@ -383,12 +389,41 @@ void Engine::Start() {
     thread = CreateThread(nullptr, 0, MixThread, nullptr, 0, nullptr);
 }
 
+// The next `frames` frames of everything that plays; false: nothing does.
+bool Engine::Mix(std::vector<float>& mix, int frames) {
+    EnterCriticalSection(&lock);
+    const bool any = !buffers.empty();
+    if (any) {
+        mix.assign((size_t)frames * channels, 0.0f);
+        for (Buffer* b : buffers) b->Mix(mix.data(), frames, channels, rate);
+        // Play() puts a finished sound back
+        buffers.erase(std::remove_if(buffers.begin(), buffers.end(), [](Buffer* b) { return !b->playing_; }), buffers.end());
+    }
+    LeaveCriticalSection(&lock);
+    return any;
+}
+
+// The id of the output Windows uses by default.
+std::wstring DefaultOutput(IMMDeviceEnumerator* en) {
+    std::wstring id;
+    IMMDevice* d = nullptr;
+    LPWSTR s = nullptr;
+    if (SUCCEEDED(en->GetDefaultAudioEndpoint(eRender, eConsole, &d)) && d) {
+        if (SUCCEEDED(d->GetId(&s)) && s) { id = s; CoTaskMemFree(s); }
+        d->Release();
+    }
+    return id;
+}
+
 void Engine::Run() {
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     DWORD taskIdx = 0;
     HANDLE mmcss = AvSetMmThreadCharacteristicsW(L"Pro Audio", &taskIdx);
     std::vector<float> mix;
+    bool said = false;            // that there is no output, once
     while (running) {
+        bool moved = false;       // to another output device
+        std::wstring device;
         IMMDeviceEnumerator* en = nullptr;
         IMMDevice* dev = nullptr;
         IAudioClient* ac = nullptr;
@@ -401,23 +436,36 @@ void Engine::Run() {
                   SUCCEEDED(ac->GetMixFormat(&mf));
         bool isFloat = false;
         if (ok) {
+            LPWSTR id = nullptr;
+            if (SUCCEEDED(dev->GetId(&id)) && id) { device = id; CoTaskMemFree(id); }
             channels = mf->nChannels;
             rate = mf->nSamplesPerSec;
             isFloat = mf->wFormatTag == WAVE_FORMAT_IEEE_FLOAT ||
                       (mf->wFormatTag == WAVE_FORMAT_EXTENSIBLE && ((WAVEFORMATEXTENSIBLE*)mf)->SubFormat == KSDATAFORMAT_SUBTYPE_IEEE_FLOAT);
-            REFERENCE_TIME period = 100000; // 10 ms
-            int latencyMs = CfgInt("Audio", "LatencyMs", 20);
-            ok = SUCCEEDED(ac->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, (REFERENCE_TIME)latencyMs * 10000,
+            DWORD convert = 0;
+            if (!isFloat && mf->wBitsPerSample != 16) {   // 24 or 32 bit integers: Windows converts our 16 bit
+                mf->wFormatTag = WAVE_FORMAT_PCM; mf->wBitsPerSample = 16; mf->cbSize = 0;
+                mf->nBlockAlign = (WORD)(channels * 2); mf->nAvgBytesPerSec = rate * mf->nBlockAlign;
+                convert = AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+            }
+            const int latencyMs = std::max(5, std::min(500, CfgInt("Audio", "LatencyMs", 20)));
+            ok = SUCCEEDED(ac->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK | convert, (REFERENCE_TIME)latencyMs * 10000,
                                           0, mf, nullptr)) &&
                  SUCCEEDED(ac->SetEventHandle(ev)) && SUCCEEDED(ac->GetService(__uuidof(IAudioRenderClient), (void**)&rc)) &&
                  SUCCEEDED(ac->Start());
-            (void)period;
-            LOG("audio: WASAPI %d Hz, %d ch, %s, resampler %s", rate, channels, isFloat ? "float" : "pcm16",
+            if (ok) said = false;
+            if (!said) LOG("audio: WASAPI %d Hz, %d ch, %s, resampler %s", rate, channels, isFloat ? "float" : "pcm16",
                 quality == Quality::Sinc ? "sinc" : quality == Quality::Cubic ? "cubic" : "linear");
         }
         UINT32 bufFrames = 0;
         if (ok) ac->GetBufferSize(&bufFrames);
+        DWORD asked = GetTickCount();
         while (ok && running) {
+            if (GetTickCount() - asked > 1000) {   // headphones plugged in, another output chosen
+                asked = GetTickCount();
+                const std::wstring now = DefaultOutput(en);
+                if (!now.empty() && now != device) { moved = true; break; }
+            }
             if (WaitForSingleObject(ev, 200) != WAIT_OBJECT_0) continue;
             UINT32 pad = 0;
             if (FAILED(ac->GetCurrentPadding(&pad))) { ok = false; break; }
@@ -426,20 +474,8 @@ void Engine::Run() {
             BYTE* out = nullptr;
             HRESULT hr = rc->GetBuffer(n, &out);
             if (FAILED(hr)) { ok = false; break; }
-            bool any = false;
-            EnterCriticalSection(&lock);
-            for (Buffer* b : buffers) if (b->playing_ && b->size_) { any = true; break; }
-            if (any) {
-                mix.assign((size_t)n * channels, 0.0f);
-                for (size_t i = 0; i < buffers.size(); i++) {
-                    Buffer* b = buffers[i];
-                    b->Mix(mix.data(), (int)n, std::min(channels, 2) == 2 ? channels : 1, rate);
-                }
-            }
-            LeaveCriticalSection(&lock);
-            if (!any) {   // nothing playing: let WASAPI fill silence
+            if (!Mix(mix, (int)n)) {   // nothing playing: let WASAPI fill silence
                 rc->ReleaseBuffer(n, AUDCLNT_BUFFERFLAGS_SILENT);
-                InterlockedExchangeAdd(&framesMixed, (LONG)n);
                 continue;
             }
             // soft limiter: transparent below -1 dBFS, smooth knee above
@@ -457,20 +493,16 @@ void Engine::Run() {
                 for (size_t i = 0; i < mix.size(); i++) o[i] = (int16_t)lrintf(std::max(-1.0f, std::min(1.0f, mix[i])) * 32767.0f);
             }
             rc->ReleaseBuffer(n, 0);
-            InterlockedExchangeAdd(&framesMixed, (LONG)n);
             if (LogEnabled()) {
                 static DWORD lastStat = GetTickCount();
                 static float peak = 0;
                 static int maxVoices = 0;
                 for (auto s : mix) peak = std::max(peak, fabsf(s));
-                int playingNow = 0;
                 EnterCriticalSection(&lock);
-                for (auto* b : buffers) playingNow += b->playing_ ? 1 : 0;
-                size_t total = buffers.size();
+                maxVoices = std::max(maxVoices, (int)buffers.size());
                 LeaveCriticalSection(&lock);
-                maxVoices = std::max(maxVoices, playingNow);
                 if (GetTickCount() - lastStat > 5000) {
-                    LOG("audio: %zu buffers known, max %d voices, peak %.2f dBFS", total, maxVoices, peak > 0 ? 20 * log10f(peak) : -120.0f);
+                    LOG("audio: max %d voices, peak %.2f dBFS", maxVoices, peak > 0 ? 20 * log10f(peak) : -120.0f);
                     lastStat = GetTickCount(); peak = 0; maxVoices = 0;
                 }
             }
@@ -482,7 +514,19 @@ void Engine::Run() {
         if (dev) dev->Release();
         if (en) en->Release();
         CloseHandle(ev);
-        if (running) { LOG("audio: device lost or unavailable, retrying"); Sleep(500); }
+        if (moved) { LOG("audio: the default output changed"); continue; }
+        if (!running) break;
+        if (!said) LOG("audio: device lost or unavailable, retrying");
+        said = true;
+        // Sounds go on unheard meanwhile: the game waits for the end of some.
+        LARGE_INTEGER f, t0, t;
+        QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t0);
+        for (int64_t done = 0, want = 0; running && want < rate / 2;) {
+            Sleep(10);
+            QueryPerformanceCounter(&t);
+            want = (t.QuadPart - t0.QuadPart) * rate / f.QuadPart;
+            for (; done < want; done += rate / 100) Mix(mix, rate / 100);
+        }
     }
     if (mmcss) AvRevertMmThreadCharacteristics(mmcss);
     CoUninitialize();

@@ -2,6 +2,10 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 
+// Windows' own DLLs come from Windows' folder, never from the one the launcher
+// was downloaded into.
+[assembly: System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+
 namespace SWGBModern;
 
 internal sealed class SyncProgress(Action<string> report) : IProgress<string>

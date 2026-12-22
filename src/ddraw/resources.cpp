@@ -120,12 +120,13 @@ std::string WidenPanel(const uint8_t* data, size_t size, int W, int H) {
     SlpFrame& o = fr[0];
     const PanelGeom g = Geom();
     const int extra = W - 1280, dx = extra / 2;
+    if (extra < 0) return std::string();   // narrower than the art: nothing to widen
     SlpFrame n;
     n.w = W; n.h = o.h; n.hx = 0; n.hy = -(H - o.h);
     n.px.assign((size_t)n.w * n.h, -1);
     if (g.stretch) {
         LoadPalette();
-        const int lo = std::max(1, CfgInt("Widescreen", "SeamLeft", 300)), hi = std::min(1278, CfgInt("Widescreen", "SeamRight", g.zoneR));
+        const int lo = std::max(1, std::min(1277, CfgInt("Widescreen", "SeamLeft", 300))), hi = std::max(lo + 1, std::min(1278, CfgInt("Widescreen", "SeamRight", g.zoneR)));
         const int cw = hi - lo, h = o.h;
         std::vector<int> cost((size_t)cw * h), from((size_t)cw * h);
         for (int y = 0; y < h; y++)
@@ -156,7 +157,7 @@ std::string WidenPanel(const uint8_t* data, size_t size, int W, int H) {
             memcpy(out + s + 1 + extra, row + s + 1, (1280 - s - 1) * sizeof(int16_t));
         }
     } else {
-        const int s0 = CfgInt("Widescreen", "FillStripX", 236), sw = CfgInt("Widescreen", "FillStripW", 56);
+        const int s0 = std::max(0, std::min(1279, CfgInt("Widescreen", "FillStripX", 236))), sw = std::max(1, std::min(1280 - s0, CfgInt("Widescreen", "FillStripW", 56)));
         for (int y = 0; y < n.h; y++) {
             const int16_t* row = &o.px[(size_t)y * 1280];
             for (int x = 0; x < n.w; x++) {

@@ -47,6 +47,14 @@ public sealed class Installer
         return ms.ToArray();
     }
 
+    /// <summary>
+    /// Whether a DLL is one of ours, of any version: they all hold the name of the
+    /// settings file. The manifest can be missing or out of date, and taking our
+    /// own DLL for the player's would "restore" it when uninstalling.
+    /// </summary>
+    public static bool IsOurs(string dll) =>
+        File.Exists(dll) && File.ReadAllBytes(dll).AsSpan().IndexOf(System.Text.Encoding.Unicode.GetBytes(IniName)) >= 0;
+
     private static string Sha(byte[] data) => Convert.ToHexString(SHA256.HashData(data));
     private static string ShaFile(string path) => File.Exists(path) ? Sha(File.ReadAllBytes(path)) : "";
 
@@ -59,7 +67,7 @@ public sealed class Installer
     private void SaveManifest(Manifest m)
     {
         Directory.CreateDirectory(ModDir);
-        File.WriteAllText(ManifestPath, JsonSerializer.Serialize(m, new JsonSerializerOptions { WriteIndented = true }));
+        SafeFile.WriteText(ManifestPath, JsonSerializer.Serialize(m, new JsonSerializerOptions { WriteIndented = true }));
     }
 
     public InstallState State()
@@ -84,11 +92,12 @@ public sealed class Installer
         {
             var data = Payload(f) ?? throw new InvalidOperationException($"This launcher build does not contain {f}.");
             var target = Path.Combine(GameDir, f);
-            bool ours = m.Files.ContainsKey(f);
-            if (File.Exists(target) && !ours && !m.BackedUp.Contains(f))
+            // also another wrapper put there after ours was installed
+            if (File.Exists(target) && !IsOurs(target) && ShaFile(target) != m.Files.GetValueOrDefault(f))
             {
                 File.Copy(target, Path.Combine(BackupDir, f), true);
-                m.BackedUp.Add(f);
+                if (!m.BackedUp.Contains(f)) m.BackedUp.Add(f);
+                SaveManifest(m);                       // known even if the next step fails
             }
             WriteWithRetry(target, data);
             m.Files[f] = Sha(data);
@@ -105,12 +114,18 @@ public sealed class Installer
         var m = LoadManifest();
         if (m != null)
         {
-            foreach (var f in m.Files.Keys) TryDelete(Path.Combine(GameDir, Path.GetFileName(f)));   // names only: the manifest is a plain file
+            foreach (var (f, hash) in m.Files)
+            {
+                var p = Path.Combine(GameDir, Path.GetFileName(f));   // names only: the manifest is a plain file
+                // Not deleted quietly: with the game running it stays, and the backup would be lost below.
+                if (File.Exists(p) && (IsOurs(p) || ShaFile(p) == hash)) File.Delete(p);
+            }
             foreach (var g in m.Generated) TryDelete(Path.Combine(GameDir, Path.GetFileName(g)));
             foreach (var b in m.BackedUp)
             {
                 var src = Path.Combine(BackupDir, Path.GetFileName(b));
-                if (File.Exists(src)) File.Copy(src, Path.Combine(GameDir, Path.GetFileName(b)), true);
+                var to = Path.Combine(GameDir, Path.GetFileName(b));
+                if (File.Exists(src) && !IsOurs(src) && !File.Exists(to)) File.Copy(src, to);
             }
         }
         foreach (var f in new[] { "SWGBModern.log", "SWGBModern_frame.bmp" }) TryDelete(Path.Combine(GameDir, f));

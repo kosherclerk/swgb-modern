@@ -160,7 +160,7 @@ public sealed class ModLibrary
         var ours = new Installer(gameDir).LoadManifest();
         var files = new List<(string From, string To)>();
         foreach (var f in FilesUnder(new DirectoryInfo(gameDir)))
-            if (!Skipped(f) && ours?.Files.ContainsKey(f) != true) files.Add((Path.Combine(gameDir, f), f));
+            if (!Skipped(f) && ours?.Files.ContainsKey(f) != true && !(Installer.PayloadFiles.Contains(f, StringComparer.OrdinalIgnoreCase) && Installer.IsOurs(Path.Combine(gameDir, f)))) files.Add((Path.Combine(gameDir, f), f));
         foreach (var b in ours?.BackedUp ?? new())       // ... but what they replaced is
         {
             var kept = Path.Combine(gameDir, "SWGBModern", "backup", Path.GetFileName(b));

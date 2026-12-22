@@ -169,7 +169,7 @@ public:
     void WaitForNextFrame() override { dxgi_.WaitForNextFrame(); }
     // AMD's 32-bit D3D12 driver busy-polls when the queue goes idle; a steady
     // present cadence keeps it parked (measured: menu CPU 100% -> see log).
-    bool SkipIdenticalFrames() const override { return CfgBool("Display", "D3D12SteadyPresent", true) ? false : true; }
+    bool SkipIdenticalFrames() const override { return !steady_; }
 
 private:
     // Overlay: default-heap texture updated from a per-frame upload buffer.
@@ -179,6 +179,7 @@ private:
         bool full = false;
         if (o->width != ovW_ || o->height != ovH_) {
             WaitIdle();
+            ovW_ = ovH_ = 0;
             SafeRelease(ovTex_);
             for (int i = 0; i < kInFlight; i++) { if (ovUpload_[i]) ovUpload_[i]->Unmap(0, nullptr); SafeRelease(ovUpload_[i]); ovPtr_[i] = nullptr; }
             ovTex_ = CreateTex(o->width, o->height, DXGI_FORMAT_B8G8R8A8_UNORM, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
@@ -400,6 +401,7 @@ private:
     uint8_t* uploadPtr_[kInFlight] = {};
     D3D12_PLACED_SUBRESOURCE_FOOTPRINT idxFoot_ = {}, palFoot_ = {};
     int fw_ = 0, fh_ = 0;
+    const bool steady_ = CfgBool("Display", "D3D12SteadyPresent", true);   // read once: it is asked every frame
 };
 
 } // namespace

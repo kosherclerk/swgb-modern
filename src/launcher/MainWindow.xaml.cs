@@ -122,7 +122,16 @@ public partial class MainWindow : Window
         catch (Exception ex) { Error("Uninstall failed", ex); }
     }
 
+    private bool _starting;
     private async void Play_Click(object sender, RoutedEventArgs e)
+    {
+        if (_starting) return;   // clicked again while the intros are converted or the game's window is not there yet
+        _starting = true;
+        try { await Play(); }
+        finally { _starting = false; }
+    }
+
+    private async Task Play()
     {
         if (_vm.ModBusy) { _vm.Status = "Wait until the mod is copied."; return; }
         if (_vm.SelectedGame == null) { MessageBox.Show(this, "No game executable found. Choose the game folder.", "SWGB Modern"); return; }
@@ -212,15 +221,16 @@ public partial class MainWindow : Window
         _vm.Status = "Settings reset.";
     }
 
-    private void DirectPlay_Click(object sender, RoutedEventArgs e)
+    private async void DirectPlay_Click(object sender, RoutedEventArgs e)
     {
         try
         {
-            var p = Process.Start(new ProcessStartInfo("dism.exe", "/online /enable-feature /featurename:DirectPlay /all /norestart")
+            var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "dism.exe"), "/online /enable-feature /featurename:DirectPlay /all /norestart")
             {
                 UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Normal,
             });
-            p?.WaitForExit();
+            _vm.Status = "Windows is adding DirectPlay...";
+            if (p != null) await p.WaitForExitAsync();
             _vm.Status = SystemInfo.DirectPlayInstalled() ? "DirectPlay enabled." : "DirectPlay was not enabled.";
         }
         catch (System.ComponentModel.Win32Exception) { _vm.Status = "Cancelled."; }
@@ -231,6 +241,7 @@ public partial class MainWindow : Window
     /// <summary>Install any published version (rollback or update).</summary>
     private async void Versions_Click(object sender, RoutedEventArgs e)
     {
+        if (_updating) { _vm.Status = "An update check or download is running."; return; }
         List<ReleaseInfo> all;
         try
         {
@@ -308,6 +319,8 @@ public partial class MainWindow : Window
             if (ok != MessageBoxResult.OK) return;
             _vm.CheckUpdates = false;
         }
+        if (_updating) return;
+        _updating = true;
         try
         {
             _vm.SaveAll();
@@ -315,11 +328,15 @@ public partial class MainWindow : Window
             await Updater.DownloadAndRestartAsync(pick, new Progress<double>(p => _vm.Status = $"Downloading {pick.Tag}... {p:P0}"));
         }
         catch (Exception ex) { _vm.Status = "Install failed."; Error($"Could not install {pick.Tag}", ex); }
+        finally { _updating = false; }
     }
     private void Project_Click(object sender, RoutedEventArgs e) => Shell($"https://github.com/{Updater.Repository}");
 
+    private bool _updating;   // one check or download at a time: they write the same file
     private async Task CheckForUpdates(bool interactive)
     {
+        if (_updating) return;
+        _updating = true;
         try
         {
             _vm.Status = "Checking for updates...";
@@ -340,6 +357,7 @@ public partial class MainWindow : Window
             _vm.Status = "Update check failed.";
             if (interactive) Error("Update check failed", ex);
         }
+        finally { _updating = false; }
     }
 
     /// <summary>Before launch: without the Indeo codec the intros need an H.264 copy, made once with FFmpeg.</summary>

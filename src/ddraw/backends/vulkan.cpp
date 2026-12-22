@@ -180,8 +180,14 @@ public:
         if (f.width != fw_ || f.height != fh_) { vkDeviceWaitIdle(dev_); if (!CreateFrame(f.width, f.height)) return false; }
 
         uint32_t imageIndex = 0;
-        VkResult r = vkAcquireNextImageKHR(dev_, swapchain_, UINT64_MAX, acquireSem_[cur_], VK_NULL_HANDLE, &imageIndex);
-        if (r == VK_ERROR_OUT_OF_DATE_KHR) { vkDeviceWaitIdle(dev_); return CreateSwapchain(false); }
+        VkResult r = swapchain_ ? vkAcquireNextImageKHR(dev_, swapchain_, UINT64_MAX, acquireSem_[cur_], VK_NULL_HANDLE, &imageIndex) : VK_ERROR_OUT_OF_DATE_KHR;
+        if (r == VK_ERROR_OUT_OF_DATE_KHR) {
+            vkDeviceWaitIdle(dev_);
+            if (!CreateSwapchain(false)) return false;
+            r = swapchain_ ? vkAcquireNextImageKHR(dev_, swapchain_, UINT64_MAX, acquireSem_[cur_], VK_NULL_HANDLE, &imageIndex) : r;
+            // this frame's changes are not shown: everything again with the next one
+            if (r == VK_ERROR_OUT_OF_DATE_KHR) { allDirty_ = true; ovW_ = ovH_ = 0; return true; }
+        }
         if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) { LOG("Vulkan: acquire failed %d", r); return false; }
         vkResetFences(dev_, 1, &fence_[cur_]);
 
@@ -292,6 +298,7 @@ private:
         if (o->width != ovW_ || o->height != ovH_) {
             vkDeviceWaitIdle(dev_);
             DestroyImg(ov_);
+            ovW_ = ovH_ = 0; ovValid_ = false;
             for (int i = 0; i < kInFlight; i++)
                 if (ovStaging_[i]) { vkUnmapMemory(dev_, ovStagingMem_[i]); vkDestroyBuffer(dev_, ovStaging_[i], nullptr); vkFreeMemory(dev_, ovStagingMem_[i], nullptr); ovStaging_[i] = VK_NULL_HANDLE; }
             if (!CreateImg(ov_, o->width, o->height, VK_FORMAT_B8G8R8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT)) return false;
@@ -563,7 +570,7 @@ private:
         (void)first;
         DestroySwapchain();
         VkSurfaceCapabilitiesKHR caps;
-        vkGetPhysicalDeviceSurfaceCapabilitiesKHR(phys_, surface_, &caps);
+        if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(phys_, surface_, &caps) != VK_SUCCESS) return false;
         RECT rc;
         GetClientRect(hwnd_, &rc);
         extent_ = caps.currentExtent.width != UINT32_MAX ? caps.currentExtent : VkExtent2D{(uint32_t)rc.right, (uint32_t)rc.bottom};
@@ -572,6 +579,7 @@ private:
         vkGetPhysicalDeviceSurfaceFormatsKHR(phys_, surface_, &nf, nullptr);
         std::vector<VkSurfaceFormatKHR> fmts(nf);
         vkGetPhysicalDeviceSurfaceFormatsKHR(phys_, surface_, &nf, fmts.data());
+        if (fmts.empty()) return false;
         VkSurfaceFormatKHR fmt = fmts[0];
         for (auto& f : fmts) if (f.format == VK_FORMAT_B8G8R8A8_UNORM) fmt = f;
         uint32_t npm = 0;

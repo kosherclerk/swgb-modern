@@ -21,7 +21,7 @@ void* HookIAT(HMODULE module, const char* dll, const char* func, void* replaceme
             if (byOrdinal ? IMAGE_ORDINAL(names->u1.Ordinal) != (uintptr_t)func
                           : strcmp((char*)((IMAGE_IMPORT_BY_NAME*)(base + names->u1.AddressOfData))->Name, func) != 0) continue;
             DWORD old;
-            VirtualProtect(&addrs->u1.Function, sizeof(void*), PAGE_READWRITE, &old);
+            if (!VirtualProtect(&addrs->u1.Function, sizeof(void*), PAGE_READWRITE, &old)) return orig;
             orig = (void*)addrs->u1.Function;
             addrs->u1.Function = (uintptr_t)replacement;
             VirtualProtect(&addrs->u1.Function, sizeof(void*), old, &old);
@@ -44,8 +44,8 @@ bool PatchCheck(uintptr_t addr, const void* expect, size_t len) {
 }
 
 bool PatchJump(uintptr_t addr, void* target, size_t len, bool call) {
-    if (len < 5) return false;
     uint8_t buf[32];
+    if (len < 5 || len > sizeof(buf)) return false;
     memset(buf, 0x90, sizeof(buf));
     buf[0] = call ? 0xE8 : 0xE9;
     int32_t rel = (int32_t)((uintptr_t)target - (addr + 5));

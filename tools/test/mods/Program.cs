@@ -40,6 +40,30 @@ byte[] AoeDrs() { var b = new byte[200]; Encoding.ASCII.GetBytes("1.00tribe").Co
 
 try
 {
+    // ---- installing into a game folder and leaving it
+    {
+        var g = P("Inst"); var inst = new Installer(g); string dd = P("Inst", "ddraw.dll"), man = P("Inst", "SWGBModern", "manifest.json");
+        Text(dd, "theirs"); inst.Install();
+        Check("installed", inst.State() == InstallState.Installed && Installer.IsOurs(dd));
+        inst.Uninstall(true);
+        Check("uninstalled: their DLL is back", Read(dd) == "theirs" && !File.Exists(P("Inst", "dsound.dll")));
+        inst.Install(); File.Delete(man); inst.Install(); inst.Uninstall(true);
+        Check("a lost manifest: our own DLL is not kept as theirs", !Installer.IsOurs(dd) && !File.Exists(P("Inst", "dsound.dll")));
+        Text(dd, "theirs"); inst.Install(); Text(dd, "another wrapper"); inst.Install(); inst.Uninstall(true);
+        Check("another wrapper put over ours comes back too", File.Exists(dd) && Read(dd) == "another wrapper");
+        inst.Install();
+        bool said = false;
+        using (File.Open(dd, FileMode.Open, FileAccess.Read, FileShare.Read)) try { inst.Uninstall(true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { said = true; }
+        Check("game running: says so and keeps the backup", said && Read(P("Inst", "SWGBModern", "backup", "ddraw.dll")) == "another wrapper");
+        inst.Uninstall(true);
+        Check("... and works afterwards", Read(dd) == "another wrapper" && !Directory.Exists(P("Inst", "SWGBModern")));
+
+        var ini = P("Inst", "a.ini"); Text(ini, "[A]\r\n#x=1\r\nx=2 ; note\r\nmine=7\r\n");
+        var i = new IniFile(ini); i.Set("A", "x", 5); i.Save();
+        Check("settings: comments and own keys stay", Read(ini) == "[A]\r\n#x=1\r\nx=5   ; note\r\nmine=7\r\n" && !File.Exists(ini + ".new"));
+        using (File.Open(ini, FileMode.Open, FileAccess.Read, FileShare.Read)) { i.Set("A", "x", 6); try { i.Save(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
+        Check("settings: a failed save leaves the old file whole", new IniFile(ini).GetInt("A", "x", 0) == 5 && !File.Exists(ini + ".new"));
+    }
     var game = P("Game");
     foreach (var f in new[] { "Battlegrounds.exe", "battlegrounds_x1.exe", "language.dll" }) Text(Path.Combine(game, f), f);
     Put(P("Game", "Data", "genie_x1.dat"), Dat("VER 5.9")); Put(P("Game", "Data", "graphics.drs"), Drs(100));

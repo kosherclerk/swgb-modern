@@ -105,13 +105,13 @@ ULONG DDPalette::Release() {
 }
 HRESULT DDPalette::GetCaps(LPDWORD c) { if (c) *c = flags_ | DDPCAPS_8BIT; return DD_OK; }
 HRESULT DDPalette::GetEntries(DWORD, DWORD base, DWORD n, LPPALETTEENTRY out) {
-    if (!out || base + n > 256) return DDERR_INVALIDPARAMS;
+    if (!out || base > 256 || n > 256 - base) return DDERR_INVALIDPARAMS;
     memcpy(out, entries_ + base, n * sizeof(PALETTEENTRY));
     return DD_OK;
 }
 HRESULT DDPalette::Initialize(LPDIRECTDRAW, DWORD, LPPALETTEENTRY) { return DDERR_ALREADYINITIALIZED; }
 HRESULT DDPalette::SetEntries(DWORD, DWORD base, DWORD n, LPPALETTEENTRY in) {
-    if (!in || base + n > 256) return DDERR_INVALIDPARAMS;
+    if (!in || base > 256 || n > 256 - base) return DDERR_INVALIDPARAMS;
     bool isPrimary;
     {
         Lock_ l;
@@ -209,7 +209,7 @@ DDSurface::DDSurface(int w, int h, DWORD caps) : w_(w), h_(h), caps_(caps) {
     if (!dib_) {
         LOG("CreateDIBSection failed %dx%d (err %lu) - falling back to heap", w, h, GetLastError());
         heap_ = (uint8_t*)calloc(bytes, 1);
-        bits_ = heap_ + front;
+        bits_ = heap_ ? heap_ + front : nullptr;
     } else {
         oldBmp_ = SelectObject(dc_, dib_);
         memset(bits_, 0, (size_t)pitch_ * h);
@@ -292,6 +292,7 @@ HRESULT DDSurface::AddAttachedSurface(LPDIRECTDRAWSURFACE s) {
 HRESULT DDSurface::AddOverlayDirtyRect(LPRECT) { return DDERR_UNSUPPORTED; }
 
 static bool ClipBlt(RECT& d, RECT& s, int dw, int dh, int sw, int sh, bool stretch) {
+    if (d.right <= d.left || d.bottom <= d.top || s.right <= s.left || s.bottom <= s.top) return false;
     // Clip source to source bounds and destination to destination bounds,
     // adjusting the other rect proportionally.
     double sx = stretch ? (double)(s.right - s.left) / (d.right - d.left) : 1.0;
@@ -748,6 +749,7 @@ HRESULT DDraw::CreateSurface(LPDDSURFACEDESC d, LPDIRECTDRAWSURFACE* out, IUnkno
             st.primary = prim;
             st.dirtyY0 = 0; st.dirtyY1 = 1 << 30; st.paletteDirty = true;
         }
+        for (auto* s : prim->chain_) if (!s->bits_) { prim->Release(); return DDERR_OUTOFMEMORY; }
         LOG("CreateSurface primary %dx%d backbuffers=%d caps=%08lx", st.modeW, st.modeH, backs, caps);
         *out = prim;
         return DD_OK;
@@ -759,6 +761,7 @@ HRESULT DDraw::CreateSurface(LPDDSURFACEDESC d, LPDIRECTDRAWSURFACE* out, IUnkno
     }
     if (!(caps & (DDSCAPS_SYSTEMMEMORY | DDSCAPS_VIDEOMEMORY))) caps |= DDSCAPS_VIDEOMEMORY | DDSCAPS_LOCALVIDMEM;
     auto* s = new DDSurface((int)d->dwWidth, (int)d->dwHeight, caps | DDSCAPS_OFFSCREENPLAIN);
+    if (!s->bits_) { s->Release(); return DDERR_OUTOFMEMORY; }
     if (d->dwFlags & DDSD_CKSRCBLT) {
         s->hasSrcKey_ = true;
         s->srcKeyLo_ = d->ddckCKSrcBlt.dwColorSpaceLowValue;
@@ -771,8 +774,8 @@ HRESULT DDraw::DuplicateSurface(LPDIRECTDRAWSURFACE src, LPDIRECTDRAWSURFACE* ou
     auto* s = (DDSurface*)src;
     if (!s || !out) return DDERR_INVALIDPARAMS;
     auto* d = new DDSurface(s->w_, s->h_, s->caps_ & ~DDSCAPS_PRIMARYSURFACE);
-    DDSurface::FlushShift();
-    memcpy(d->bits_, s->bits_, (size_t)s->pitch_ * s->h_);
+    if (!d->bits_) { d->Release(); return DDERR_OUTOFMEMORY; }
+    { Lock_ l; DDSurface::FlushShift(); memcpy(d->bits_, s->bits_, (size_t)s->pitch_ * s->h_); }
     d->hasSrcKey_ = s->hasSrcKey_; d->srcKeyLo_ = s->srcKeyLo_; d->srcKeyHi_ = s->srcKeyHi_;
     *out = d;
     return DD_OK;

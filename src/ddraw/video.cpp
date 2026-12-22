@@ -20,6 +20,7 @@
 #include <dsound.h>
 #include <vector>
 #include <string>
+#include <algorithm>
 
 namespace swgbm {
 namespace {
@@ -92,6 +93,7 @@ public:
                 DispatchMessageW(&m);
             }
             if (skip) break;
+            if (!IsWindow(hwnd_)) { keepGoing = false; break; }
             LARGE_INTEGER now;
             QueryPerformanceCounter(&now);
             double t = (double)(now.QuadPart - t0.QuadPart) / freq.QuadPart;
@@ -151,6 +153,7 @@ bool PlayAvi(HWND hwnd, const std::wstring& path, bool& keepGoing) {
     int w = vi.rcFrame.right - vi.rcFrame.left, h = vi.rcFrame.bottom - vi.rcFrame.top;
     double fps = vi.dwScale ? (double)vi.dwRate / vi.dwScale : 15.0;
     LONG first = AVIStreamStart(vs), count = AVIStreamLength(vs);
+    if (w <= 0 || h <= 0 || w > 4096 || h > 4096) { AVIStreamRelease(vs); AVIFileExit(); return false; }
     BITMAPINFOHEADER want = {sizeof(want), w, h, 1, 32, BI_RGB};
     PGETFRAME gf = AVIStreamGetFrameOpen(vs, &want);
     if (!gf) gf = AVIStreamGetFrameOpen(vs, nullptr); // codec's default output format
@@ -168,8 +171,8 @@ bool PlayAvi(HWND hwnd, const std::wstring& path, bool& keepGoing) {
         if (wfx.wFormatTag == WAVE_FORMAT_PCM) {
             LONG bytes = 0, samples = 0;
             AVIStreamRead(as, AVIStreamStart(as), AVIStreamLength(as), nullptr, 0, &bytes, &samples);
-            audio.resize(bytes);
-            AVIStreamRead(as, AVIStreamStart(as), AVIStreamLength(as), audio.data(), bytes, nullptr, nullptr);
+            audio.resize(std::max<LONG>(0, bytes));
+            if (!audio.empty()) AVIStreamRead(as, AVIStreamStart(as), AVIStreamLength(as), audio.data(), bytes, nullptr, nullptr);
         } else {
             LOG("video: %ls - audio format %u not PCM, playing without sound", path.c_str(), wfx.wFormatTag);
         }
@@ -181,11 +184,13 @@ bool PlayAvi(HWND hwnd, const std::wstring& path, bool& keepGoing) {
         if (i >= count) return -1;
         auto* bih = (BITMAPINFOHEADER*)AVIStreamGetFrame(gf, first + i);
         if (!bih) return 0;
+        // a decoder may choose its own format; only what fits the picture is read
+        if (bih->biWidth < w || abs(bih->biHeight) < h || (bih->biBitCount != 24 && bih->biBitCount != 32)) return -1;
         const uint8_t* bits = (const uint8_t*)bih + bih->biSize + bih->biClrUsed * 4;
         int bpp = bih->biBitCount, stride = ((bih->biWidth * bpp + 31) / 32) * 4;
         bool bottomUp = bih->biHeight > 0;
         for (int y = 0; y < h; y++) {
-            const uint8_t* row = bits + (size_t)(bottomUp ? h - 1 - y : y) * stride;
+            const uint8_t* row = bits + (size_t)(bottomUp ? bih->biHeight - 1 - y : y) * stride;
             uint32_t* o = out + (size_t)y * w;
             for (int x = 0; x < w; x++) {
                 if (bpp == 32) o[x] = ((const uint32_t*)row)[x] | 0xFF000000;
@@ -207,7 +212,7 @@ bool PlayMp4(HWND hwnd, const std::wstring& path, bool& keepGoing) {
     if (FAILED(g_mf.Startup(MF_VERSION, MFSTARTUP_LITE))) return false;
     bool ok = false;
     IMFAttributes* attr = nullptr;
-    g_mf.CreateAttributes(&attr, 1);
+    if (FAILED(g_mf.CreateAttributes(&attr, 1))) { g_mf.Shutdown(); return false; }
     attr->SetUINT32(MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, TRUE);
     IMFSourceReader* rd = nullptr;
     IMFSourceReader* ard = nullptr;
@@ -260,7 +265,7 @@ bool PlayMp4(HWND hwnd, const std::wstring& path, bool& keepGoing) {
             }
             at->Release();
         }
-        if (w && h) {
+        if (w && h && w <= 4096 && h <= 4096) {
             double fps = den ? (double)num / den : 15.0;
             LOG("video: playing %ls (%ux%u, %.2f fps, Media Foundation)", path.c_str(), w, h, fps);
             Player pl(hwnd);
@@ -280,9 +285,9 @@ bool PlayMp4(HWND hwnd, const std::wstring& path, bool& keepGoing) {
                         if (SUCCEEDED(smp->ConvertToContiguousBuffer(&mb))) {
                             BYTE* p;
                             DWORD len;
-                            if (SUCCEEDED(mb->Lock(&p, nullptr, &len)) && len >= w * h * 4) {
+                            if (SUCCEEDED(mb->Lock(&p, nullptr, &len))) {
                                 const uint32_t* s = (const uint32_t*)p;
-                                for (size_t i = 0, n = (size_t)w * h; i < n; i++) last[i] = s[i] | 0xFF000000;
+                                if (len >= (size_t)w * h * 4) for (size_t i = 0, n = (size_t)w * h; i < n; i++) last[i] = s[i] | 0xFF000000;
                                 mb->Unlock();
                             }
                             mb->Release();
@@ -332,6 +337,10 @@ void Video::PlayIntros(HWND hwnd) {
         if (!played) LOG("video: %ls could not be played (no decoder; the launcher can convert it)", name.c_str());
         if (!keepGoing) break;
     }
+    // Closed during an intro: the game would finish starting without a window and
+    // stay in memory, unseen (its start-up drops the quit message). It has loaded
+    // nothing yet.
+    if (!IsWindow(hwnd)) { LOG("video: the window was closed, quitting"); ExitProcess(0); }
 }
 
 } // namespace swgbm

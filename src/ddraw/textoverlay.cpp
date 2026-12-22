@@ -324,14 +324,16 @@ struct Canvas {
     bool Ensure(int nw, int nh) {
         if (bits && nw <= w && nh <= h) return true;
         if (!dc) dc = CreateCompatibleDC(nullptr);
-        if (bmp) { DeleteObject(bmp); bmp = nullptr; bits = nullptr; }
+        const HBITMAP old = bmp;
+        bits = nullptr;
         w = std::max(nw, w); h = std::max(nh, h);
         BITMAPINFO bi = {};
         bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
         bi.bmiHeader.biWidth = w; bi.bmiHeader.biHeight = -h; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
         bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void**)&bits, nullptr, 0);
-        if (!bmp) return false;
+        if (!bmp) { bmp = old; return false; }
         SelectObject(dc, bmp);
+        if (old) DeleteObject(old);   // only possible once it is no longer selected
         return true;
     }
 } g_canvas;
@@ -655,7 +657,7 @@ bool TextOverlay::TransferBegin(const DDSurface* src, DDSurface* dst, const RECT
                     const uint8_t v = cur[(size_t)y * src->pitch_ + x];
                     if (o.letter[i]) hist[v]++; else { around++; same += v == o.expect[i]; }
                 }
-            if (!around || same * 50 < around * 49) continue;
+            if (!around || o.letters <= 0 || same * 50 < around * 49) continue;
             const DDPalette* pal = src->pal_ ? src->pal_ : State().primaryPal;
             uint32_t r = 0, g = 0, b = 0;
             for (int v = 0; v < 256; v++) {

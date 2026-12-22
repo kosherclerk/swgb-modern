@@ -77,17 +77,15 @@ public static class GameLocator
         {
             var libs = new List<string> { steam };
             var vdf = Path.Combine(steam, "steamapps", "libraryfolders.vdf");
-            if (File.Exists(vdf))
+            string[] lines = [];
+            try { if (File.Exists(vdf)) lines = File.ReadAllLines(vdf); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // Steam is writing it
+            foreach (var line in lines)
             {
-                foreach (var line in File.ReadAllLines(vdf))
-                {
-                    var t = line.Trim();
-                    if (t.StartsWith("\"path\"", StringComparison.OrdinalIgnoreCase))
-                    {
-                        var parts = t.Split('"', StringSplitOptions.RemoveEmptyEntries);
-                        if (parts.Length >= 3) libs.Add(parts[^1].Replace(@"\\", @"\"));
-                    }
-                }
+                var t = line.Trim();
+                if (!t.StartsWith("\"path\"", StringComparison.OrdinalIgnoreCase)) continue;
+                var parts = t.Split('"', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length >= 3) libs.Add(parts[^1].Replace(@"\\", @"\"));
             }
             foreach (var lib in libs)
                 yield return Path.Combine(lib, "steamapps", "common", "Star Wars Galactic Battlegrounds Saga");

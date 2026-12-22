@@ -33,9 +33,8 @@ std::string CfgStr(const char* section, const char* key, const char* def) {
     size_t c = w.find_first_of(L";#");
     if (c != std::wstring::npos) w = w.substr(0, c);
     while (!w.empty() && (w.back() == L' ' || w.back() == L'\t')) w.pop_back();
-    char out[512];
-    WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, out, 512, nullptr, nullptr);
-    return out;
+    char out[512 * 3];   // UTF-8 needs up to three bytes per character
+    return WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, out, sizeof(out), nullptr, nullptr) > 0 ? out : "";
 }
 
 int CfgInt(const char* section, const char* key, int def) {

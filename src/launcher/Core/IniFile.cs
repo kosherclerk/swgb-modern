@@ -1,5 +1,4 @@
 using System.IO;
-using System.Text;
 
 namespace SWGBModern.Core;
 
@@ -87,7 +86,7 @@ public sealed class IniFile
         {
             string t = _lines[i].Trim();
             int eq = t.IndexOf('=');
-            if (eq > 0 && t[0] != ';' && string.Equals(t[..eq].Trim(), key, StringComparison.OrdinalIgnoreCase))
+            if (eq > 0 && t[0] is not (';' or '#') && string.Equals(t[..eq].Trim(), key, StringComparison.OrdinalIgnoreCase))
             {
                 // keep an inline comment if present
                 string old = _lines[i];
@@ -108,6 +107,6 @@ public sealed class IniFile
     public void Save()
     {
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
-        File.WriteAllText(Path, string.Join("\r\n", _lines).TrimEnd() + "\r\n", new UTF8Encoding(false));
+        SafeFile.WriteText(Path, string.Join("\r\n", _lines).TrimEnd() + "\r\n");
     }
 }

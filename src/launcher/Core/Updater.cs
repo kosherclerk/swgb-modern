@@ -90,6 +90,7 @@ public static class Updater
     public static async Task DownloadAndRestartAsync(ReleaseInfo r, IProgress<double>? progress)
     {
         if (string.IsNullOrEmpty(r.DownloadUrl)) throw new InvalidOperationException("The release has no SWGBModern.exe asset.");
+        if (r.Sha256.Length != 64) throw new InvalidDataException("GitHub states no checksum for this release, so the download cannot be checked. Nothing was changed.");
         string self = Environment.ProcessPath ?? throw new InvalidOperationException("Cannot locate the launcher executable.");
         string dir = Path.GetDirectoryName(self)!;
         string tmp = Path.Combine(dir, "SWGBModern.update.tmp");
@@ -103,7 +104,9 @@ public static class Updater
             var buf = new byte[81920];
             long done = 0;
             int n;
-            while ((n = await src.ReadAsync(buf)) > 0)
+            // the client's own time limit ends with the headers: a dead connection would hang here for good
+            async Task<int> Next() { using var quiet = new CancellationTokenSource(TimeSpan.FromSeconds(30)); return await src.ReadAsync(buf, quiet.Token); }
+            while ((n = await Next()) > 0)
             {
                 await dst.WriteAsync(buf.AsMemory(0, n));
                 done += n;
@@ -111,20 +114,18 @@ public static class Updater
             }
         }
         // never start a file that is not exactly the published one
-        if (r.Sha256.Length > 0)
+        string got;
+        await using (var f = File.OpenRead(tmp)) got = Convert.ToHexString(await SHA256.HashDataAsync(f));
+        if (!got.Equals(r.Sha256, StringComparison.OrdinalIgnoreCase))
         {
-            string got;
-            await using (var f = File.OpenRead(tmp)) got = Convert.ToHexString(await SHA256.HashDataAsync(f));
-            if (!got.Equals(r.Sha256, StringComparison.OrdinalIgnoreCase))
-            {
-                try { File.Delete(tmp); } catch { }
-                throw new InvalidDataException("The downloaded file is damaged (its checksum does not match the release). Nothing was changed; please try again.");
-            }
+            try { File.Delete(tmp); } catch { }
+            throw new InvalidDataException("The downloaded file is damaged (its checksum does not match the release). Nothing was changed; please try again.");
         }
         string old = self + ".old";
         if (File.Exists(old)) File.Delete(old);
         File.Move(self, old);          // a running exe can be renamed, not overwritten
-        File.Move(tmp, self);
+        try { File.Move(tmp, self); }
+        catch { File.Move(old, self); throw; }   // never leave the player without a launcher
         Process.Start(new ProcessStartInfo(self, "--updated") { UseShellExecute = false });
         System.Windows.Application.Current.Shutdown();
     }
