@@ -12,6 +12,7 @@ mode = sys.argv[1] if len(sys.argv) > 1 else 'quick'
 script = lambda name, *a: [bash, os.path.join(here, name), *map(str, a)]
 game = lambda name, *a: [sys.executable, os.path.join(here, name), *map(str, a)]
 offline = [('text layer, screens like the game', script('textlayer.sh', 500, 2, 4, 6, 8)), ('text layer, overlapping texts', script('textlayer.sh', 500, 1, 3, 5, 7)),
+           ('text layer, partly covered text', script('textlayer.sh', 'cut')),
            ('sprite reader with damaged data', script('slpfuzz.sh', 10)),
            ('mod manager', ['dotnet', 'run', '--project', os.path.join(here, 'mods')])]
 ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', game('camera.py', 1)), ('zoom', game('zoom.py', 0)), ('zoom with HD text', game('zoom.py', 1)),

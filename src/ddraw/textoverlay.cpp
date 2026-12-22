@@ -97,6 +97,37 @@ uint64_t Signature(const Item& it, const TextOverlay::Draw& d) {
     return h;
 }
 
+// The redrawn letters have their font's own spacing: in a long line they can be
+// several pixels away from the game's, in what is a gap between its words. So what
+// is unchanged all the way from one part that is still there to the next (or to the
+// end of the box) belongs to the text too, also letters of which too little is left
+// to tell by themselves; and the gap goes on a little above and below (beside a tall
+// letter).
+void Bridge(const Item& it, const std::vector<uint8_t>& equal, std::vector<uint8_t>& keep) {
+    const int w = it.w, h = it.h;
+    static std::vector<uint8_t> gap;
+    gap.assign(keep.size(), 0);
+    for (int y = 0; y < h; y++) {
+        const size_t row = (size_t)y * w;
+        if (!memchr(&keep[row], 1, w)) continue;
+        int from = 0;                        // first pixel of the gap; -1: something else in it
+        for (int x = 0; x < w; x++) {
+            if (keep[row + x]) { if (from >= 0) memset(&gap[row + from], 1, x - from); from = x + 1; }
+            else if (!equal[row + x]) from = -1;
+        }
+        if (from >= 0) memset(&gap[row + from], 1, w - from);
+    }
+    for (int x = 0; x < w; x++)
+        for (int down = 0; down < 2; down++)
+            for (int n = 0, left = 0; n < h; n++) {
+                const size_t i = (size_t)(down ? n : h - 1 - n) * w + x;
+                if (gap[i] == 1) left = 4;
+                else if (left > 0 && !keep[i] && equal[i] && !it.letter[i]) { left--; gap[i] = 2; }
+                else left = 0;
+            }
+    for (size_t i = 0; i < keep.size(); i++) keep[i] |= gap[i] != 0;
+}
+
 // Which pixels of a text's box (cur, row pitch cp) are still the text's?
 // Returns All when nothing changed, None when no letter is left, else Part with
 // keep[] = 1 for them. A single pixel can match by chance (the black of a shadow
@@ -199,8 +230,10 @@ Still Kept(const Item& it, const uint8_t* cur, int cp, std::vector<uint8_t>& kee
     }
     keep.resize(reach.size());
     for (size_t i = 0; i < reach.size(); i++) keep[i] = reach[i] != 0;
+    Bridge(it, equal, keep);
     return Still::Part;
 }
+
 // The rest of a partly covered text is all there is of it from now on.
 void Reduce(Item& it, const std::vector<uint8_t>& keep) {
     if (it.lost.empty()) it.lost.assign(keep.size(), 0);

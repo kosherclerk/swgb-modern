@@ -9,7 +9,7 @@
 //     exactly what the game drew there (text left as the game drew it);
 //     anything else is a ghost;
 //   - every text the layer shows must really be in the game's buffer.
-// usage: fakegame <steps> <seed>   (ddraw.dll and SWGBModern.ini beside it)
+// usage: fakegame <steps> <seed> | fakegame cut   (ddraw.dll and SWGBModern.ini beside it)
 #include <windows.h>
 #include <ddraw.h>
 #include <stdio.h>
@@ -24,6 +24,9 @@ static LPDIRECTDRAWSURFACE prim, back, aux;
 static std::vector<BYTE> truth(W * H), saved;
 static unsigned rngState = 1;
 static int rnd(int n) { rngState = rngState * 1664525u + 1013904223u; return (int)((rngState >> 8) % (unsigned)n); }
+
+// a colour of the surface's own table (PALETTEINDEX would mean the DC's palette: always black)
+static COLORREF INDEX(int i) { return 0x10FF0000 | i; }
 
 struct Text { int x, y; std::string s; int color; bool shadow; bool on; int font; };
 static std::vector<Text> texts;
@@ -59,7 +62,7 @@ static void drawTextGdi(const Text& t) {
     HGDIOBJ of = SelectObject(dc, fonts[t.font]);
     SetBkMode(dc, TRANSPARENT);
     for (int pass = t.shadow ? 0 : 1; pass < 2; pass++) {
-        SetTextColor(dc, PALETTEINDEX(pass ? t.color : 0));
+        SetTextColor(dc, INDEX(pass ? t.color : 0));
         int o = pass ? 0 : 1;
         if (t.s.size() > 24) { RECT r = {t.x - o, t.y + o, t.x + 260 - o, t.y + 60 + o}; DrawTextA(dc, t.s.c_str(), -1, &r, DT_WORDBREAK); }
         else TextOutA(dc, t.x - o, t.y + o, t.s.c_str(), (int)t.s.size());
@@ -78,7 +81,7 @@ static void drawPanel(Panel& p, const char* text, int color) {
     HGDIOBJ of = SelectObject(dc, fonts[1]);
     SetBkMode(dc, TRANSPARENT);
     SIZE sz; GetTextExtentPoint32A(dc, text, (int)strlen(text), &sz); p.used = sz.cx + 4;
-    for (int pass = 0; pass < 2; pass++) { SetTextColor(dc, PALETTEINDEX(pass ? color : 0)); RECT r = {2 - 1 + pass, 1 + 1 - pass, PW, PH}; DrawTextA(dc, text, -1, &r, 0); }
+    for (int pass = 0; pass < 2; pass++) { SetTextColor(dc, INDEX(pass ? color : 0)); RECT r = {2 - 1 + pass, 1 + 1 - pass, PW, PH}; DrawTextA(dc, text, -1, &r, 0); }
     SelectObject(dc, of);
     p.s->ReleaseDC(dc);
 }
@@ -123,6 +126,46 @@ static int shiftTest() {
     return wrong;
 }
 
+// HD text partly under something: what is above the cover must stay as it was,
+// although the smooth letters are not exactly where the game's are. Enlarged
+// window (see textlayer.sh); its picture before and after covering is compared.
+static std::vector<DWORD> windowPicture(HWND hwnd, int& w, int& h) {
+    Sleep(250);                                                                 // shown by the presenter thread
+    for (MSG m; PeekMessageA(&m, nullptr, 0, 0, PM_REMOVE);) DispatchMessageA(&m);
+    // the real size: the mod answers this program's own calls with the game's
+    RECT r = {}; ((BOOL(WINAPI*)(HWND, RECT*))GetProcAddress(GetModuleHandleA("user32"), "GetClientRect"))(hwnd, &r); w = r.right; h = r.bottom;
+    HDC dc = CreateCompatibleDC(nullptr); BITMAPINFO bi = {}; void* bits = nullptr;
+    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -h, 1, 32};
+    HBITMAP b = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0); HGDIOBJ o = SelectObject(dc, b);
+    PrintWindow(hwnd, dc, 3); GdiFlush();
+    std::vector<DWORD> px((DWORD*)bits, (DWORD*)bits + (size_t)w * h);
+    SelectObject(dc, o); DeleteObject(b); DeleteDC(dc);
+    return px;
+}
+static int cutTest(HWND hwnd) {
+    const char* lines[] = {"Unique Units: Dark Trooper (Trooper), Probot (Scout), Tall Building", "Strong Units: Troopers and Mechs, Heavy Weapons; Fortress Bonus: Build",
+                           "Airbase Units cost 5% less in Tech Level 3, 15% less in Level 4; Units", "Civilization Bonus: Ore miners work 10% faster, Power Droids, Kitts."};
+    int wrong = 0, letters = 0, w, h;
+    for (int ink : {255, 0})
+    for (int cut = 5; cut <= 11; cut++) {     // rows left above the cover (4: one row of the letters, shown in the game's own font)
+        { Pix b(back); for (int y = 0; y < H; y++) memset(&b.at(0, y), 60, W); }
+        HDC dc; back->GetDC(&dc); HGDIOBJ of = SelectObject(dc, fonts[0]); SetBkMode(dc, TRANSPARENT); SetTextColor(dc, INDEX(ink));
+        for (int i = 0; i < 12; i++) TextOutA(dc, 20 + i * 3, 10 + i * 38, lines[i % 4], (int)strlen(lines[i % 4]));
+        SelectObject(dc, of); back->ReleaseDC(dc);
+        prim->Blt(nullptr, back, nullptr, DDBLT_WAIT, nullptr);
+        const auto before = windowPicture(hwnd, w, h);
+        { Pix b(back); for (int i = 0; i < 12; i++) for (int y = 10 + i * 38 + cut; y < 10 + i * 38 + 24; y++) memset(&b.at(0, y), 90, W); }
+        prim->Blt(nullptr, back, nullptr, DDBLT_WAIT, nullptr);
+        const auto after = windowPicture(hwnd, w, h);
+        for (int i = 0; i < 12; i++)
+            for (int y = (10 + i * 38) * h / H; y < (10 + i * 38 + cut) * h / H - 1; y++)
+                for (int x = 0; x < w; x++) { const size_t k = (size_t)y * w + x; if (getenv("VERBOSE") && before[k] != after[k]) printf("cut %d line %d: %d,%d %06lx -> %06lx\n", cut, i, x, y, before[k], after[k]); letters += before[k] != before[0]; wrong += before[k] != after[k]; }
+    }
+    printf("%s text partly covered: %d of %d letter pixels above the cover changed (window %dx%d)\n", wrong || letters < 10000 ? "FAIL" : "ok", wrong, letters, w, h);
+    fflush(stdout);
+    return wrong || letters < 10000;
+}
+
 int main(int argc, char** argv) {
     int steps = argc > 1 ? atoi(argv[1]) : 2000;
     rngState = argc > 2 ? (unsigned)atoi(argv[2]) : 1;
@@ -147,6 +190,7 @@ int main(int argc, char** argv) {
     fonts[0] = CreateFontA(-12, 0, 0, 0, FW_NORMAL, 0, 0, 0, 0, 0, 0, 0, 0, "Arial");
     fonts[1] = CreateFontA(-12, 0, 0, 0, FW_BOLD, 0, 0, 0, 0, 0, 0, 0, 0, "Arial");
     fonts[2] = CreateFontA(-19, 0, 0, 0, FW_NORMAL, 0, 0, 0, 0, 0, 0, 0, 0, "Arial");
+    if (argc > 1 && !strcmp(argv[1], "cut")) TerminateProcess(GetCurrentProcess(), cutTest(hwnd));
     const char* words[] = {"Objectives have changed.", "Mini-map", "200", "4/5", "Tech Level 1", "New Centrif: 660/660", "Command Center",
                            "Shows the entire gameplay area on a smaller scale. To navigate, click a location, or drag the white box."};
     // even seeds: texts apart, like the game's screens; odd: overlapping (stress)
@@ -160,7 +204,7 @@ int main(int argc, char** argv) {
     }
     if (int bad = shiftTest()) { printf("FAIL shifts in place: %d of 1500 differ\n", bad); fflush(stdout); TerminateProcess(GetCurrentProcess(), 1); }
     drawMap({0, 0, W, H});
-    long long ghostPx = 0, ghostSteps = 0, badTexts = 0, textPx = 0, lowPx = 0, dirtPx = 0; int firstBad = -1; const char* op = ""; char firstOp[64] = "";
+    long long ghostPx = 0, ghostSteps = 0, badTexts = 0, textPx = 0, lowPx = 0, dirtPx = 0, tipPx = 0; int firstBad = -1; const char* op = ""; char firstOp[64] = "";
     for (int step = 0; step < steps; step++) {
         int what = rnd(100);
         if (what < 45) {          // scroll: the map is redrawn, then every text, over the fresh map
@@ -211,6 +255,8 @@ int main(int argc, char** argv) {
                         for (auto& t : texts) if (t.on) look(boxOf(t));
                         for (auto& p : panels) if (p.on) look({p.x, p.y, p.x + PW, p.y + PH});
                         if (tip.on) look({4, 396, 304, 474});
+                        // the tooltip's old black shadow in its box of black dots: hardly to be seen
+                        if (!excused && apart && !g && tip.on && x >= 4 && x < 304 && y >= 396 && y < 474) { excused = true; tipPx++; }
                         if (!excused && ++dirtPx % 40 == 1 && dirtPx < 400 && getenv("DIRT")) {
                             printf("step %d %s: %d over %d at %d,%d kind %d tip %d;", step, op, g, t, x, y, mapKind, (int)tip.on);
                             for (auto& u : texts) { RECT b = boxOf(u); if (u.on && PtInRect(&b, q)) printf(" text '%.10s' c%d at %d,%d", u.s.c_str(), u.color, u.x, u.y); }
@@ -243,7 +289,7 @@ int main(int argc, char** argv) {
     }
     // apart (as on the game's screens): next to nothing may be left; overlapping
     // texts can hide what is under them
-    const bool dirty = dirtPx * 1000 > textPx * (apart ? 1 : 20);
+    const bool dirty = dirtPx * 1000 > textPx * (apart ? 1 : 20) || tipPx * 100 > textPx;
     printf("%s seed %s: %d steps, ghost pixels %lld in %lld steps, stray texts %lld, low-res left %.2f%% (%.1f%% with those under the cursor)%s%s\n",
            ghostPx * 1000 > steps * 10 || badTexts || dirty ? "FAIL" : "ok", argc > 2 ? argv[2] : "1", steps, ghostPx, ghostSteps, badTexts, textPx ? dirtPx * 100.0 / textPx : 0.0, textPx ? lowPx * 100.0 / textPx : 0.0,
            firstBad >= 0 ? ", first at " : "", firstBad >= 0 ? firstOp : "");
