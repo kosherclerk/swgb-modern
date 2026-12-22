@@ -22,6 +22,15 @@ Multiplayer: every computer runs the same simulation, so nothing here may change
 
 HD text hooks `TextOutA` and `DrawTextA`/`DrawTextExA`. The game's own call runs unchanged; around it the mod notes the pixels it wrote, the pixels underneath and the lines GDI drew (hooks on `ExtTextOutW/A`: string, start, character advances, font, colour). On the way to the screen those pixels are put back to the background, and the presenter redraws the lines with the font scaled to the output resolution in an overlay. The rule for showing one: a text is redrawn only where the game's buffer still holds exactly what its draw left there. Everything else is shown as the game drew it, so whatever covers a text (cursor, fog, menus) hides that part. Scores, chat and messages are drawn into small surfaces and copied from there; the text records follow those copies. The same layer keeps interface text unscaled over the zoomed battlefield.
 
+## Alternative text rendering
+
+The other way to draw text (`src/ddraw/textsmooth.cpp`) uses the same hooks, but writes smoothed letters into the game's own picture in place of the original ones. From then on they are ordinary pixels, so nothing is tracked. The letters keep the positions and widths of the game's, so lines break in the same places. Windows renders them with ClearType, because plain smoothing leaves small Arial sizes unsmoothed; the three colour channels are averaged to grey and every edge pixel becomes the nearest of the game's 256 colours to the mix of text and background.
+
+Two cases need care:
+
+- The game draws many texts again over themselves in every frame. Mixed again each time, soft edges would turn hard, so the picture under the latest texts is remembered and used while the text is still there.
+- Scores and messages are drawn into small pictures with a transparent colour. An edge mixed with that colour would show as a rim, so over it the game's own letter shape is used. The scores are drawn before the game sets that colour; until the first copy the colour the picture is filled with counts as transparent.
+
 ## Audio and launcher
 
 `dsound.dll` implements DirectSound buffers on top of a WASAPI mixer.

@@ -1,6 +1,6 @@
 """Zoom test in the real game: the score (F4) must stay complete, in the same
 place and size at every zoom level, and be there only once.
-usage: zoom.py [HD text 0|1]"""
+usage: zoom.py [text: 0 original, 1 HD, 2 alternative]"""
 import sys
 import time
 
@@ -24,7 +24,7 @@ def boxes(pic):
 
 
 failed = 0
-with Session(Zoom__Enabled=1, Zoom__MaxOut=70, Zoom__MaxIn=125, Enhancements__HDText=hd) as s:
+with Session(Zoom__Enabled=1, Zoom__MaxOut=70, Zoom__MaxIn=125, Enhancements__HDText=int(hd == 1), Enhancements__AltText=int(hd == 2)) as s:
     s.campaign()
     move(SW - 1, SH // 2 - 100); time.sleep(.9)          # unexplored black under the score
     move(SW // 2, SH // 2 - 200); time.sleep(.3)

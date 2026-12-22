@@ -158,7 +158,7 @@ def ini_with(text_, settings):
 class Session:
     DEFAULTS = {'Display.GameWidth': 1920, 'Display.GameHeight': 1080, 'Display.Renderer': 'auto', 'Display.Filter': 'sharp',
                 'Display.Mode': 'borderless', 'Display.ScaleMode': 'aspect', 'Display.VSync': 1, 'Fixes.GameFPS': 60,
-                'Enhancements.HDText': 0, 'Enhancements.SmoothFog': 0, 'Zoom.Enabled': 0, 'Video.PlayIntro': 0, 'Debug.Log': 1, 'Debug.Diagnostics': 0}
+                'Enhancements.HDText': 0, 'Enhancements.AltText': 0, 'Enhancements.SmoothFog': 0, 'Zoom.Enabled': 0, 'Video.PlayIntro': 0, 'Debug.Log': 1, 'Debug.Diagnostics': 0}
 
     FILES = ('ddraw.dll', 'dsound.dll', 'SWGBModern.ini', 'camera.csv', 'ddraw.ini')
 

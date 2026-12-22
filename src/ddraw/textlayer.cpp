@@ -8,11 +8,14 @@
 // line - the lines GDI drew: string, start, character advances, clipping, plus
 // the DC's font, alignment and colour. TextOverlay then shows the text in its
 // own layer, redrawn at the output resolution (see textoverlay.h).
+// With alternative text rendering the smoothed letters go into the buffer in
+// place of the game's own (see textsmooth.h), and only zoom needs the layer.
 #include "textlayer.h"
 #include "ddraw_impl.h"
 #include "hook.h"
 #include "zoom.h"
 #include "textoverlay.h"
+#include "textsmooth.h"
 #include <vector>
 #include <algorithm>
 #include <climits>
@@ -22,6 +25,8 @@ namespace {
 
 bool g_enabled = false;   // hooks installed
 bool g_hd = false;        // [Enhancements] HDText
+bool g_alt = false;       // [Enhancements] AltText (HD text goes first)
+bool g_layer = false;     // texts go to TextOverlay: HD text or zoom
 decltype(&TextOutA) pTextOutA = TextOutA;
 decltype(&DrawTextA) pDrawTextA = DrawTextA;
 decltype(&DrawTextExA) pDrawTextExA = DrawTextExA;
@@ -156,10 +161,12 @@ auto Capture(HDC dc, DDSurface* s, int bx0, int by0, int bx1, int by1, Call call
         return result;
     }
     if (ink < 0) return result;                       // no visible letters
-    after = before;
-    for (size_t i = 0; i < mask.size(); i++) if (mask[i]) after[i] = (uint8_t)ink;
-    put(after);
-    if (g_cap.lines.empty()) return result;
+    if (g_cap.lines.empty() || !g_alt) {
+        after = before;
+        for (size_t i = 0; i < mask.size(); i++) if (mask[i]) after[i] = (uint8_t)ink;
+        put(after);
+        if (g_cap.lines.empty()) return result;
+    }
     TextOverlay::Draw d;
     d.ink = ink;
     GetObjectW(GetCurrentObject(dc, OBJ_FONT), sizeof(d.font), &d.font);
@@ -167,6 +174,14 @@ auto Capture(HDC dc, DDSurface* s, int bx0, int by0, int bx1, int by1, Call call
     d.charExtra = GetTextCharacterExtra(dc);
     d.lines = std::move(g_cap.lines);
     g_cap.lines = {};
+    if (g_alt) {
+        static std::vector<uint8_t> cover;
+        TextSmooth::Compose(s, bx0, by0, bw, bh, before, mask, d, after, cover);
+        put(after);
+        if (!g_layer || !TextOverlay::Wanted(s)) return result;
+        for (size_t i = 0; i < mask.size(); i++) mask[i] = cover[i] != 0;
+        d.cover = cover;
+    }
     TextOverlay::Record(s, bx0, by0, bw, bh, before.data(), after.data(), mask.data(), std::move(d));
     return result;
 }
@@ -174,7 +189,7 @@ auto Capture(HDC dc, DDSurface* s, int bx0, int by0, int bx1, int by1, Call call
 DDSurface* Target(HDC dc) {
     if (!g_enabled) return nullptr;
     DDSurface* s = SurfaceFromDC(dc);
-    return TextOverlay::Wanted(s) ? s : nullptr;
+    return g_alt ? (s && s->bits_ ? s : nullptr) : TextOverlay::Wanted(s) ? s : nullptr;
 }
 
 BOOL WINAPI H_TextOutA(HDC dc, int x, int y, LPCSTR str, int len) {
@@ -221,14 +236,16 @@ int WINAPI H_DrawTextExA(HDC dc, LPSTR str, int len, LPRECT rc, UINT fmt, LPDRAW
 
 void TextLayer::Install() {
     g_hd = CfgBool("Enhancements", "HDText", false);
+    g_alt = !g_hd && CfgBool("Enhancements", "AltText", false);
     TextOverlay::Configure(g_hd);
-    g_enabled = g_hd || CfgBool("Zoom", "Enabled", false);   // zoom needs the text draws too
+    g_layer = g_hd || CfgBool("Zoom", "Enabled", false);   // zoom needs the text draws too
+    g_enabled = g_layer || g_alt;
     if (!g_enabled) return;
     void* o = HookIAT(nullptr, "GDI32.dll", "TextOutA", (void*)H_TextOutA);
     if (o) pTextOutA = (decltype(&TextOutA))o;
     if (void* d = HookIAT(nullptr, "USER32.dll", "DrawTextA", (void*)H_DrawTextA)) pDrawTextA = (decltype(&DrawTextA))d;
     if (void* d = HookIAT(nullptr, "USER32.dll", "DrawTextExA", (void*)H_DrawTextExA)) pDrawTextExA = (decltype(&DrawTextExA))d;
-    LOG("text layer (%s): %s", g_hd ? "HD text" : "zoom", o ? "TextOutA/DrawText hooked" : "TextOutA not imported - disabled");
+    LOG("text layer (%s): %s", g_hd ? "HD text" : g_alt ? "alternative text" : "zoom", o ? "TextOutA/DrawText hooked" : "TextOutA not imported - disabled");
     if (o) InstallLineHooks();
     if (!o) g_enabled = false;
 }

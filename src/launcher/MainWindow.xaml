@@ -147,6 +147,8 @@
             <CheckBox Content="Smooth rendering: battlefield redrawn up to 60 times per second (original 20). Game speed unchanged." IsChecked="{Binding EnhSmooth}"/>
             <CheckBox Content="Upscaling filter instead of plain pixels (choose the filter on the Display tab)" IsChecked="{Binding EnhFilter}"/>
             <CheckBox Content="HD text: interface text drawn sharp at your screen resolution" IsChecked="{Binding HdText}"/>
+            <CheckBox Content="Alternative text rendering: smoothed letters in the game's own resolution" IsChecked="{Binding AltText}"/>
+            <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,6" Text="One of the two at a time. HD text is sharper; alternative rendering makes the letters part of the game's picture, like Expanding Fronts' option of that name. With neither, the game's original letters are shown."/>
             <CheckBox Content="Smooth fog of war: full detail, evenly darkened instead of the black checkerboard" IsChecked="{Binding SmoothFog}"/>
           </StackPanel>
         </ScrollViewer>

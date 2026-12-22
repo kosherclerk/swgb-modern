@@ -9,7 +9,7 @@
 //     exactly what the game drew there (text left as the game drew it);
 //     anything else is a ghost;
 //   - every text the layer shows must really be in the game's buffer.
-// usage: fakegame <steps> <seed> | fakegame cut   (ddraw.dll and SWGBModern.ini beside it)
+// usage: fakegame <steps> <seed> | fakegame cut | fakegame alt   (ddraw.dll and SWGBModern.ini beside it)
 #include <windows.h>
 #include <ddraw.h>
 #include <stdio.h>
@@ -166,6 +166,47 @@ static int cutTest(HWND hwnd) {
     return wrong || letters < 10000;
 }
 
+// Alternative text rendering: the letters are pixels of the picture. However often
+// a text is drawn over itself, in whatever colours, over a picture changed in places
+// or not, it must look as if drawn once over the picture as it is now.
+static int altTest(LPDIRECTDRAW dd) {
+    DDSURFACEDESC sd = {}; sd.dwSize = sizeof(sd); sd.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT; sd.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN;
+    const char* words[] = {"Objectives have changed.", "Mini-map", "200", "Tech Level 1", "Shows the entire gameplay area on a smaller scale. To navigate, click a location, or drag the white box."};
+    for (int i = 0; i < 8; i++) texts.push_back({10 + (i % 2) * 310, 10 + (i / 2) * 110, words[i % 5], 255, i % 3 != 0, true, i % 3});
+    long long wrong = 0, letters = 0, soft = 0;
+    LPDIRECTDRAWSURFACE real = back;
+    for (int step = 0; step < 300; step++) {
+        const int what = rnd(4);
+        if (!step || what == 0) { mapKind = rnd(4); mapX = rnd(1000); mapY = rnd(1000); drawMap({0, 0, W, H}); }
+        else if (what == 1) { for (auto& t : texts) if (rnd(2)) drawMap(boxOf(t)); }
+        else if (what == 2) for (auto& t : texts) if (rnd(2)) t.color = 200 + rnd(56);
+        for (auto& t : texts) drawTextGdi(t);
+        sd.dwWidth = W; sd.dwHeight = H; LPDIRECTDRAWSURFACE once; dd->CreateSurface(&sd, &once, nullptr);
+        { Pix o(once); for (int y = 0; y < H; y++) memcpy(&o.at(0, y), &truth[y * W], W); }
+        back = once; for (auto& t : texts) drawTextGdi(t); back = real;
+        { Pix a(real), o(once);
+          for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+            const BYTE g = o.at(x, y), t = truth[y * W + x];
+            letters += g != t; wrong += a.at(x, y) != g;
+            if (g != t && g) { bool ink = false; for (auto& u : texts) ink |= g == u.color; soft += !ink; } } }
+        once->Release();
+    }
+    // a small picture with a transparent colour: no edge may be mixed with that colour,
+    // also in one drawn before the colour is set (as the game does with the scores)
+    int rim = 0, outline = 0;
+    for (int late = 0; late < 2; late++) {
+        Panel p = {}; sd.dwWidth = PW; sd.dwHeight = PH; dd->CreateSurface(&sd, &p.s, nullptr);
+        DDCOLORKEY ck = {1, 1}; if (!late) p.s->SetColorKey(DDCKEY_SRCBLT, &ck);
+        drawPanel(p, "New Centrif: 660/660", 0);
+        { Pix b(p.s); for (int y = 0; y < PH; y++) for (int x = 0; x < PW; x++) { rim += b.at(x, y) > 1; outline += !b.at(x, y); } }
+        p.s->Release();
+    }
+    const bool bad = wrong * 1000 > letters || letters < 100000 || soft * 10 < letters || rim || outline < 200;
+    printf("%s alternative text: %lld of %lld letter pixels differ after drawing again, %lld smooth, %d on the rim of a transparent picture (%d letter pixels)\n", bad ? "FAIL" : "ok", wrong, letters, soft, rim, outline);
+    fflush(stdout);
+    return bad;
+}
+
 int main(int argc, char** argv) {
     int steps = argc > 1 ? atoi(argv[1]) : 2000;
     rngState = argc > 2 ? (unsigned)atoi(argv[2]) : 1;
@@ -191,6 +232,7 @@ int main(int argc, char** argv) {
     fonts[1] = CreateFontA(-12, 0, 0, 0, FW_BOLD, 0, 0, 0, 0, 0, 0, 0, 0, "Arial");
     fonts[2] = CreateFontA(-19, 0, 0, 0, FW_NORMAL, 0, 0, 0, 0, 0, 0, 0, 0, "Arial");
     if (argc > 1 && !strcmp(argv[1], "cut")) TerminateProcess(GetCurrentProcess(), cutTest(hwnd));
+    if (argc > 1 && !strcmp(argv[1], "alt")) TerminateProcess(GetCurrentProcess(), altTest(dd));
     const char* words[] = {"Objectives have changed.", "Mini-map", "200", "4/5", "Tech Level 1", "New Centrif: 660/660", "Command Center",
                            "Shows the entire gameplay area on a smaller scale. To navigate, click a location, or drag the white box."};
     // even seeds: texts apart, like the game's screens; odd: overlapping (stress)

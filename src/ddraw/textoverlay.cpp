@@ -35,6 +35,7 @@ struct Item {
     std::vector<uint8_t> letter;           // 1 = letter pixel, still on top (0: none, or a later text is over it)
     std::vector<uint8_t> lost;             // 1 = replaced by something else for good (empty: nothing)
     std::vector<uint8_t> over;             // 1 = a later text's pixel, in another colour (empty: none)
+    std::vector<uint8_t> cover;            // how much of the pixel is letter (empty: all of it; 0: mixed with an earlier text's, shown as it is)
     std::vector<uint8_t> expect, bg;       // buffer content after the draw; picture under the letters
     int letters = 0;
     bool moved = false;                    // carried along when the picture under it was scrolled
@@ -48,7 +49,7 @@ struct Item {
 
 struct Visible {                           // published with the frame
     std::shared_ptr<Look> look;
-    std::shared_ptr<std::vector<uint8_t>> gone, letter;   // letter: only without HD text
+    std::shared_ptr<std::vector<uint8_t>> gone, letter, tone;   // only without HD text: how much of the pixel is letter, in which colour
     int fx, fy;                            // frame position of the box
 };
 
@@ -271,7 +272,7 @@ void ClipLines(TextOverlay::Draw& d, const RECT& box) {
 void Crop(Item& it, int x0, int y0, int x1, int y1) {
     if (x0 <= 0 && y0 <= 0 && x1 >= it.w && y1 >= it.h) return;
     const int w = x1 - x0, h = y1 - y0;
-    for (auto* v : {&it.letter, &it.lost, &it.over, &it.expect, &it.bg}) {
+    for (auto* v : {&it.letter, &it.lost, &it.over, &it.cover, &it.expect, &it.bg}) {
         if (v->empty()) continue;
         for (int y = 0; y < h; y++) memmove(&(*v)[(size_t)y * w], &(*v)[(size_t)(y0 + y) * it.w + x0], w);
         v->resize((size_t)w * h);
@@ -571,7 +572,10 @@ static void Insert(Item&& it, const uint8_t* before, const uint8_t* after, const
                 if (!mask[i]) continue;                           // not touched by the new text
                 const bool there = still == Still::All || still == Still::Unseen || (still == Still::Part && keep[j]);
                 if (o.letter[j]) {
-                    if (there && !inherited[i]) { it.bg[i] = o.bg[j]; inherited[i] = 1; }
+                    if (there && !inherited[i]) {
+                        it.bg[i] = o.bg[j]; inherited[i] = 1;
+                        if (!it.cover.empty() && it.cover[i] < 255) it.cover[i] = 0;     // a soft edge over its own outline
+                    }
                     o.letter[j] = 0; o.letters--;
                 }
                 if (there) {
@@ -619,6 +623,7 @@ void TextOverlay::Record(DDSurface* s, int x, int y, int w, int h, const uint8_t
     Guard g;
     Item it;
     it.surf = s; it.x = x; it.y = y; it.w = w; it.h = h;
+    it.cover = std::move(d.cover); d.cover.clear();
     Insert(std::move(it), before, after, mask, nullptr, std::move(d));
 }
 
@@ -720,7 +725,7 @@ void TextOverlay::TransferEnd(DDSurface* dst) {
         known.swap(it.bg);
         Item fresh;
         fresh.surf = dst; fresh.x = it.x; fresh.y = it.y; fresh.w = it.w; fresh.h = it.h;
-        fresh.lost = std::move(it.lost);
+        fresh.lost = std::move(it.lost); fresh.cover = std::move(it.cover);
         Insert(std::move(fresh), before.data(), after.data(), m.mask.data(), known.data(), std::move(d));
     }
     g_moving.clear();
@@ -802,8 +807,17 @@ bool TextOverlay::Prepare(const DDSurface* src, RECT& d, RECT& s, int pw, int ph
         g_visible.clear();
         for (const Item& it : g_items) {
             if (!it.shown) continue;
-            Visible v = {it.look, it.gone, nullptr, it.x + it.offX, it.y + it.offY};
-            if (!g_hd) v.letter = std::make_shared<std::vector<uint8_t>>(it.letter);
+            Visible v = {it.look, it.gone, nullptr, nullptr, it.x + it.offX, it.y + it.offY};
+            if (!g_hd) {
+                v.letter = std::make_shared<std::vector<uint8_t>>(it.letter);
+                v.tone = std::make_shared<std::vector<uint8_t>>(it.letter.size(), (uint8_t)it.look->d.ink);
+                for (size_t i = 0; i < it.letter.size(); i++) {
+                    if (!it.letter[i]) continue;
+                    const bool mixed = !it.cover.empty() && !it.cover[i];
+                    (*v.letter)[i] = it.cover.empty() || mixed ? 255 : it.cover[i];
+                    if (mixed) (*v.tone)[i] = it.expect[i];
+                }
+            }
             g_visible.push_back(std::move(v));
         }
     }
@@ -933,15 +947,15 @@ bool TextOverlay::Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, i
             }
         } else if (v.letter) {
             // the game's own pixels, unscaled (zoom)
-            const uint32_t c = 0xFF000000u | (palette[it.d.ink & 255] & 0xFFFFFF);
             rows((int)floorf(oy), (int)ceilf(oy + it.h * tky) + 1);
             for (int y = 0; y < it.h; y++) {
                 const int ty0 = std::max((int)lroundf(oy + y * tky), yLo), ty1 = std::min({(int)lroundf(oy + (y + 1) * tky), yHi, ch});
                 for (int x = 0; x < it.w; x++) {
                     const size_t i = (size_t)y * it.w + x;
-                    if (!(*v.letter)[i] || (gone && gone[i])) continue;
+                    const int a = (*v.letter)[i];
+                    if (!a || (gone && gone[i])) continue;
                     const int tx0 = std::max((int)lroundf(ox + x * tkx), 0), tx1 = std::min((int)lroundf(ox + (x + 1) * tkx), cw);
-                    for (int ty = ty0; ty < ty1; ty++) for (int tx = tx0; tx < tx1; tx++) px[(size_t)ty * cw + tx] = c;
+                    for (int ty = ty0; ty < ty1; ty++) for (int tx = tx0; tx < tx1; tx++) Blend(px[(size_t)ty * cw + tx], palette[(*v.tone)[i]] & 0xFFFFFF, a);
                 }
             }
         }

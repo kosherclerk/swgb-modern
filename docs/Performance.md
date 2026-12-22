@@ -32,6 +32,8 @@ Million cycles per second at 1920×1080 and 60 fps, now and in version 1.8.1:
 | HD text | 350 | 726 | 1390 |
 | HD text, smooth fog, zoom and FSR | 472 | 1007 | 1705 |
 
+Alternative text rendering costs nothing measurable: 289 still and 606 scrolling, against 286 and 604 with the original letters.
+
 The FSR filter costs almost no CPU, but it is most of the GPU load (15% alone, 3% for everything else). Zooming out makes the game draw a larger battlefield, which costs CPU in proportion.
 
 ## Measuring it yourself

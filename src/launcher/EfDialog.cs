@@ -45,7 +45,6 @@ public sealed class EfDialog : Window
         if (conflicts.Count == 0) Preset = EfPreset.Widescreen;
         if (conflicts.Count > 0) Option(EfPreset.Fix, "Fix only what clashes (recommended)", "Everything else stays as you set it in EF's Configurator.");
         Option(EfPreset.Widescreen, "Widescreen", $"Fixes what clashes, and sets EF to {resolution} and 60 FPS.");
-        Option(EfPreset.EfText, "Use EF's own text", "EF's Alternative Text Rendering instead of HD text, which is switched off here for all versions of the game.");
         p.Children.Add(Line("These are the settings of EF's Configurator, shared by every copy of Expanding Fronts on this PC. You can put the old ones back with 'EF settings...' on the Play tab.", "Muted", null, 14));
 
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };

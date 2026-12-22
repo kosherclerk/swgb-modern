@@ -102,7 +102,7 @@ try
     Check("EF never started: nothing to say, nothing written", ef.Conflicts(true).Count == 0 && ef.Apply(EfPreset.Fix, true, 1920, 1080).Count == 0 && Value("Window Mode") == null);
     SetValue("Window Mode", 1); SetValue("Alternative Text Rendering", 1); SetValue("Large Text", 1); SetValue("Screen Size X", 1366);
     Check("window mode and EF's text found", ef.Conflicts(true).Count == 2 && ef.Conflicts(true)[0].Stops);
-    Check("EF's text is no clash without HD text", ef.Conflicts(false).Count == 1);
+    Check("EF's text is no clash without a text option of ours", ef.Conflicts(false).Count == 1);
     var efOld = ef.Apply(EfPreset.Fix, true, 1920, 1080);
     Check("fixed, the rest untouched", ef.Conflicts(true).Count == 0 && Value("Large Text") == 1 && Value("Screen Size X") == 1366 && efOld.Count == 2);
     ef.Write(efOld);
@@ -111,8 +111,9 @@ try
     Check("widescreen preset", Value("Screen Size X") == 1920 && Value("Screen Size Y") == 1080 && Value("Resolution Patch Enabled") == 1 && ef.Conflicts(true).Count == 0);
     ef.Write(efOld);
     Check("put back, new values gone", Value("Screen Size X") == 1366 && Value("Screen Size Y") == null);
-    ef.Apply(EfPreset.EfText, true, 1920, 1080);
-    Check("EF's own text", Value("Alternative Text Rendering") == 1 && Value("Window Mode") == 0 && ef.Conflicts(false).Count == 0);
+    ef.Apply(EfPreset.Fix, false, 1920, 1080);
+    Check("EF's text stays without a text option of ours", Value("Alternative Text Rendering") == 1 && Value("Window Mode") == 0);
+    SetValue("Alternative Text Rendering", 0);
     foreach (var f in new[] { "interfac", "interfac_x1", "graphics", "graphics_x1", "terrain", "terrain_x1" }) Text(P("EF", "Data", f + "_p1.drs"), "x");
     Text(P("EF", "Data", "palette"), "5");
     Check("complete picture files are left alone", ef.Conflicts(false).Count == 0 && ef.Apply(EfPreset.Fix, false, 0, 0).Count == 0 && File.Exists(P("EF", "Data", "palette")));

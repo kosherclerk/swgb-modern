@@ -17,7 +17,7 @@ class DDSurface;
 // an overlay at the output resolution instead:
 //   - HD text: redrawn with the same font scaled to the output resolution,
 //     anti-aliased, at the same place (sharp text at any screen size);
-//   - zoom without HD text: the game's own pixels, unscaled, anchored to the
+//   - zoom without HD text: the pixels as drawn, unscaled, anchored to the
 //     nearest corner or edge of the visible battlefield, so zooming does not
 //     crop or scale them.
 // A text lives while the game's buffer still holds the pixels drawn for it;
@@ -40,6 +40,7 @@ struct Draw {                 // one TextOut / DrawText call
     int ink = 0;              // palette index of the text's pixels
     uint32_t blend = 0;       // 0xFF000000 | RGB: shown in this colour instead (a text fading in)
     std::vector<Line> lines;
+    std::vector<uint8_t> cover;   // Record: how much of each pixel is letter (alternative text; empty: all of it)
 };
 
 void Configure(bool hd);

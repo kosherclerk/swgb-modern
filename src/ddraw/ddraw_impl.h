@@ -77,6 +77,7 @@ public:
     DDClipper* clipper_ = nullptr;
     bool hasSrcKey_ = false;
     DWORD srcKeyLo_ = 0, srcKeyHi_ = 0;
+    int copiedKey_ = -2;      // how it was last copied: the transparent colour, -1 without one, -2 not yet
     DDSurface* attached_ = nullptr;   // next surface in the flip chain (back buffer)
     DDSurface* chainOwner_ = nullptr; // primary that owns this back buffer
     std::vector<DDSurface*> chain_;   // primary: [front, back1, back2...]

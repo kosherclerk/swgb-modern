@@ -10,7 +10,6 @@ public enum EfPreset
 {
     Fix,          // only what clashes
     Widescreen,   // also EF's resolution as chosen in this launcher, and 60 FPS
-    EfText,       // EF's own text drawing instead of this mod's HD text
 }
 
 /// <summary>
@@ -35,24 +34,23 @@ public sealed class EfSettings
     private string Marker => Path.Combine(_dir, "Data", "palette");
     private bool FilesBroken => File.Exists(Marker) && Made.Any(f => !(new FileInfo(Path.Combine(_dir, "Data", f)) is { Exists: true, Length: > 0 }));
 
-    public List<EfConflict> Conflicts(bool hdText)
+    public List<EfConflict> Conflicts(bool ourText)
     {
         var l = new List<EfConflict>();
         if (Get(WindowMode) is > 0)
             l.Add(new("Window Mode is on", "The game closes again while starting: both EF and SWGB Modern would replace its display. For a window, use this launcher's Display tab.", true));
         if (FilesBroken)
             l.Add(new("EF's converted picture files are missing or empty", "The game stops with an error about graphics. EF can make them again, which takes about 10 seconds at the next start.", true));
-        if (hdText && Get(OwnText) is > 0)
-            l.Add(new("Alternative Text Rendering is on", "It takes the place of SWGB Modern's HD text, which then does nothing.", false));
+        if (ourText && Get(OwnText) is > 0)
+            l.Add(new("EF's own Alternative Text Rendering is on", "It takes the place of the text chosen on this launcher's Components tab (HD text or alternative rendering), which then does nothing.", false));
         return l;
     }
 
     /// <summary>Applies a preset; returns the values it replaced (null: was not set).</summary>
-    public Dictionary<string, int?> Apply(EfPreset preset, bool hdText, int width, int height)
+    public Dictionary<string, int?> Apply(EfPreset preset, bool ourText, int width, int height)
     {
         var want = new Dictionary<string, int> { [WindowMode] = 0 };
-        if (preset == EfPreset.EfText) want[OwnText] = 1;
-        else if (hdText) want[OwnText] = 0;
+        if (ourText) want[OwnText] = 0;
         if (preset == EfPreset.Widescreen)
         {
             want[Patch] = 1; want[AutoSize] = 0; want[Fps] = 1;
