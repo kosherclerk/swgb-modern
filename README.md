@@ -116,7 +116,7 @@ python tools/test/run.py quick   # about 20 s, without the game
 python tools/test/run.py all     # also in the real game, about 10 minutes; takes over mouse and screen
 ```
 
-`quick` drives the built `ddraw.dll` with a small stand-in game whose correct picture is known (random maps, fog, scrolling, texts, panels) and feeds damaged data to the sprite reader. It also runs the mod manager on a made-up game folder. `all` adds camera evenness, the score at every zoom level, all six renderers compared pixel by pixel, windowed mode, the mouse lock (pushed towards the second monitor if there is one) and a clean exit. The game is expected in `../Game` or the folder in `SWGB_GAME`; its files are put back afterwards. `tools/test/perf.py` measures CPU use, `tools/test/look.py` takes screenshots of chosen scenes, and `tools/crashinfo.py` reads a crash dump.
+`quick` drives the built `ddraw.dll` with a small stand-in game whose correct picture is known (random maps, fog, scrolling, texts, panels) and feeds damaged data to the sprite reader. It also runs the mod manager on a made-up game folder. `all` adds camera evenness, smooth fog while scrolling, HD text in the Databank, technology tree and scores, the score at every zoom level, all six renderers compared pixel by pixel, windowed mode, the mouse lock (pushed towards the second monitor if there is one) and a clean exit. The game is expected in `../Game` or the folder in `SWGB_GAME`; its files are put back afterwards. `tools/test/perf.py` measures CPU use, `tools/test/look.py` takes screenshots of chosen scenes, and `tools/crashinfo.py` reads a crash dump.
 
 `tools/sigfind.py` locates engine patch sites in other builds of the game executable using masked byte signatures.
 
