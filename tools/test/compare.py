@@ -22,7 +22,9 @@ PLAIN = dict(Display__GameWidth=0, Display__GameHeight=0, Display__Filter='neare
              Fixes__MinimapRefreshMs=333, Fixes__SmoothScroll=0, Fixes__IdleCPU=0, Audio__Enabled=0)
 SMOOTH = dict(PLAIN, Fixes__GameFPS=60, Fixes__MinimapRefreshMs=100, Fixes__SmoothScroll=1, Fixes__IdleCPU=1, Audio__Enabled=1)
 WIDE = dict(SMOOTH, Display__GameWidth=1920, Display__GameHeight=1080, Fixes__Widescreen=1)
-VARIANTS = [('cnc-ddraw', None),
+# cnc-ddraw: its defaults except for the filter (its default is bicubic), and with its game speed limiter
+VARIANTS = [('cnc-ddraw', dict(d3d9_filter=0)),
+            ('cnc-ddraw, limited to 60 ticks', dict(d3d9_filter=0, maxgameticks=60)),
             ('mod, plain like cnc-ddraw', PLAIN),
             ('mod, plain + idle fix', dict(PLAIN, Fixes__IdleCPU=1)),
             ('mod, 60 fps camera and units', SMOOTH),
@@ -70,7 +72,7 @@ def gpu(pid):
 
 
 def measure(cfg, folder):
-    with Session(wrapper=None if cfg is not None else folder, **(cfg or {})) as s:
+    with (Session(wrapper=folder, wrapper_ini=cfg) if 'd3d9_filter' in cfg else Session(**cfg)) as s:
         u = Usage(s.p.pid)
         time.sleep(1.5); move(SW // 2, SH - 8); menu = u.during(lambda: time.sleep(2))
         s.campaign(); move(SW // 2, SH // 2 - 200); time.sleep(1)
@@ -92,8 +94,8 @@ if __name__ == '__main__':
         for name, cfg in VARIANTS:
             results[name].append(measure(cfg, sys.argv[1]))
         measure.pictures = 0
-    print('%-30s %15s %15s %15s %6s %7s %9s' % ('', 'menu', 'battle, still', 'scrolling', 'GPU', 'memory', 'pictures'))
-    print('%-30s' % '' + ' %7s %7s' % ('CPU %', 'Mcyc/s') * 3 + ' %6s %7s %9s' % ('%', 'MB', 'per s'))
+    print('%-32s %15s %15s %15s %6s %7s %9s' % ('', 'menu', 'battle, still', 'scrolling', 'GPU', 'memory', 'pictures'))
+    print('%-32s' % '' + ' %7s %7s' % ('CPU %', 'Mcyc/s') * 3 + ' %6s %7s %9s' % ('%', 'MB', 'per s'))
     for name, rows in results.items():
         m = [median(c) for c in zip(*rows)]
-        print('%-30s' % name + ''.join(' %7.1f %7.0f' % (m[i], m[i + 1]) for i in (0, 2, 4)) + ' %6.1f %7.0f %9.0f' % tuple(m[6:]), flush=True)
+        print('%-32s' % name + ''.join(' %7.1f %7.0f' % (m[i], m[i + 1]) for i in (0, 2, 4)) + ' %6.1f %7.0f %9.0f' % tuple(m[6:]), flush=True)

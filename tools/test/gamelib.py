@@ -162,7 +162,8 @@ class Session:
 
     FILES = ('ddraw.dll', 'dsound.dll', 'SWGBModern.ini', 'camera.csv', 'ddraw.ini')
 
-    def __init__(self, exe='battlegrounds_x1.exe', dlls=None, wrapper=None, **settings):
+    def __init__(self, exe='battlegrounds_x1.exe', dlls=None, wrapper=None, wrapper_ini=None, **settings):
+        self.wrapper_ini = wrapper_ini or {}    # its settings to change (first occurrence: the general section)
         self.wrapper = wrapper                  # folder of another ddraw.dll + ddraw.ini to run instead of the mod
         self.dlls = dlls or os.path.join(ROOT, 'build', 'out')
         self.settings = dict(self.DEFAULTS, **{k.replace('__', '.'): v for k, v in settings.items()})
@@ -181,6 +182,13 @@ class Session:
                 if os.path.exists(os.path.join(GAME, f)): os.remove(os.path.join(GAME, f))
             for f in ('ddraw.dll', 'ddraw.ini') if self.wrapper else ('ddraw.dll', 'dsound.dll'):
                 shutil.copy2(os.path.join(self.wrapper or self.dlls, f), GAME)
+            if self.wrapper and self.wrapper_ini:
+                ini = os.path.join(GAME, 'ddraw.ini')
+                text = open(ini, encoding='latin-1').read()
+                for k, v in self.wrapper_ini.items():
+                    text, n = re.subn(r'(?m)^%s=.*$' % k, '%s=%s' % (k, v), text, count=1)
+                    if not n: raise ValueError('no %s in ddraw.ini' % k)
+                open(ini, 'w', encoding='latin-1').write(text)
             if not self.wrapper:
                 base = open(os.path.join(ROOT, 'config', 'SWGBModern.ini'), encoding='utf-8').read()
                 open(os.path.join(GAME, 'SWGBModern.ini'), 'w', encoding='utf-8').write(ini_with(base, self.settings))
