@@ -8,6 +8,7 @@
 #include "../renderer.h"
 #include <algorithm>
 #include <thread>
+#include <emmintrin.h>
 
 namespace swgbm {
 namespace {
@@ -40,17 +41,58 @@ struct Dib {
     }
 };
 
-template <class F> void ParallelRows(int n, F fn) {
-    unsigned hw = std::max(1u, std::min(8u, std::thread::hardware_concurrency()));
-    if (n < 256 || hw == 1) { fn(0, n); return; }
-    std::vector<std::thread> t;
-    int chunk = (n + (int)hw - 1) / (int)hw;
-    for (unsigned i = 0; i < hw; i++) {
-        int a = (int)i * chunk, b = std::min(n, a + chunk);
-        if (a < b) t.emplace_back([=] { fn(a, b); });
+// Splits rows over a few threads that stay: starting eight for every frame cost
+// more than their work. (Windows events, not std::condition_variable: when the
+// game exits, Windows ends the threads wherever they are.)
+class Workers {
+public:
+    Workers() {
+        const int n = (int)std::min(8u, std::max(1u, std::thread::hardware_concurrency())) - 1;
+        go_ = CreateSemaphoreW(nullptr, 0, 64, nullptr);
+        done_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        for (int i = 0; go_ && done_ && i < n; i++)
+            if (HANDLE t = CreateThread(nullptr, 65536, Start, this, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr)) threads_.push_back(t);
     }
-    for (auto& th : t) th.join();
-}
+    ~Workers() {
+        quit_ = true;
+        if (!threads_.empty()) ReleaseSemaphore(go_, (LONG)threads_.size(), nullptr);
+        for (HANDLE t : threads_) { WaitForSingleObject(t, INFINITE); CloseHandle(t); }
+        if (go_) CloseHandle(go_);
+        if (done_) CloseHandle(done_);
+    }
+    template <class F> void Rows(int n, F fn) {
+        const int parts = (int)threads_.size() + 1;
+        if (n < 256 || parts == 1) { fn(0, n); return; }
+        chunk_ = (n + parts - 1) / parts; rows_ = n;
+        fn_ = [](void* f, int a, int b) { (*(F*)f)(a, b); };
+        arg_ = &fn;
+        next_ = 0; left_ = parts - 1;
+        ReleaseSemaphore(go_, parts - 1, nullptr);
+        Work();
+        WaitForSingleObject(done_, INFINITE);
+    }
+
+private:
+    static DWORD WINAPI Start(void* p) { ((Workers*)p)->Loop(); return 0; }
+    void Work() {
+        for (LONG a; (a = InterlockedExchangeAdd(&next_, chunk_)) < rows_;) fn_(arg_, a, std::min<int>(rows_, a + chunk_));
+    }
+    void Loop() {
+        for (;;) {
+            WaitForSingleObject(go_, INFINITE);
+            if (quit_) return;
+            Work();
+            if (!InterlockedDecrement(&left_)) SetEvent(done_);
+        }
+    }
+    HANDLE go_ = nullptr, done_ = nullptr;
+    std::vector<HANDLE> threads_;
+    volatile bool quit_ = false;
+    volatile LONG next_ = 0, left_ = 0;
+    int chunk_ = 0, rows_ = 0;
+    void (*fn_)(void*, int, int) = nullptr;
+    void* arg_ = nullptr;
+};
 
 class SoftwareRenderer : public Renderer {
 public:
@@ -80,6 +122,7 @@ public:
             for (int x = 0; x < tw; x++) xmap_[x] = (int)((int64_t)(2 * x + 1) * f.width / (2 * tw));
         }
         int y0 = full ? 0 : f.dirtyY0, y1 = full ? f.height : f.dirtyY1;
+        int shown0 = 0, shown1 = 0;              // the rows of buf_ that changed
         if (y1 > y0) {
             // destination rows whose source row is in [y0, y1)
             const int d0 = (int)(std::lower_bound(ymap_.begin(), ymap_.end(), y0) - ymap_.begin());
@@ -88,12 +131,24 @@ public:
             const uint32_t* pal = f.palette;
             uint32_t* dst = buf_.bits;
             int fw = f.width;
-            ParallelRows(d1 - d0, [&](int a, int b) {
+            const int twice = tw == 2 * fw;      // 1920x1080 on a 4K screen
+            shown0 = d0; shown1 = d1;
+            workers_.Rows(d1 - d0, [&](int a, int b) {
+                std::vector<uint32_t> line(fw);
                 for (int y = d0 + a; y < d0 + b; y++) {
                     uint32_t* d = dst + (size_t)y * tw;
                     if (y > d0 + a && ymap_[y] == ymap_[y - 1]) { memcpy(d, d - tw, (size_t)tw * 4); continue; }
                     const uint8_t* s = px + (size_t)ymap_[y] * fw;
-                    for (int x = 0; x < tw; x++) d[x] = pal[s[xmap_[x]]];
+                    if (tw == fw) { for (int x = 0; x < fw; x++) d[x] = pal[s[x]]; continue; }
+                    for (int x = 0; x < fw; x++) line[x] = pal[s[x]];
+                    int x = 0;
+                    if (twice)
+                        for (; x + 4 <= fw; x += 4) {
+                            const __m128i v = _mm_loadu_si128((const __m128i*)&line[x]);
+                            _mm_storeu_si128((__m128i*)(d + 2 * x), _mm_unpacklo_epi32(v, v));
+                            _mm_storeu_si128((__m128i*)(d + 2 * x + 4), _mm_unpackhi_epi32(v, v));
+                        }
+                    for (x *= 2; x < tw; x++) d[x] = line[xmap_[x]];
                 }
             });
         }
@@ -122,6 +177,7 @@ public:
                 for (const Region& rg : opt.regions)
                     StretchBlt(dc, rg.x, rg.y, rg.w, rg.h, buf_.dc, (int)(rg.u0 * tw + 0.5f), (int)(rg.v0 * th + 0.5f),
                                (int)((rg.u1 - rg.u0) * tw + 0.5f), (int)((rg.v1 - rg.v0) * th + 0.5f), SRCCOPY);
+            lastCompose_ = true;
             DrawOverlay(dc, f, vp);
             show();
             if (opt.vsync) {
@@ -138,12 +194,16 @@ public:
             r = {vp.x, vp.y, vp.x + vp.w, vp.y + vp.h};
             FillRect(dc, &r, black);
         } else if (tw == vp.w && th == vp.h) {
-            BitBlt(dc, vp.x, vp.y, vp.w, vp.h, buf_.dc, 0, 0, SRCCOPY);
+            // straight to the window: what did not change is there already
+            const bool part = !compose && !lastCompose_ && cw == lastCw_ && ch == lastCh_;
+            const int a = part ? shown0 : 0, b = part ? shown1 : th;
+            if (b > a) BitBlt(dc, vp.x, vp.y + a, vp.w, b - a, buf_.dc, 0, a, SRCCOPY);
         } else {
             SetStretchBltMode(dc, HALFTONE);
             SetBrushOrgEx(dc, 0, 0, nullptr);
             StretchBlt(dc, vp.x, vp.y, vp.w, vp.h, buf_.dc, 0, 0, tw, th, SRCCOPY);
         }
+        lastCompose_ = compose; lastCw_ = cw; lastCh_ = ch;
         DrawOverlay(dc, f, vp);
         show();
         if (opt.vsync) {
@@ -158,8 +218,10 @@ private:
         const Overlay* o = overlay_;
         if (!o || !o->visible || o->width <= 0 || o->height <= 0) return;
         bool full = ov_.Ensure(o->width, o->height);
-        int y0 = full ? 0 : o->dirtyY0, y1 = full ? o->height : o->dirtyY1;
-        if (y1 > y0) memcpy(ov_.bits + (size_t)y0 * o->width, o->pixels.data() + (size_t)y0 * o->width, (size_t)(y1 - y0) * o->width * 4);
+        if (!ov_.bits) return;
+        o->DirtyRows(full, [&](int y0, int y1) {
+            memcpy(ov_.bits + (size_t)y0 * o->width, o->pixels.data() + (size_t)y0 * o->width, (size_t)(y1 - y0) * o->width * 4);
+        });
         float x, y, w, h;
         OverlayRect(*o, f, vp, x, y, w, h);
         BLENDFUNCTION bf = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
@@ -173,6 +235,9 @@ private:
     std::vector<int> xmap_, ymap_;
     Filter lastMode_ = Filter::Nearest;
     int lastFw_ = 0, lastFh_ = 0;
+    int lastCw_ = 0, lastCh_ = 0;
+    bool lastCompose_ = true;       // the last picture was not buf_ alone
+    Workers workers_;
 };
 
 } // namespace

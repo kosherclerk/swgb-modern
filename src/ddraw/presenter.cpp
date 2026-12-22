@@ -290,7 +290,7 @@ bool Presenter::UpdateText(const Frame& f, int cw, int ch) {
     const Viewport vp = ViewportFor(f, cw, ch);
     int y0 = 0, y1 = 0;
     bool any = false;
-    if (!TextOverlay::Build(textOv_.pixels, vp.w, vp.h, f.width, f.height, f.palette, y0, y1, any)) {
+    if (!TextOverlay::Build(textOv_.pixels, vp.w, vp.h, f.width, f.height, f.palette, y0, y1, textOv_.spans, any)) {
         textOv_.dirtyY0 = textOv_.dirtyY1 = 0;
         return false;
     }
@@ -301,6 +301,7 @@ bool Presenter::UpdateText(const Frame& f, int cw, int ch) {
     textOv_.hideFrame = false;
     textOv_.dirtyY0 = was ? y0 : 0;
     textOv_.dirtyY1 = was ? y1 : vp.h;
+    if (!was) textOv_.spans.clear();
     return was || any;
 }
 
@@ -402,7 +403,7 @@ void Presenter::Run() {
         bool ovDirty = TakeOverlay();
         Overlay* use = ovRender_.visible ? &ovRender_ : textOv_.visible ? &textOv_ : nullptr;
         ovDirty = ovDirty || use != lastOverlay_ || (use == &textOv_ && textDirty);
-        if (use && (redraw || use != lastOverlay_)) { use->dirtyY0 = 0; use->dirtyY1 = use->height; }
+        if (use && (redraw || use != lastOverlay_)) use->MarkAll();
         lastOverlay_ = use;
         r->SetOverlay(use);
 

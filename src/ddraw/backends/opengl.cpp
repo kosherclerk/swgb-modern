@@ -158,9 +158,9 @@ private:
             ovW_ = o->width; ovH_ = o->height; full = true;
         }
         glBindTexture(GL_TEXTURE_2D, ovTex_);
-        int y0 = full ? 0 : o->dirtyY0, y1 = full ? o->height : o->dirtyY1;
-        if (y1 > y0)
+        o->DirtyRows(full, [&](int y0, int y1) {
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, y0, o->width, y1 - y0, GL_BGRA, GL_UNSIGNED_BYTE, o->pixels.data() + (size_t)y0 * o->width);
+        });
         float x, y, w, h;
         OverlayRect(*o, f, vp, x, y, w, h);
         glViewport((GLint)x, (GLint)(ch - y - h), (GLsizei)(w + 0.5f), (GLsizei)(h + 0.5f));

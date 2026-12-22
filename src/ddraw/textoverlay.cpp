@@ -848,7 +848,8 @@ void TextOverlay::Latch() {
     g_latched = g_visible;
 }
 
-bool TextOverlay::Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, int frameH, const uint32_t* palette, int& y0, int& y1, bool& any) {
+bool TextOverlay::Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, int frameH, const uint32_t* palette, int& y0, int& y1, std::vector<std::pair<int, int>>& spans, bool& any) {
+    spans.clear();
     if (cw <= 0 || ch <= 0 || frameW <= 0 || frameH <= 0) return false;
     const bool zoomed = Zoom::Splits(frameW, frameH);
     if (!g_hd && !zoomed) {   // the layer is not used (no memory for it either)
@@ -873,13 +874,17 @@ bool TextOverlay::Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, i
     g_builtSerial = g_latchedSerial; lastLabelA = labelA; lastPct = pct; lastKx = kx; lastKy = ky; lastZoom = zoomNow;
     memcpy(lastPal, palette, sizeof(lastPal));
     // only the rows drawn last time are cleared and reported, with the rows
-    // drawn now
-    static int lastY0 = 0, lastY1 = 0;
-    const bool fresh = px.size() != (size_t)cw * ch;
-    if (fresh) { px.assign((size_t)cw * ch, 0); lastY0 = 0; lastY1 = ch; }
-    else if (lastY1 > lastY0) memset(px.data() + (size_t)lastY0 * cw, 0, (size_t)(lastY1 - lastY0) * cw * 4);
-    int ny0 = ch, ny1 = 0;
-    auto rows = [&](int a, int b) { a = std::max(a, 0); b = std::min(b, ch); if (b > a) { ny0 = std::min(ny0, a); ny1 = std::max(ny1, b); } };
+    // drawn now, in bands of 32
+    enum { kBand = 32 };
+    static std::vector<uint8_t> last, now;     // the bands with something in them
+    static int lastCh = 0;
+    const bool fresh = px.size() != (size_t)cw * ch || ch != lastCh;
+    lastCh = ch;
+    if (fresh) { px.assign((size_t)cw * ch, 0); last.assign((ch + kBand - 1) / kBand, 1); }
+    else for (size_t i = 0; i < last.size(); i++)
+        if (last[i]) memset(px.data() + i * kBand * cw, 0, (size_t)std::min<int>(kBand, ch - (int)i * kBand) * cw * 4);
+    now.assign(last.size(), 0);
+    auto rows = [&](int a, int b) { a = std::max(a, 0); b = std::min(b, ch); if (b > a) memset(&now[a / kBand], 1, (size_t)((b - 1) / kBand - a / kBand + 1)); };
     any = false;
     // the zoomed battlefield's texts stay out of the panel and vice versa
     const int panelTop = zoomed ? (int)lroundf((dispH - Zoom::PanelH()) * ky) : ch;
@@ -951,15 +956,15 @@ bool TextOverlay::Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, i
     if (labelA > 0) {
         g_label.Make(pct, std::max(8, (int)lroundf(22 * ky)));
         int lx = cw - g_label.w - (int)lroundf(12 * kx), ly = (int)lroundf(8 * ky);
-        rows(ly - 4, ly + g_label.h + 4);
+        const int edge = std::max(1, (int)lroundf(ky));
+        rows(ly - edge, ly + g_label.h + edge);
         for (int pass = 0; pass < 2; pass++)   // dark outline, then white text
             for (int y = 0; y < g_label.h; y++)
                 for (int x = 0; x < g_label.w; x++) {
                     int a = g_label.a[(size_t)y * g_label.w + x];
                     if (!a) continue;
                     if (pass == 0) {
-                        int r = std::max(1, (int)lroundf(ky));
-                        for (int oy = -r; oy <= r; oy++) for (int ox = -r; ox <= r; ox++) {
+                        for (int oy = -edge; oy <= edge; oy++) for (int ox = -edge; ox <= edge; ox++) {
                             int tx = lx + x + ox, ty = ly + y + oy;
                             if (tx >= 0 && tx < cw && ty >= 0 && ty < panelTop) Blend(px[(size_t)ty * cw + tx], 0x000000, (int)(a * labelA * 0.8f));
                         }
@@ -970,10 +975,15 @@ bool TextOverlay::Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, i
                 }
         any = true;
     }
-    y0 = std::min(lastY0, ny0); y1 = std::max(lastY1, ny1);
-    if (fresh) { y0 = 0; y1 = ch; }
-    lastY0 = ny0; lastY1 = ny1;
-    if (lastY1 <= lastY0) lastY0 = lastY1 = 0;
+    for (int i = 0; i < (int)now.size(); i++) {
+        if (!now[i] && !last[i]) continue;
+        const int a = i * kBand, b = std::min(ch, a + kBand);
+        if (!spans.empty() && spans.back().second == a) spans.back().second = b;
+        else spans.push_back({a, b});
+    }
+    last.swap(now);
+    y0 = spans.empty() ? 0 : spans.front().first;
+    y1 = spans.empty() ? 0 : spans.back().second;
     return y1 > y0;
 }
 

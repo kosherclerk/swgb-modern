@@ -322,19 +322,22 @@ private:
             vkUpdateDescriptorSets(dev_, 1, &wr, 0, nullptr);
             ovW_ = o->width; ovH_ = o->height; ovValid_ = false; full = true;
         }
-        int y0 = full ? 0 : o->dirtyY0, y1 = full ? o->height : o->dirtyY1;
-        if (y1 > y0) {
-            size_t rowBytes = (size_t)o->width * 4;
-            memcpy(ovPtr_[cur_] + (size_t)y0 * rowBytes, o->pixels.data() + (size_t)y0 * o->width, (size_t)(y1 - y0) * rowBytes);
+        if (full || o->dirtyY1 > o->dirtyY0) {
+            const size_t rowBytes = (size_t)o->width * 4;
+            std::vector<VkBufferImageCopy> copies;
+            o->DirtyRows(full, [&](int y0, int y1) {
+                memcpy(ovPtr_[cur_] + (size_t)y0 * rowBytes, o->pixels.data() + (size_t)y0 * o->width, (size_t)(y1 - y0) * rowBytes);
+                VkBufferImageCopy c = {};
+                c.bufferOffset = (VkDeviceSize)y0 * rowBytes;
+                c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+                c.imageOffset = {0, y0, 0};
+                c.imageExtent = {(uint32_t)o->width, (uint32_t)(y1 - y0), 1};
+                copies.push_back(c);
+            });
             Barrier(ov_.img, ovValid_ ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                     ovValid_ ? VK_ACCESS_SHADER_READ_BIT : 0, VK_ACCESS_TRANSFER_WRITE_BIT,
                     ovValid_ ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
-            VkBufferImageCopy c = {};
-            c.bufferOffset = (VkDeviceSize)y0 * rowBytes;
-            c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            c.imageOffset = {0, y0, 0};
-            c.imageExtent = {(uint32_t)o->width, (uint32_t)(y1 - y0), 1};
-            vkCmdCopyBufferToImage(cmd_, ovStaging_[cur_], ov_.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+            vkCmdCopyBufferToImage(cmd_, ovStaging_[cur_], ov_.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, (uint32_t)copies.size(), copies.data());
             Barrier(ov_.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
                     VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
             ovValid_ = true;

@@ -32,6 +32,8 @@ Million cycles per second at 1920×1080 and 60 fps, now and in version 1.8.1:
 | HD text | 350 | 726 | 1390 |
 | HD text, smooth fog, zoom and FSR | 472 | 1007 | 1705 |
 
+The software renderer (no graphics card needed) costs 610-680 still and 2090-2240 scrolling, a quarter less than in 1.8.4 (910-920 and 2700-2730).
+
 The FSR filter costs almost no CPU, but it is most of the GPU load (15% alone, 3% for everything else). Zooming out makes the game draw a larger battlefield, which costs CPU in proportion.
 
 ## Measuring it yourself

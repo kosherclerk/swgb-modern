@@ -65,7 +65,7 @@ const uint8_t* Patch(int dy, const uint8_t* row, int dx0, int w);
 void Latch();
 // presenter: (re)draw the overlay (cw x ch, premultiplied BGRA) covering the
 // whole frame; returns false when nothing changed; y0..y1 = changed rows
-bool Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, int frameH, const uint32_t* palette, int& y0, int& y1, bool& any);
+bool Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, int frameH, const uint32_t* palette, int& y0, int& y1, std::vector<std::pair<int, int>>& spans, bool& any);
 int Shown(RECT* out, int max);   // boxes of the visible texts (tests)
 } // namespace TextOverlay
 

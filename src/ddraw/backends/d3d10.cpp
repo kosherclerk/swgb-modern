@@ -135,11 +135,10 @@ private:
             dev_->CreateShaderResourceView(ovTex_, nullptr, &ovSrv_);
             ovW_ = o->width; ovH_ = o->height; full = true;
         }
-        int y0 = full ? 0 : o->dirtyY0, y1 = full ? o->height : o->dirtyY1;
-        if (y1 > y0) {
+        o->DirtyRows(full, [&](int y0, int y1) {
             D3D10_BOX box = {0, (UINT)y0, 0, (UINT)o->width, (UINT)y1, 1};
             dev_->UpdateSubresource(ovTex_, 0, &box, o->pixels.data() + (size_t)y0 * o->width, o->width * 4, 0);
-        }
+        });
         float x, y, w, h;
         OverlayRect(*o, f, vp, x, y, w, h);
         D3D10_VIEWPORT v = {(INT)x, (INT)y, (UINT)(w + 0.5f), (UINT)(h + 0.5f), 0, 1};

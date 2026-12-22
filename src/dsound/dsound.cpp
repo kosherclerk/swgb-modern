@@ -21,6 +21,7 @@
 #include <math.h>
 #include <vector>
 #include <algorithm>
+#include <emmintrin.h>
 #include <string>
 #include "../common/common.h"
 
@@ -29,6 +30,30 @@ using namespace swgbm;
 namespace {
 
 // ------------------------------------------------------------- resampler
+// One output sample of each channel from 32 taps (SSE2: the compiler may not
+// reorder float sums, and 32 additions one after another were most of the mixer).
+inline void Taps(const float* k, const int16_t* p, int ch, float* s) {
+    __m128 l = _mm_setzero_ps(), r = l;
+    if (ch == 1) {
+        for (int t = 0; t < 32; t += 8) {
+            const __m128i v = _mm_loadu_si128((const __m128i*)(p + t));
+            l = _mm_add_ps(l, _mm_mul_ps(_mm_loadu_ps(k + t), _mm_cvtepi32_ps(_mm_srai_epi32(_mm_unpacklo_epi16(v, v), 16))));
+            r = _mm_add_ps(r, _mm_mul_ps(_mm_loadu_ps(k + t + 4), _mm_cvtepi32_ps(_mm_srai_epi32(_mm_unpackhi_epi16(v, v), 16))));
+        }
+        l = _mm_add_ps(l, r);
+        r = _mm_setzero_ps();
+    } else {
+        for (int t = 0; t < 32; t += 4) {
+            const __m128i v = _mm_loadu_si128((const __m128i*)(p + 2 * t));
+            const __m128 c = _mm_loadu_ps(k + t);
+            l = _mm_add_ps(l, _mm_mul_ps(c, _mm_cvtepi32_ps(_mm_srai_epi32(_mm_slli_epi32(v, 16), 16))));
+            r = _mm_add_ps(r, _mm_mul_ps(c, _mm_cvtepi32_ps(_mm_srai_epi32(v, 16))));
+        }
+    }
+    const __m128 a = _mm_add_ps(_mm_unpacklo_ps(l, r), _mm_unpackhi_ps(l, r));   // l0+l2 r0+r2 l1+l3 r1+r3
+    _mm_storel_pi((__m64*)s, _mm_mul_ps(_mm_add_ps(a, _mm_movehl_ps(a, a)), _mm_set1_ps(1.0f / 32768.0f)));
+}
+
 // Polyphase windowed-sinc (Kaiser, beta 8). Cutoff follows the lower of the
 // two Nyquist frequencies so upsampled game audio is free of imaging.
 struct SincTable {
@@ -258,7 +283,11 @@ public:
         uint32_t prevPos = pos_;
         for (int f = 0; f < frames; f++) {
             float s[2] = {0, 0};
-            for (int c = 0; c < std::min(ch, 2); c++) {
+            const int64_t first = (int64_t)pos_ - SincTable::kTaps / 2 + 1;
+            if (tab && bits == 16 && !(step == 1.0 && frac_ == 0) && first >= 0 && first + SincTable::kTaps <= (int64_t)total)
+                // all taps inside the buffer (the usual case)
+                Taps(&tab->coef[(size_t)((float)frac_ * SincTable::kPhases) * SincTable::kTaps], (const int16_t*)d + (size_t)first * ch, ch, s);
+            else for (int c = 0; c < std::min(ch, 2); c++) {
                 int64_t i = pos_;
                 float t = (float)frac_;
                 float v;
@@ -274,16 +303,9 @@ public:
                     int64_t base = i - SincTable::kTaps / 2 + 1;
                     v = 0;
                     if (base >= 0 && base + SincTable::kTaps <= (int64_t)total) {
-                        // all taps inside the buffer (the usual case): direct access
-                        if (bits == 16) {
-                            const int16_t* p = (const int16_t*)d + (size_t)base * ch + c;
-                            for (int tp = 0; tp < SincTable::kTaps; tp++) v += k[tp] * p[tp * ch];
-                            v *= 1.0f / 32768.0f;
-                        } else {
-                            const uint8_t* p = d + (size_t)base * ch + c;
-                            for (int tp = 0; tp < SincTable::kTaps; tp++) v += k[tp] * (p[tp * ch] - 128);
-                            v *= 1.0f / 128.0f;
-                        }
+                        const uint8_t* p = d + (size_t)base * ch + c;    // 8 bit; 16 bit is done above
+                        for (int tp = 0; tp < SincTable::kTaps; tp++) v += k[tp] * (p[tp * ch] - 128);
+                        v *= 1.0f / 128.0f;
                     } else
                         for (int tp = 0; tp < SincTable::kTaps; tp++) v += k[tp] * at(base + tp, c);
                 }

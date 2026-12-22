@@ -202,17 +202,18 @@ private:
             }
             ovW_ = o->width; ovH_ = o->height; full = true;
         }
-        int y0 = full ? 0 : o->dirtyY0, y1 = full ? o->height : o->dirtyY1;
-        if (y1 > y0) {
-            for (int y = y0; y < y1; y++)
-                memcpy(ovPtr_[cur_] + ovFoot_.Offset + (size_t)y * ovFoot_.Footprint.RowPitch, o->pixels.data() + (size_t)y * o->width, (size_t)o->width * 4);
+        if (full || o->dirtyY1 > o->dirtyY0) {
+            o->DirtyRows(full, [&](int y0, int y1) { for (int y = y0; y < y1; y++)
+                memcpy(ovPtr_[cur_] + ovFoot_.Offset + (size_t)y * ovFoot_.Footprint.RowPitch, o->pixels.data() + (size_t)y * o->width, (size_t)o->width * 4); });
             D3D12_RESOURCE_BARRIER b = Transition(ovTex_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
             list_->ResourceBarrier(1, &b);
             D3D12_TEXTURE_COPY_LOCATION dst = {}, src = {};
             dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX; dst.pResource = ovTex_;
             src.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT; src.pResource = ovUpload_[cur_]; src.PlacedFootprint = ovFoot_;
-            D3D12_BOX box = {0, (UINT)y0, 0, (UINT)o->width, (UINT)y1, 1};
-            list_->CopyTextureRegion(&dst, 0, (UINT)y0, 0, &src, &box);
+            o->DirtyRows(full, [&](int y0, int y1) {
+                D3D12_BOX box = {0, (UINT)y0, 0, (UINT)o->width, (UINT)y1, 1};
+                list_->CopyTextureRegion(&dst, 0, (UINT)y0, 0, &src, &box);
+            });
             b = Transition(ovTex_, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
             list_->ResourceBarrier(1, &b);
             // copies need the render target re-bound? no: RT binding survives barriers on other resources

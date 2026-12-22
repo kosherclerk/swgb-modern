@@ -64,6 +64,16 @@ struct Overlay {
     int width = 0, height = 0;
     std::vector<uint32_t> pixels;
     int dirtyY0 = 0, dirtyY1 = 0;      // rows to upload (like Frame)
+    // The parts of them that changed, if known: texts at the top and the bottom
+    // of a 4K screen made every change a 33 MB upload.
+    std::vector<std::pair<int, int>> spans;
+    void MarkAll() { dirtyY0 = 0; dirtyY1 = height; spans.clear(); }
+    template <class F> void DirtyRows(bool all, F upload) const {
+        if (all) upload(0, height);
+        else if (dirtyY1 <= dirtyY0) return;
+        else if (spans.empty()) upload(dirtyY0, dirtyY1);
+        else for (const auto& s : spans) upload(s.first, s.second);
+    }
     // Destination in game-frame coordinates (scaled with the frame); a
     // fullscreen video uses {0,0,frame w,frame h}.
     float x = 0, y = 0, w = 0, h = 0;
