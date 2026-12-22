@@ -125,13 +125,14 @@ Viewport Presenter::ComputeViewport(int cw, int ch, int gw, int gh) {
     return {(cw - w) / 2, (ch - h) / 2, w, h};
 }
 
-std::unique_ptr<Renderer> Presenter::CreateBackend() {
+std::unique_ptr<Renderer> Presenter::CreateBackend(RendererGuard& guard) {
     std::string want = CfgStr("Display", "Renderer", "auto");
     std::vector<std::string> order;
     if (want != "auto") order.push_back(want);
     for (const char* b : {"d3d11", "opengl", "d3d12", "vulkan", "d3d10", "software"})
         if (want != b) order.push_back(b);
     for (auto& name : order) {
+        if (guard.LeftOut(name)) { LOG("Renderer: %s is left out, it failed repeatedly", name.c_str()); continue; }
         std::unique_ptr<Renderer> r;
         if (name == "d3d11") r = CreateD3D11Renderer();
         else if (name == "d3d10") r = CreateD3D10Renderer();
@@ -140,10 +141,13 @@ std::unique_ptr<Renderer> Presenter::CreateBackend() {
         else if (name == "vulkan") r = CreateVulkanRenderer();
         else if (name == "software" || name == "gdi") r = CreateSoftwareRenderer();
         if (!r) continue;
+        guard.Starting(name);
         if (r->Init(hwnd_)) {
-            LOG("Renderer: using %s%s", r->Name(), name == want ? "" : " (fallback)");
+            backendKey_ = name;
+            LOG("Renderer: using %s%s", r->Name(), name == order.front() ? "" : " (fallback)");
             return r;
         }
+        guard.NotStarted();
         LOG("Renderer: %s failed to initialise", r->Name());
     }
     return nullptr;
@@ -332,7 +336,8 @@ bool Presenter::TakeOverlay() {
 
 void Presenter::Run() {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
-    std::unique_ptr<Renderer> r = CreateBackend();
+    RendererGuard guard(GameDir() + L"\\SWGBModern.start", CfgStr("Display", "Renderer", "auto"));
+    std::unique_ptr<Renderer> r = CreateBackend(guard);
     backendName_ = r ? r->Name() : "none";
     PresentOptions opt;
     int maxFps = 0;
@@ -360,7 +365,7 @@ void Presenter::Run() {
             redraw = true;
         }
         if (!r && GetTickCount() - lastTry > 1000) {      // the graphics card may be back (driver update, reset)
-            r = CreateBackend();
+            r = CreateBackend(guard);
             backendName_ = r ? r->Name() : "none";
             lastTry = GetTickCount();
             redraw = true;
@@ -434,7 +439,8 @@ void Presenter::Run() {
                 LOG("Renderer %s: present failed, recreating", r->Name());
                 r.reset();
                 if (!running_ || !IsWindow(hwnd_)) break;
-                r = CreateBackend();
+                guard.Failed(backendKey_, GetTickCount64());
+                r = CreateBackend(guard);
                 backendName_ = r ? r->Name() : "none";
                 lastTry = GetTickCount();
                 continue;
@@ -442,6 +448,7 @@ void Presenter::Run() {
             stats.shown++;
             stats.Report(frame, vp, backendName_);
         }
+        guard.Shown(GetTickCount64());
         // Pacing applies to skipped frames too: the game loop waits on this
         // thread (Flip/Blt back-pressure), so it keeps running at display rate.
         pacer.Wait(maxFps);

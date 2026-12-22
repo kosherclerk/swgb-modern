@@ -13,7 +13,18 @@
 #include <string.h>
 #include <climits>
 
+// Sanitizer build (tools/test/sanitize.sh): the padding around a surface is for
+// the engine; our own code must not touch it.
+#if __has_feature(address_sanitizer)
+#include <sanitizer/asan_interface.h>
+#else
+#define ASAN_POISON_MEMORY_REGION(p, n) ((void)0)
+#define ASAN_UNPOISON_MEMORY_REGION(p, n) ((void)0)
+#endif
+
 namespace swgbm {
+
+static const DWORD kFrontPad = 4096, kBackRows = 4;   // see DDSurface::DDSurface
 
 DDState& State() {
     static DDState* s = [] {
@@ -189,7 +200,7 @@ DDSurface::DDSurface(int w, int h, DWORD caps) : w_(w), h_(h), caps_(caps) {
     // fresh page, so that byte faulted (crash in the shadow/colour-table blit).
     // The DIB therefore lives in a section with a page of padding in front of
     // the pixels and spare rows after them.
-    const DWORD front = 4096, backRows = 4;
+    const DWORD front = kFrontPad, backRows = kBackRows;
     const size_t bytes = (size_t)front + (size_t)pitch_ * ((h ? h : 1) + backRows);
     bmi.h.biHeight = -(LONG)((h ? h : 1) + backRows);
     dc_ = CreateCompatibleDC(nullptr);
@@ -214,6 +225,10 @@ DDSurface::DDSurface(int w, int h, DWORD caps) : w_(w), h_(h), caps_(caps) {
         oldBmp_ = SelectObject(dc_, dib_);
         memset(bits_, 0, (size_t)pitch_ * h);
     }
+    if (section_) {
+        ASAN_POISON_MEMORY_REGION(bits_ - front, front);
+        ASAN_POISON_MEMORY_REGION(bits_ + (size_t)pitch_ * h, (size_t)pitch_ * backRows);
+    }
     Lock_ l;
     State().surfaces.push_back(this);
 }
@@ -234,6 +249,7 @@ DDSurface::~DDSurface() {
     if (pal_) pal_->Release();
     if (clipper_) clipper_->Release();
     if (dc_) { if (oldBmp_) SelectObject(dc_, oldBmp_); DeleteDC(dc_); }
+    if (section_) ASAN_UNPOISON_MEMORY_REGION(bits_ - kFrontPad, kFrontPad + (size_t)pitch_ * (h_ + kBackRows));
     if (dib_) DeleteObject(dib_); else free(heap_);
     if (section_) CloseHandle(section_);
 }

@@ -160,7 +160,7 @@ class Session:
                 'Display.Mode': 'borderless', 'Display.ScaleMode': 'aspect', 'Display.VSync': 1, 'Fixes.GameFPS': 60,
                 'Enhancements.HDText': 0, 'Enhancements.SmoothFog': 0, 'Zoom.Enabled': 0, 'Video.PlayIntro': 0, 'Debug.Log': 1, 'Debug.Diagnostics': 0}
 
-    FILES = ('ddraw.dll', 'dsound.dll', 'SWGBModern.ini', 'camera.csv', 'ddraw.ini')
+    FILES = ('ddraw.dll', 'dsound.dll', 'SWGBModern.ini', 'camera.csv', 'ddraw.ini', 'SWGBModern.start')
 
     def __init__(self, exe='battlegrounds_x1.exe', dlls=None, wrapper=None, wrapper_ini=None, **settings):
         self.wrapper_ini = wrapper_ini or {}    # its settings to change (first occurrence: the general section)

@@ -1,5 +1,6 @@
 #pragma once
 #include "renderer.h"
+#include "rendererguard.h"
 
 namespace swgbm {
 
@@ -28,7 +29,7 @@ public:
 private:
     static DWORD WINAPI ThreadMain(void*);
     void Run();
-    std::unique_ptr<Renderer> CreateBackend();
+    std::unique_ptr<Renderer> CreateBackend(RendererGuard& guard);
     Viewport ComputeViewport(int cw, int ch, int gw, int gh);
     Viewport ViewportFor(const Frame& f, int cw, int ch);
     bool BlankFrame(Frame& f);
@@ -51,6 +52,7 @@ private:
     const Overlay* lastOverlay_ = nullptr;
     Overlay textOv_;          // text layer at the output resolution (HD text, zoom; textoverlay.h)
     const char* backendName_ = "none";
+    std::string backendKey_;             // its name in the settings
 };
 
 } // namespace swgbm

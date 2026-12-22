@@ -128,7 +128,7 @@ public sealed class Installer
                 if (File.Exists(src) && !IsOurs(src) && !File.Exists(to)) File.Copy(src, to);
             }
         }
-        foreach (var f in new[] { "SWGBModern.log", "SWGBModern_frame.bmp" }) TryDelete(Path.Combine(GameDir, f));
+        foreach (var f in new[] { "SWGBModern.log", "SWGBModern_frame.bmp", "SWGBModern.start" }) TryDelete(Path.Combine(GameDir, f));
         if (!keepSettings) TryDelete(Path.Combine(GameDir, IniName));
         try { if (Directory.Exists(ModDir)) Directory.Delete(ModDir, true); } catch { }
         try { var cd = Path.Combine(GameDir, "CrashDumps"); if (Directory.Exists(cd) && !keepSettings) Directory.Delete(cd, true); } catch { }

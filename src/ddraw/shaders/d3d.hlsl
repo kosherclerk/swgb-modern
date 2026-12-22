@@ -33,7 +33,7 @@ float3 Px(float2 p) { // fetch texel by integer coordinate with clamping
     return FrameTex.Load(int3(q, 0)).rgb;
 }
 
-// Overlay layer (videos, HD text, HD menus): premultiplied BGRA, drawn with
+// Overlay layer (videos, HD text): premultiplied BGRA, drawn with
 // blend ONE / INV_SRC_ALPHA into the overlay's rectangle.
 Texture2D<float4> OverlayTex : register(t3);
 float4 PSOverlay(VSOut i) : SV_Target {

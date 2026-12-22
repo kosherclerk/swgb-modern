@@ -70,8 +70,8 @@ inline std::vector<Region> RegionsFor(const Viewport& vp, const PresentOptions& 
     return {r};
 }
 
-// RGBA layer composited above the game image (intro videos, HD text, HD menu
-// backgrounds). Pixels are premultiplied BGRA, width*height, top-down.
+// RGBA layer composited above the game image (intro videos, HD text).
+// Pixels are premultiplied BGRA, width*height, top-down.
 struct Overlay : ChangedRows {
     bool visible = false;
     int width = 0, height = 0;

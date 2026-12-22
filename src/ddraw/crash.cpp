@@ -4,6 +4,9 @@
 #include "crash.h"
 #include <dbghelp.h>
 #include <time.h>
+#include <new>
+#include <algorithm>
+#include <vector>
 
 namespace swgbm {
 namespace {
@@ -13,6 +16,24 @@ volatile LONG g_inCrash = 0;
 
 typedef BOOL(WINAPI* MiniDumpWriteDumpFn)(HANDLE, DWORD, HANDLE, MINIDUMP_TYPE, PMINIDUMP_EXCEPTION_INFORMATION,
                                           PMINIDUMP_USER_STREAM_INFORMATION, PMINIDUMP_CALLBACK_INFORMATION);
+
+// Keeps the newest dumps; each can be some 10 MB.
+void DeleteOldDumps(const std::wstring& dir, size_t keep) {
+    std::vector<std::wstring> names;   // the name holds the time
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"\\swgb-*.dmp").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do names.push_back(fd.cFileName); while (FindNextFileW(h, &fd));
+    FindClose(h);
+    std::sort(names.begin(), names.end());
+    for (size_t i = 0; i + keep < names.size(); i++) DeleteFileW((dir + L"\\" + names[i]).c_str());
+}
+
+// Without this a failed allocation ends the game silently: no log line, no dump.
+void OutOfMemory() {
+    LOG("out of memory");
+    RaiseException(STATUS_NO_MEMORY, EXCEPTION_NONCONTINUABLE, 0, nullptr);
+}
 
 LONG WINAPI Filter(EXCEPTION_POINTERS* ep) {
     if (InterlockedExchange(&g_inCrash, 1) == 0) {
@@ -88,6 +109,8 @@ LONG CALLBACK FirstChance(EXCEPTION_POINTERS* ep) {
 void Crash::Install() {
     if (CfgBool("Debug", "FirstChanceLog", false)) AddVectoredExceptionHandler(1, FirstChance);
     if (!CfgBool("Debug", "CrashDumps", true) || DetectExe() == GameExe::ExpandingFronts) return;
+    DeleteOldDumps(GameDir() + L"\\CrashDumps", 10);
+    std::set_new_handler(OutOfMemory);
     g_prev = SetUnhandledExceptionFilter(Filter);
 }
 
