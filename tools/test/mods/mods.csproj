@@ -7,6 +7,6 @@
     <OutputPath>..\..\..\build\modstest\bin\</OutputPath>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\..\src\launcher\Core\Mods.cs;..\..\..\src\launcher\Core\GenieFiles.cs;..\..\..\src\launcher\Core\GameLocator.cs;..\..\..\src\launcher\Core\Installer.cs" />
+    <Compile Include="..\..\..\src\launcher\Core\Mods.cs;..\..\..\src\launcher\Core\GenieFiles.cs;..\..\..\src\launcher\Core\GameLocator.cs;..\..\..\src\launcher\Core\Installer.cs;..\..\..\src\launcher\Core\EfSettings.cs" />
   </ItemGroup>
 </Project>

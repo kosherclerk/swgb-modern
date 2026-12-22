@@ -8,9 +8,24 @@
 | `efpatch.dll` (2025, MSVC 2015+ runtime) | Applies all EF engine changes in memory: resolution patch, 60 FPS, DirectWrite text, keydown hotkeys, fog patterns, large maps, editor unlocks, crash fixes. Settings live in `HKCU\…\Expanding Fronts\Configurator`. |
 | `configurator.exe` (3 KB) | A stub that opens efpatch's settings dialog. Holding SHIFT at launch shows a "Select Game Version" prompt (CC or EF). |
 | `wndmode.dll` + `wndmode.ini` | A third-party DirectDraw window-mode hook, used when "Window Mode" is enabled. |
-| `widescrn_x2.drs` | Interface art regenerated for widescreen on first run (that's why EF needs write access and free disk space). |
+| `widescrn_x2.drs` | Interface art for widescreen, from which EF makes `wide.drs` and `wide_p1.drs` for the chosen resolution at every start. |
 | `crashrpt.dll`, `sendrpt.exe`, `dbghelp.dll` | The CrashRpt / Doctor Dump uploader. |
 | Data (`*_x2.drs`, `genie_x2.dat`, AI, campaigns) | EF's content: new civs, units, art, sounds, maps, AI. This is EF's own work and isn't reused by SWGB Modern. |
+
+## What the first run changes
+
+The first program of EF to be opened, the game or the Configurator, shows "Preparing game files..." for about 10 seconds (that's why EF needs write access and free disk space). Observed in a fresh copy, every file compared before and after:
+
+- It reads the game's `interfac`, `graphics` and `terrain` `.drs` files and their `_x1` versions and writes converted copies next to them: `interfac_p1.drs`, `graphics_x1_p1.drs` and so on, about 300 MB. They hold the same pictures in EF's colour palette. **The original files stay as they are**, and so do the executables.
+- Then it writes `5` into `Data\palette`. With that marker EF never looks at the copies again. If one is missing or empty later, EF stops with "Could not initialize graphics system" or "Cannot load SLP ... from DRS", with any DirectDraw. Deleting `Data\palette` makes EF convert the files again.
+- After that the Configurator changes only the registry and its log. *Restore Default Settings* is saved at once; *Cancel* does not undo it.
+- EF's package itself replaces two of the game's files: `win32.dll` and `MUSIC\Track02.ogg`.
+
+## EF's text and HD text
+
+EF's *Alternative Text Rendering* puts jumps into Windows' own `TextOutA`, `DrawTextA`, `GetTextExtentPoint32A` and their wide versions, and draws with DirectWrite instead, **into the game's own picture, in the game's resolution**. From then on a text is ordinary pixels: when the game scrolls, darkens or covers it, that happens to the text as to everything else. Nothing has to be tracked, so nothing can be left behind.
+
+HD text keeps the letters out of the picture and draws them over it in the screen's resolution. It is sharper wherever the picture is enlarged (in the 800x600 menus always), but the mod has to work out what is left of every text in each frame, and mistakes there are the leftovers and cut letters of earlier versions. The two are the same size when the game runs in the monitor's own resolution. So there is no code of EF's to take over that would make HD text simpler; whoever prefers EF's way can choose it (below).
 
 ## Measured on this machine (4K monitor at 150%, RX 9070 XT)
 
@@ -48,7 +63,15 @@ These are from EF's own troubleshooting section:
 ## Running EF with SWGB Modern
 
 - Easiest: the launcher's **Mods** tab, *Add a mod...*, and choose the unpacked EF package. EF then has its own copy of the game; installed over the original it would replace `win32.dll` and a music track there.
-- By hand: copy `ddraw.dll`, `dsound.dll` and `SWGBModern.ini` next to `battlegrounds_x2.exe`. In EF's Configurator, leave **Window Mode off**: SWGB Modern provides borderless and windowed display, and `wndmode.dll` would hook DirectDraw a second time. Let EF's resolution patch choose the in-game size.
+- By hand: copy `ddraw.dll`, `dsound.dll` and `SWGBModern.ini` next to `battlegrounds_x2.exe`. Let EF's resolution patch choose the in-game size.
+- The launcher checks EF's settings before every start and offers presets when something clashes; *EF settings...* on the Play tab opens the same choice at any time and can put the old settings back.
+
+| EF setting | With SWGB Modern |
+|---|---|
+| Window Mode | Has to be off. `wndmode.dll` hooks DirectDraw a second time and the game ends while starting. Started without the launcher, the mod says so and offers to turn it off. |
+| Alternative Text Rendering | HD text does nothing while it is on. Use one of the two. |
+| Resolution patch, 60 FPS, Large Text, Alternative Chat Box, fog patterns, Delink System Volume, Keydown Object Hotkeys | Work together (each tried on its own, with HD text on). |
+
 - SWGB Modern recognises EF by the `.patch` section, so a renamed `battlegrounds_x1.exe` (the GameRanger setup) is still detected. Under EF it applies only the renderer, audio, input, DPI and volume layers, and reads (never changes) the engine's screen and pause state for the mouse lock and the menu on Alt+Tab. EF's own engine patches stay in charge.
 - EF sets its window thread to DPI-unaware, which made Windows magnify and crop the image on scaled displays. SWGB Modern now creates the game window per-monitor DPI aware.
 

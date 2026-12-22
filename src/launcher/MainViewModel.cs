@@ -31,6 +31,7 @@ public sealed class LauncherPrefs
     public int NativeH { get; set; }
     public string? ModsFolder { get; set; }                 // null = ModLibrary.DefaultFolder
     public double Scale { get; set; }                       // 0 = closest to original
+    public Dictionary<string, int?>? EfBefore { get; set; } // Expanding Fronts' own settings before a preset changed them
     public string? Profile { get; set; }                    // faithful | enhanced | custom (null = first run)
 
     private static string PathOf => System.IO.Path.Combine(

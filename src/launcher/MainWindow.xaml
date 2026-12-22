@@ -37,7 +37,8 @@
               <ComboBox Grid.Column="1" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}" DisplayMemberPath="Name" SelectedValuePath="ExePath" HorizontalAlignment="Left" MinWidth="360"/>
             </Grid>
             <TextBlock Style="{StaticResource Hint}" Visibility="{Binding IsExpandingFronts, Converter={StaticResource Vis}}"
-                       Text="Expanding Fronts keeps its own widescreen and 60 FPS options (in EF's Configurator). Leave EF's 'Window Mode' off: SWGB Modern provides the renderer, window modes, audio and volume fixes."/>
+                       Text="Expanding Fronts keeps its own widescreen and 60 FPS options (in EF's Configurator). SWGB Modern provides the renderer, window modes, audio and volume fixes, and checks before the start that EF's settings do not clash with them."/>
+            <Button Content="EF settings..." Click="EfSettings_Click" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="{Binding IsExpandingFronts, Converter={StaticResource Vis}}"/>
             <Grid Margin="0,6,0,0">
               <Grid.ColumnDefinitions><ColumnDefinition Width="160"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
               <TextBlock Style="{StaticResource Label}" Text="Game folder"/>

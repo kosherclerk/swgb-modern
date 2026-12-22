@@ -10,6 +10,25 @@
 using namespace swgbm;
 namespace swgbm { void StartProfiler(); }
 
+// EF's "Window Mode" loads wndmode.dll, which hooks DirectDraw for itself: the
+// game then ends during the start without a word. The launcher checks for it;
+// this is for a game started without the launcher.
+static void CheckEfWindowMode() {
+    if (DetectExe() != GameExe::ExpandingFronts || !GetModuleHandleW(L"wndmode.dll")) return;
+    LOG("Expanding Fronts' Window Mode is on: it cannot work together with this ddraw.dll");
+    const int r = MessageBoxW(nullptr,
+        L"Expanding Fronts' own \"Window Mode\" does not work together with SWGB Modern: the game would close right away.\n\n"
+        L"Turn it off now? Then start the game again. SWGB Modern can show the game in a window itself (Display tab of its launcher).",
+        L"SWGB Modern", MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
+    if (r != IDYES) return;
+    const DWORD off = 0;
+    const LSTATUS e = RegSetKeyValueW(HKEY_CURRENT_USER,
+        L"Software\\LucasArts Entertainment Company LLC\\Star Wars Galactic Battlegrounds: Expanding Fronts\\Configurator",
+        L"Window Mode", REG_DWORD, &off, sizeof(off));
+    LOG("Window Mode turned off: %ld", e);
+    TerminateProcess(GetCurrentProcess(), 0);   // ExitProcess hangs here: wndmode.dll and EF have threads and hooks of their own
+}
+
 static bool g_init = false;
 
 static void Init() {
@@ -41,6 +60,8 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
 
 HRESULT WINAPI DirectDrawCreate(GUID*, LPDIRECTDRAW* out, IUnknown*) {
     Init();
+    static bool checked = false;
+    if (!checked) { checked = true; CheckEfWindowMode(); }
     static bool crashInstalled = false;
     if (!crashInstalled) { crashInstalled = true; Crash::Install(); }
     if (!out) return DDERR_INVALIDPARAMS;

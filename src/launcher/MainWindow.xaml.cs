@@ -126,7 +126,7 @@ public partial class MainWindow : Window
     {
         if (_vm.ModBusy) { _vm.Status = "Wait until the mod is copied."; return; }
         if (_vm.SelectedGame == null) { MessageBox.Show(this, "No game executable found. Choose the game folder.", "SWGB Modern"); return; }
-        if (!TryInstall(silent: true)) return;
+        if (!CheckEf(starting: true) || !TryInstall(silent: true)) return;
         await ConvertIntrosIfNeeded();
         try
         {
