@@ -103,13 +103,33 @@ RECT ViewportScreenRect() {
     return {p.x, p.y, p.x + v.w, p.y + v.h};
 }
 
+// Mouse lock ([Display] LockCursor): the pointer stays on the picture while a
+// battle is played, so it stops at the edge that scrolls the map instead of
+// moving to the next monitor. Free in the menus, with a dialog open, while the
+// game is paused and in other programs. Checked at every event that can change
+// it and ten times a second: Windows drops the lock on its own (focus changes,
+// security prompts, display changes) and says nothing. By a window timer: a
+// paused game sleeps until a message comes.
+constexpr UINT_PTR kLockTimer = 0x5158;
+bool g_locked = false;    // the current lock is ours
+bool g_sizing = false;    // the player drags or resizes the window
+RECT g_lockRect = {};
+
 void ApplyCursorClip() {
     if (!g_hwnd) return;
-    if (g_lockCursor && g_active && GetForegroundWindow() == g_hwnd) {
-        RECT r = ViewportScreenRect();
-        pClipCursor(&r);
-    } else {
-        pClipCursor(nullptr);
+    const bool want = g_lockCursor && g_active && !g_sizing && GetForegroundWindow() == g_hwnd && Patches::Playing();
+    RECT now = {}, r = want ? ViewportScreenRect() : RECT{};
+    GetClipCursor(&now);
+    if (want && r.right > r.left && r.bottom > r.top) {
+        if (g_locked && EqualRect(&now, &g_lockRect) && EqualRect(&r, &g_lockRect)) return;
+        if (!pClipCursor(&r)) return;
+        if (!g_locked) LOG("mouse: locked to %ld,%ld %ldx%ld", r.left, r.top, r.right - r.left, r.bottom - r.top);
+        g_locked = true;
+        g_lockRect = r;
+    } else if (g_locked) {
+        g_locked = false;
+        if (EqualRect(&now, &g_lockRect)) pClipCursor(nullptr);   // another program may have its own by now
+        LOG("mouse: free");
     }
 }
 
@@ -201,8 +221,17 @@ BOOL WINAPI H_GetCursorPos(LPPOINT p) {
     if (!pGetCursorPos(p)) return FALSE;
     if (g_hwnd) {
         pScreenToClient(g_hwnd, p);
+        RECT client = {};
+        pGetClientRect(g_hwnd, &client);
+        const bool outside = !PtInRect(&client, *p);
         int x = p->x, y = p->y;
         Window::ClientToGame(x, y);
+        if (outside && g_lockCursor && !g_locked) {
+            // the pointer was let go and left the window: not on the edge, a
+            // paused map would scroll away
+            x = std::max(8, std::min(g_gw - 9, x));
+            y = std::max(8, std::min(g_gh - 9, y));
+        }
         p->x = x; p->y = y;
     }
     return TRUE;
@@ -339,6 +368,7 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (GetTickCount() - t0 >= 5000) { LOG("WM_TIMER(1): %.1f/s", n * 1000.0 / (GetTickCount() - t0)); n = 0; t0 = GetTickCount(); }
     }
     if (msg == WM_TIMER && wp == kFocusTimer) { TakeFocus(); return 0; }
+    if (msg == WM_TIMER && wp == kLockTimer) { ApplyCursorClip(); return 0; }
     if (msg == WM_APP + 0x5157) { // settings changed on disk
         g_windowed = CfgStr("Display", "Mode", "borderless") == "windowed";
         g_lockCursor = CfgBool("Display", "LockCursor", true);
@@ -351,6 +381,8 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         // before it is gone: drawing to a dead window made every renderer fail
         // and the last fallback crash inside the graphics driver.
         Presenter::Get().Stop();
+        g_active = false;
+        ApplyCursorClip();
         break;
     case WM_MOUSEMOVE: case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_LBUTTONDBLCLK:
     case WM_RBUTTONDOWN: case WM_RBUTTONUP: case WM_RBUTTONDBLCLK:
@@ -383,6 +415,10 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         return DefWindowProcA(h, msg, wp, lp);
     case WM_ERASEBKGND:
         return 1;
+    case WM_ENTERSIZEMOVE: case WM_EXITSIZEMOVE:
+        g_sizing = msg == WM_ENTERSIZEMOVE;
+        ApplyCursorClip();
+        break;
     case WM_ACTIVATEAPP:
         g_active = wp != 0;
         ApplyCursorClip();
@@ -451,6 +487,7 @@ void Window::Attach(HWND hwnd) {
     g_hwnd = hwnd;
     g_gameProc = (WNDPROC)SetWindowLongPtrA(hwnd, GWLP_WNDPROC, (LONG_PTR)SubclassProc);
     ApplyWindowMode();
+    pSetTimer(hwnd, kLockTimer, 100, nullptr);
     TakeFocus();
 }
 

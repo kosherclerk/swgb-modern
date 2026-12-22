@@ -47,11 +47,12 @@ These are from EF's own troubleshooting section:
 
 ## Running EF with SWGB Modern
 
-- Copy `ddraw.dll`, `dsound.dll` and `SWGBModern.ini` next to `battlegrounds_x2.exe`. In EF's Configurator, leave **Window Mode off**: SWGB Modern provides borderless and windowed display, and `wndmode.dll` would hook DirectDraw a second time. Let EF's resolution patch choose the in-game size.
-- SWGB Modern recognises EF by the `.patch` section, so a renamed `battlegrounds_x1.exe` (the GameRanger setup) is still detected. Under EF it applies only the renderer, audio, input, DPI and volume layers. EF's own engine patches stay in charge.
+- Easiest: the launcher's **Mods** tab, *Add a mod...*, and choose the unpacked EF package. EF then has its own copy of the game; installed over the original it would replace `win32.dll` and a music track there.
+- By hand: copy `ddraw.dll`, `dsound.dll` and `SWGBModern.ini` next to `battlegrounds_x2.exe`. In EF's Configurator, leave **Window Mode off**: SWGB Modern provides borderless and windowed display, and `wndmode.dll` would hook DirectDraw a second time. Let EF's resolution patch choose the in-game size.
+- SWGB Modern recognises EF by the `.patch` section, so a renamed `battlegrounds_x1.exe` (the GameRanger setup) is still detected. Under EF it applies only the renderer, audio, input, DPI and volume layers, and reads (never changes) the engine's screen and pause state for the mouse lock and the menu on Alt+Tab. EF's own engine patches stay in charge.
 - EF sets its window thread to DPI-unaware, which made Windows magnify and crop the image on scaled displays. SWGB Modern now creates the game window per-monitor DPI aware.
 
 ## EF ideas not adopted (yet)
 
 - Keydown object hotkeys, DirectWrite text, the large-maps (640×640) experiment, scenario-editor unlocks and autosave, and EF's content and AI fixes. These are either game-content changes or need deeper engine work with multiplayer-sync risk.
-- Changing the multiplayer turn length. The world update step (above) is the same change EF ships for multiplayer games.
+- Changing the multiplayer turn length. The world update step (above) only acts in single player; in a network game the communication layer sets every step.

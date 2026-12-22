@@ -77,13 +77,14 @@ struct ExeLayout {
     uintptr_t viewFrac;                    // map view: camera position inside its tile -> pixels (two ftol calls)
     uintptr_t fade;                        // palette fade (blocks for its whole duration)
     uintptr_t panelSystem;                 // "mov ecx, panel system" before asking for the panel on top
+    uintptr_t world;                       // -> the world being played (null in the menus); +28h: paused
     uintptr_t techTree;                    // technology tree: first "cmp height,768"
     uint32_t layoutTableId;                // "Resolution Specific Rects" table
     std::vector<ImmSite> sites;            // 1280x1024 mode identification
 };
 
 const ExeLayout kCloneCampaigns = {
-    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x463922, 53290,
+    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x77fdb4, 0x463922, 53290,
     {
         {0x45a364, 0x500, 'W'},                          // in-game mode select from config
         {0x45acb9, 0x500, 'W'}, {0x45acbe, 0x400, 'H'},  // options screen apply
@@ -97,7 +98,7 @@ const ExeLayout kCloneCampaigns = {
     }};
 
 const ExeLayout kBaseGame = {
-    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x462ef2, 50006,
+    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x77d704, 0x462ef2, 50006,
     {
         {0x459a04, 0x500, 'W'},
         {0x45a359, 0x500, 'W'}, {0x45a35e, 0x400, 'H'},
@@ -348,6 +349,7 @@ const char* PanelName(int field) {
     if (panel) memcpy(&name, panel + 0x1C, sizeof(name));
     return name;
 }
+const uint8_t* const* g_world = nullptr;
 const char* ScreenName() { return PanelName(0x10); }
 const char* DialogName() { return PanelName(0x1C); }
 
@@ -370,16 +372,24 @@ void ApplyTechTree(const ExeLayout& L, int H) {
     LOG("technology tree: %d of 6 places patched, spacing %.3f", n, spacing);
 }
 
+// Only looks at the engine's state, changes nothing.
+void WatchScreens(const ExeLayout& L) {
+    static const uint8_t mov = 0xB9, after[] = {0x33, 0xFF, 0xE8};   // mov ecx,imm32; xor edi,edi; call
+    if (!PatchCheck(L.panelSystem, &mov, 1) || !PatchCheck(L.panelSystem + 5, after, sizeof(after))) {
+        LOG("screens: not recognised");
+        return;
+    }
+    uint32_t sys;
+    memcpy(&sys, (void*)(L.panelSystem + 1), 4);
+    g_panels = (const uint8_t*)(uintptr_t)sys;
+    g_world = (const uint8_t* const*)L.world;
+}
+
 void ApplyScreens(const ExeLayout& L) {
     static const uint8_t prologue[] = {0x81, 0xEC, 0x10, 0x08, 0x00, 0x00};
     g_fade = (FadeFn)HookFunction(L.fade, prologue, sizeof(prologue), (void*)&FadeHook);
     LOG("fades: %s", g_fade ? "empty ones skipped" : "not found");
-    static const uint8_t mov = 0xB9, after[] = {0x33, 0xFF, 0xE8};   // mov ecx,imm32; xor edi,edi; call
-    if (PatchCheck(L.panelSystem, &mov, 1) && PatchCheck(L.panelSystem + 5, after, sizeof(after))) {
-        uint32_t sys;
-        memcpy(&sys, (void*)(L.panelSystem + 1), 4);
-        g_panels = (const uint8_t*)(uintptr_t)sys;
-    }
+    WatchScreens(L);
 }
 
 // [Debug] CameraTrace=1: the map view's pixel position at every screen copy,
@@ -437,11 +447,19 @@ namespace Patches {
 void Apply(GameExe exe) {
     if (exe == GameExe::CloneCampaigns) ApplyEngine(kCloneCampaigns);
     else if (exe == GameExe::BaseGame) ApplyEngine(kBaseGame);
+    // Expanding Fronts is the Clone Campaigns program with its own patches: the
+    // engine's state is in the same places, the code stays as EF made it.
+    else if (exe == GameExe::ExpandingFronts) WatchScreens(kCloneCampaigns);
 }
 // Is the battlefield on top, with no menu, dialog or question over it?
 bool OnBattlefield() {
     const char* name = ScreenName();
     return name && strcmp(name, "Game Screen") == 0 && !DialogName();
+}
+
+bool Playing() {
+    if (!g_panels) return true;   // unknown program
+    return OnBattlefield() && *g_world && !(*g_world)[0x28];
 }
 
 void TrackScreen() {

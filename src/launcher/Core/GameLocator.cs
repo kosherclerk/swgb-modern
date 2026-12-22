@@ -5,8 +5,16 @@ namespace SWGBModern.Core;
 
 public enum GameVariant { CloneCampaigns, BaseGame, ExpandingFronts }
 
-public sealed record GameExecutable(GameVariant Variant, string Name, string ExePath)
+public sealed record GameExecutable(GameVariant Variant, string Name, string ExePath, Mod? Mod = null)
 {
+    public string Dir => Path.GetDirectoryName(ExePath)!;
+    /// <summary>How the launcher remembers the choice.</summary>
+    public string Key => Mod == null ? Variant.ToString() : "mod:" + Mod.Name;
+    public string Kind => Mod == null ? "Original game folder" : $"Mod with its own copy of the game - runs {VariantName(Variant)}";
+    public static string VariantName(GameVariant v) => v switch
+    {
+        GameVariant.CloneCampaigns => "Clone Campaigns", GameVariant.BaseGame => "Galactic Battlegrounds", _ => "Expanding Fronts",
+    };
     public override string ToString() => Name;
 }
 
@@ -107,8 +115,8 @@ public static class GameLocator
             var p = Path.Combine(gameDir, file);
             if (File.Exists(p)) list.Add(new GameExecutable(v, name, p));
         }
-        Add(GameVariant.CloneCampaigns, "Clone Campaigns", "battlegrounds_x1.exe");
-        Add(GameVariant.BaseGame, "Galactic Battlegrounds (base game)", "Battlegrounds.exe");
+        Add(GameVariant.CloneCampaigns, "Clone Campaigns (original)", "battlegrounds_x1.exe");
+        Add(GameVariant.BaseGame, "Galactic Battlegrounds (original base game)", "Battlegrounds.exe");
         Add(GameVariant.ExpandingFronts, "Expanding Fronts (community mod)", "battlegrounds_x2.exe");
         return list;
     }

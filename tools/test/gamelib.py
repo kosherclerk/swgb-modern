@@ -183,6 +183,7 @@ class Session:
             move(SW // 2, SH - 4)
             self.p = subprocess.Popen([os.path.join(GAME, self.exe), 'NOSTARTUP'], cwd=GAME)
             globals()['_game'] = self.p.pid
+            if 'x2' in self.exe: self.choose_ef()
             self.wait_log('Renderer: using', 15)
             self.settle(6)
         except BaseException:
@@ -203,6 +204,18 @@ class Session:
             elif os.path.exists(there):
                 os.remove(there)
         shutil.rmtree(self.keep)
+
+    def choose_ef(self):
+        """Expanding Fronts asks first which game to run: its own window, Launch"""
+        user.FindWindowW.restype = user.GetDlgItem.restype = user.FindWindowExW.restype = C.c_void_p
+        end = time.time() + 25
+        while time.time() < end:
+            w = user.FindWindowW(None, 'Select Game Version'); pid = C.c_ulong()
+            if w: user.GetWindowThreadProcessId(C.c_void_p(w), C.byref(pid))
+            if pid.value == self.p.pid:
+                b = next((b for t in ('Launch', '&Launch') if (b := user.FindWindowExW(C.c_void_p(w), None, None, t))), None)
+                if b: time.sleep(.3); user.PostMessageW(C.c_void_p(b), 0xF5, 0, 0); return
+            time.sleep(.1)
 
     def log(self):
         return open(os.path.join(GAME, 'SWGBModern.log'), encoding='utf-8', errors='replace').read()

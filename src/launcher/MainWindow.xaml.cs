@@ -38,6 +38,7 @@ public partial class MainWindow : Window
                 if (_vm.CheckUpdates) await CheckForUpdates(interactive: false);
             }
         };
+        Closing += (_, e) => { if (_vm.ModBusy) { e.Cancel = true; _vm.Status = "A mod is being copied: wait, or press Cancel on the Mods tab."; } };
         Closing += (_, _) => { try { _vm.SaveAll(); } catch { } };
     }
 
@@ -74,6 +75,12 @@ public partial class MainWindow : Window
             var inst = new Installer(_vm.GameDir);
             if (inst.State() != InstallState.Installed) inst.Install();
             _vm.SaveAll();
+            if (_vm.SelectedGame?.Mod is { } mod)
+            {
+                var own = new Installer(mod.Dir);
+                if (own.State() != InstallState.Installed) own.Install();
+                _vm.CopySettingsTo(mod.Dir);
+            }
             _vm.RefreshInstallState();
             if (!silent) _vm.Status = "Mod installed.";
             return true;
@@ -117,13 +124,14 @@ public partial class MainWindow : Window
 
     private async void Play_Click(object sender, RoutedEventArgs e)
     {
+        if (_vm.ModBusy) { _vm.Status = "Wait until the mod is copied."; return; }
         if (_vm.SelectedGame == null) { MessageBox.Show(this, "No game executable found. Choose the game folder.", "SWGB Modern"); return; }
         if (!TryInstall(silent: true)) return;
         await ConvertIntrosIfNeeded();
         try
         {
             string exe = _vm.SelectedGame.ExePath;
-            if (_vm.LargeAddressAware) exe = new Installer(_vm.GameDir!).LargeAddressAwareCopy(exe);
+            if (_vm.LargeAddressAware) exe = new Installer(_vm.SelectedGame.Dir).LargeAddressAwareCopy(exe);
             var psi = new ProcessStartInfo(exe)
             {
                 WorkingDirectory = Path.GetDirectoryName(exe)!,
@@ -176,21 +184,21 @@ public partial class MainWindow : Window
     private void OpenFolder_Click(object sender, RoutedEventArgs e) { if (_vm.GameDir != null) Shell(_vm.GameDir); }
     private void OpenLog_Click(object sender, RoutedEventArgs e)
     {
-        if (_vm.GameDir == null) return;
-        var log = Path.Combine(_vm.GameDir, "SWGBModern.log");
+        if (_vm.ActiveDir == null) return;
+        var log = Path.Combine(_vm.ActiveDir, "SWGBModern.log");
         if (File.Exists(log)) Shell(log);
         else MessageBox.Show(this, "No log yet. Enable 'Write a diagnostic log' on the Fixes tab and run the game.", "SWGB Modern");
     }
     private void OpenDumps_Click(object sender, RoutedEventArgs e)
     {
-        if (_vm.GameDir == null) return;
-        var d = Path.Combine(_vm.GameDir, "CrashDumps");
+        if (_vm.ActiveDir == null) return;
+        var d = Path.Combine(_vm.ActiveDir, "CrashDumps");
         if (Directory.Exists(d)) Shell(d); else MessageBox.Show(this, "No crashes recorded.", "SWGB Modern");
     }
     private void OpenCaptures_Click(object sender, RoutedEventArgs e)
     {
-        if (_vm.GameDir == null) return;
-        var d = Path.Combine(_vm.GameDir, "SWGBModern", "captures");
+        if (_vm.ActiveDir == null) return;
+        var d = Path.Combine(_vm.ActiveDir, "SWGBModern", "captures");
         if (Directory.Exists(d)) Shell(d);
         else MessageBox.Show(this, "No captures yet. Turn on Diagnostics, play, and press Ctrl+Shift+F12.", "SWGB Modern");
     }
@@ -295,7 +303,7 @@ public partial class MainWindow : Window
         {
             var ok = MessageBox.Show(this,
                 $"Install the older version {pick.Tag}?\n\nAutomatic update checks will be turned off so it does not offer to update again at every start. " +
-                "You can turn them back on (Mod tab), or use Check for updates / Choose version at any time.",
+                "You can turn them back on (Updates tab), or use Check for updates / Choose version at any time.",
                 "Install an older version", MessageBoxButton.OKCancel, MessageBoxImage.Question);
             if (ok != MessageBoxResult.OK) return;
             _vm.CheckUpdates = false;
@@ -337,7 +345,7 @@ public partial class MainWindow : Window
     /// <summary>Before launch: without the Indeo codec the intros need an H.264 copy, made once with FFmpeg.</summary>
     private async Task ConvertIntrosIfNeeded()
     {
-        var game = _vm.GameDir;
+        var game = _vm.ActiveDir;
         if (game == null || !_vm.PlayIntro || _vm.Generating || !Intros.NeedConversion(game)) return;
         if (!Intros.HaveFfmpeg)
         {

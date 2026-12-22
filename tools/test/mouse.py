@@ -1,0 +1,83 @@
+"""The mouse lock: on while a battle is played, off in the menus, when paused and
+in other programs. With a second monitor the pointer is really pushed towards it.
+usage: mouse.py [exe] [borderless|windowed]"""
+import sys
+import tkinter
+from gamelib import *
+from gamelib import _Input, _Mouse, _send
+
+exe = sys.argv[1] if len(sys.argv) > 1 else 'battlegrounds_x1.exe'
+mode = sys.argv[2] if len(sys.argv) > 2 else 'borderless'
+two = user.GetSystemMetrics(80) > 1
+vx, vy, vw, vh = (user.GetSystemMetrics(i) for i in (76, 77, 78, 79))
+everything = (vx, vy, vx + vw, vy + vh)
+bad = []
+
+
+def check(what, ok):
+    print(('ok    ' if ok else 'WRONG ') + what)
+    if not ok: bad.append(what)
+
+
+def clip():
+    r = (C.c_long * 4)(); user.GetClipCursor(r); return tuple(r)
+
+
+def pos():
+    p = (C.c_long * 2)(); user.GetCursorPos(p); return tuple(p)
+
+
+def push(dx, dy, n=40):
+    """moves like a hand does, relative; SetCursorPos would hide what the lock does"""
+    for _ in range(n):
+        i = _Input(type=0); i.u.m = _Mouse(dx, dy, 0, 1, 0, None); _send(i); time.sleep(.004)
+
+
+def free(): return clip() == everything
+
+
+with Session(exe=exe, Debug__CameraTrace=1) as s:
+    hwnd = C.c_void_p(user.GetForegroundWindow())
+    def camera():
+        """the map's position; Expanding Fronts has no trace: the picture instead"""
+        if 'x2' in exe: return zlib.crc32(grab(area[0] + 40, area[1] + 40, (area[2] - area[0]) // 2, (area[3] - area[1]) // 3).data)
+        return open(os.path.join(GAME, 'camera.csv')).read().split('\n')[-2].split(',')[1:]
+    def picture():
+        r = (C.c_long * 4)(); user.GetClientRect(hwnd, r); p = (C.c_long * 2)(); user.ClientToScreen(hwnd, p)
+        return p[0], p[1], p[0] + r[2], p[1] + r[3]
+    check('free in the main menu', free())
+    s.campaign(); time.sleep(.3)
+    if mode == 'windowed':       # the menus' positions are for the whole screen: from here on
+        key(0x12, True); key(0x0D); key(0x12, False); time.sleep(.8); print('      window', picture())
+    area = picture(); inside = lambda c: c[0] >= area[0] and c[1] >= area[1] and c[2] <= area[2] and c[3] <= area[3]
+    cx, cy = (area[0] + area[2]) // 2, (area[1] + area[3]) // 2 - 150
+    move(cx, cy); time.sleep(.3)
+    check('locked while playing %s' % (clip(),), inside(clip()) and not free())
+    away = 1 if vx + vw > area[2] else -1             # the side the other monitor is on
+    def pushed_out():
+        move(cx, cy); push(away * 200, 0); time.sleep(.15); x, y = pos(); return not area[0] <= x < area[2]
+    check('pushed to the side: stays, at the edge', not pushed_out() and pos()[0] in (area[0], area[2] - 1))
+    a = camera(); time.sleep(.5); check('... and the map scrolls there', camera() != a)
+    move(cx, cy)
+    user.ClipCursor(None); time.sleep(.3); check('a lost lock comes back', not free())
+    for name, k in (('F3', 0x72), ('the Pause key', 0x13)):
+        key(k); time.sleep(.4); check('free when paused with ' + name, free())
+        if two:
+            check('... the pointer reaches the other monitor', pushed_out())
+            a = camera(); time.sleep(.5); check('... and the paused map stays', camera() == a)
+        move(cx, cy); key(k); time.sleep(.4); check('locked again', not free())
+    key(0x79); time.sleep(.7); check('free with the game menu open', free())
+    key(0x1B); time.sleep(.6); check('locked after closing it', not free())
+    t = tkinter.Tk(); t.geometry('500x300+%d+%d' % (area[0] + 60, area[1] + 60)); t.update()
+    key(0x12); t.focus_force(); t.update(); time.sleep(.5)
+    check('free in another program', free())
+    mine = (area[0] + 100, area[1] + 100, area[0] + 300, area[1] + 200)
+    r = (C.c_long * 4)(*mine); user.ClipCursor(r); time.sleep(.4)
+    check("another program's own lock is left alone", clip() == mine); user.ClipCursor(None)
+    t.destroy(); time.sleep(.4); move(cx, cy)
+    click(cx, area[1] + (area[3] - area[1]) // 5); time.sleep(.5)
+    check('back in the game, menu open: free', free())
+    key(0x1B); time.sleep(.6); check('playing on: locked', not free())
+    check('the game runs', s.alive())
+time.sleep(.3); check('free after the game ended', free())
+sys.exit(1 if bad else 0)

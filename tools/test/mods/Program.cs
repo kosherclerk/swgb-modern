@@ -1,0 +1,101 @@
+// The launcher's mod manager, with a small made-up game (about a second).
+// With arguments <game folder> <mod folder> <folder for mods>: a real one, kept.
+using System.IO.Compression;
+using System.Text;
+using SWGBModern.Core;
+
+int bad = 0;
+void Check(string what, bool ok) { Console.WriteLine((ok ? "ok    " : "WRONG ") + what); if (!ok) bad++; }
+string Snapshot(string dir) => string.Join("\n", Directory.EnumerateFileSystemEntries(dir, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
+    .Select(p => File.Exists(p) ? $"{p} {new FileInfo(p).Length} {File.GetLastWriteTimeUtc(p).Ticks} {File.GetAttributes(p)}" : p));
+var quiet = new Progress<double>();
+
+if (args.Length == 3)
+{
+    var before = Snapshot(args[0]);
+    var t = System.Diagnostics.Stopwatch.StartNew();
+    var src = ModLibrary.Inspect(args[1])!;
+    Console.WriteLine($"found {src.Files.Count} files, {src.Bytes / 1e6:0} MB, target '{src.Target}', runs {src.Runs}, name {src.SuggestedName}, problems: {string.Join("; ", src.Problems)}, {src.Programs.Count} programs, {t.Elapsed.TotalSeconds:0.0} s");
+    var made = new ModLibrary(args[2]).Create(args[0], src.SuggestedName, src, src.Runs, quiet, default);
+    Console.WriteLine($"created {made.Dir} in {t.Elapsed.TotalSeconds:0.0} s, rules {GenieFiles.RulesCode(made.Dir, made.Runs)}, original {GenieFiles.RulesCode(args[0], GameVariant.CloneCampaigns)}");
+    Check("the original folder is unchanged", Snapshot(args[0]) == before);
+    return bad;
+}
+
+var root = Path.Combine(Path.GetTempPath(), "swgbm-mods-" + Guid.NewGuid().ToString("N")[..8]);
+string P(params string[] p) => Path.Combine([root, .. p]);
+void Put(string path, byte[] data) { Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllBytes(path, data); }
+void Text(string path, string s) => Put(path, Encoding.ASCII.GetBytes(s));
+string Read(string path) => File.ReadAllText(path);
+byte[] Dat(string version, CompressionLevel how = CompressionLevel.Optimal) { var m = new MemoryStream(); using (var z = new DeflateStream(m, how)) z.Write(Encoding.ASCII.GetBytes(version + "\0data")); return m.ToArray(); }
+byte[] Drs(int size, bool cut = false)
+{
+    var m = new MemoryStream(); var w = new BinaryWriter(m);
+    w.Write(new byte[60]); w.Write(Encoding.ASCII.GetBytes("1.00swbg")); w.Write(new byte[8]);
+    w.Write(1u); w.Write(108u); w.Write(Encoding.ASCII.GetBytes(" pls")); w.Write(96u); w.Write(1u); w.Write(6u); w.Write(108u); w.Write((uint)size);
+    w.Write(new byte[cut ? size / 2 : size]); return m.ToArray();
+}
+byte[] AoeDrs() { var b = new byte[200]; Encoding.ASCII.GetBytes("1.00tribe").CopyTo(b, 40); return b; }
+
+try
+{
+    var game = P("Game");
+    foreach (var f in new[] { "Battlegrounds.exe", "battlegrounds_x1.exe", "language.dll" }) Text(Path.Combine(game, f), f);
+    Put(P("Game", "Data", "genie_x1.dat"), Dat("VER 5.9")); Put(P("Game", "Data", "graphics.drs"), Drs(100));
+    Text(P("Game", "Sound", "a.wav"), "original"); Text(P("Game", "SaveGame", "mine.gax"), "save"); Text(P("Game", "player.nf1"), "players");
+    // SWGB Modern installed over somebody's own ddraw.dll
+    Text(P("Game", "ddraw.dll"), "ours"); Text(P("Game", "SWGBModern", "backup", "ddraw.dll"), "theirs"); Text(P("Game", "SWGBModern", "big.bin"), "x"); Text(P("Game", "SWGBModern.ini"), "x");
+    Text(P("Game", "SWGBModern", "manifest.json"), "{\"Files\":{\"ddraw.dll\":\"00\"},\"BackedUp\":[\"ddraw.dll\"]}");
+    File.SetAttributes(P("Game", "Sound", "a.wav"), FileAttributes.ReadOnly);
+    var before = Snapshot(game); var beforeRules = GenieFiles.RulesCode(game, GameVariant.CloneCampaigns);
+    var lib = new ModLibrary(P("Mods"));
+
+    // laid out like the game, two folders down
+    Put(P("Pack", "Mod v2", "GAME", "Data", "genie_x1.dat"), Dat("VER 5.9\0more")); Text(P("Pack", "Mod v2", "GAME", "Sound", "a.wav"), "modded");
+    Text(P("Pack", "readme.txt"), "x");
+    var s = ModLibrary.Inspect(P("Pack"))!;
+    Check("finds the files inside the package", s.Files.Count == 2 && s.Target == "" && s.Runs == GameVariant.CloneCampaigns && s.Problems.Count == 0);
+    var a = lib.Create(game, "First", s, s.Runs, quiet, default);
+    Check("the mod has its own files", Read(Path.Combine(a.Dir, "Sound", "a.wav")) == "modded");
+    Check("... and the game's", File.Exists(Path.Combine(a.Dir, "Data", "graphics.drs")) && Read(Path.Combine(a.Dir, "player.nf1")) == "players");
+    Check("no saves, settings or files of this program", !File.Exists(Path.Combine(a.Dir, "SaveGame", "mine.gax")) && !Directory.Exists(Path.Combine(a.Dir, "SWGBModern")) && !File.Exists(Path.Combine(a.Dir, "SWGBModern.ini")));
+    Check("the replaced DLL is the player's own", Read(Path.Combine(a.Dir, "ddraw.dll")) == "theirs");
+    Check("the original is unchanged", Snapshot(game) == before);
+    Check("other rules, other code", GenieFiles.RulesCode(a.Dir, GameVariant.CloneCampaigns) != beforeRules);
+    Put(Path.Combine(a.Dir, "Data", "genie_x1.dat"), Dat("VER 5.9", CompressionLevel.NoCompression));
+    Check("same rules packed differently, same code", GenieFiles.RulesCode(a.Dir, GameVariant.CloneCampaigns) == beforeRules);
+    foreach (var f in Directory.EnumerateFiles(a.Dir, "*", SearchOption.AllDirectories).Where(f => !f.EndsWith("swgbm-mod.json"))) File.WriteAllText(f, "overwritten");
+    Check("overwriting every file of the mod does not reach the original", Snapshot(game) == before && Read(P("Game", "Sound", "a.wav")) == "original");
+
+    // loose data files
+    Put(P("Loose", "genie.dat"), Dat("VER 5.9")); Text(P("Loose", "notes.txt"), "x");
+    var l = ModLibrary.Inspect(P("Loose"))!;
+    Check("loose .dat goes to Data, base game", l.Target == "Data" && l.Files.Count == 1 && l.Runs == GameVariant.BaseGame);
+    lib.Add(a, l, quiet, default); Check("added on top", File.Exists(Path.Combine(a.Dir, "Data", "genie.dat")) && lib.All()[0].Sources.Count == 2);
+
+    // files that cannot work
+    Put(P("Bad", "Data", "graphics_x1.drs"), AoeDrs()); Put(P("Bad", "Data", "sounds.drs"), Drs(100, true)); Put(P("Bad", "Data", "genie_x1.dat"), Dat("VER 5.7")); Text(P("Bad", "Data", "genie.dat"), "\xff\xff broken"); Put(P("Bad", "Data", "ok.drs"), Drs(10));
+    var b = ModLibrary.Inspect(P("Bad"))!; foreach (var x in b.Problems) Console.WriteLine("      " + x);
+    Check("four bad files recognised", b.Problems.Count == 4 && b.Problems.Any(x => x.Contains("Age of Empires")) && b.Problems.Any(x => x.Contains("not complete")));
+    Directory.CreateDirectory(P("Empty", "x")); Check("nothing found in an empty folder", ModLibrary.Inspect(P("Empty")) == null);
+
+    foreach (var n in new[] { "", "..", "a\\b", "..\\x", "NUL", "com1.x", "First", "x." }) if (lib.NameProblem(n) == null) Check("name refused: " + n, false);
+    // missing program and cancelling leave nothing behind
+    Directory.CreateDirectory(P("Mods", ".new-12345678"));
+    try { lib.Create(game, "Fail", s, GameVariant.ExpandingFronts, quiet, default); Check("missing program refused", false); } catch (InvalidOperationException) { Check("missing program refused", true); }
+    using var c = new CancellationTokenSource(); c.Cancel();
+    try { lib.Create(game, "Stop", s, s.Runs, quiet, c.Token); Check("cancelled", false); } catch (OperationCanceledException) { Check("cancelled", true); }
+    Check("nothing left behind", Directory.GetDirectories(P("Mods")).Length == 1);
+    // links inside a mod are not followed
+    var link = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{P("Pack", "Mod v2", "GAME", "AI")}\" \"{game}\"") { RedirectStandardOutput = true })!; link.WaitForExit();
+    Check("links are not followed", link.ExitCode == 0 && ModLibrary.Inspect(P("Pack"))!.Files.Count == 2);
+    Directory.Delete(P("Pack", "Mod v2", "GAME", "AI"));
+    try { lib.Remove(new Mod { Name = "x", Dir = game }); Check("refuses to remove other folders", false); } catch (InvalidOperationException) { Check("refuses to remove other folders", true); }
+    Check("the original is unchanged at the end", Snapshot(game) == before);
+}
+finally
+{
+    foreach (var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
+    Directory.Delete(root, true);
+}
+return bad;

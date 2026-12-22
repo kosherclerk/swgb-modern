@@ -60,6 +60,67 @@
         </ScrollViewer>
       </TabItem>
 
+      <!-- MODS -->
+      <TabItem Header="Mods">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8,4">
+          <StackPanel>
+            <TextBlock Style="{StaticResource Section}" Text="CHOOSE WHAT TO PLAY"/>
+            <TextBlock Style="{StaticResource Hint}" Text="Click a version, then Play. Each mod is a separate copy of the game with its own saved games, so it cannot change the original game or another mod."/>
+            <ListBox x:Name="GameList" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}" Height="190" Margin="0,8,0,0"
+                     Background="{StaticResource Panel}" Foreground="{StaticResource Text}" BorderBrush="{StaticResource Line}"
+                     HorizontalContentAlignment="Stretch" MouseDoubleClick="GameList_DoubleClick" IsEnabled="{Binding ModIdle}">
+              <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                  <Setter Property="Template">
+                    <Setter.Value>
+                      <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="B" Background="Transparent" BorderBrush="Transparent" BorderThickness="3,0,0,0" Padding="10,6"><ContentPresenter/></Border>
+                        <ControlTemplate.Triggers>
+                          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{StaticResource Panel2}"/></Trigger>
+                          <Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="Background" Value="{StaticResource Panel2}"/><Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Accent}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </Setter.Value>
+                  </Setter>
+                </Style>
+              </ListBox.ItemContainerStyle>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel>
+                    <TextBlock Text="{Binding Name}"/>
+                    <TextBlock Text="{Binding Kind}" Foreground="{StaticResource Muted}" FontSize="12"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Orientation="Horizontal" Margin="0,10,0,0" IsEnabled="{Binding ModIdle}">
+              <Button Content="Add a mod..." Click="ModAdd_Click"/>
+              <Button Content="Add files to it..." Click="ModFiles_Click" IsEnabled="{Binding IsMod}"/>
+              <Button Content="Open its folder" Click="ModOpen_Click"/>
+              <Button Content="Remove..." Click="ModRemove_Click" IsEnabled="{Binding IsMod}"/>
+            </StackPanel>
+            <StackPanel Visibility="{Binding ModBusy, Converter={StaticResource Vis}}" Margin="0,10,0,0" Orientation="Horizontal">
+              <ProgressBar Width="380" Height="14" Maximum="1" Value="{Binding ModProgress, Mode=OneWay}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+              <Button Content="Cancel" Click="ModCancel_Click"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,10,0,0" Visibility="{Binding IsMod, Converter={StaticResource Vis}}" IsEnabled="{Binding ModIdle}">
+              <TextBlock Style="{StaticResource Label}" Text="Program it runs" Width="160"/>
+              <ComboBox ItemsSource="{Binding ModPrograms}" SelectedValue="{Binding ModProgram}" SelectedValuePath="Value" MinWidth="240"/>
+            </StackPanel>
+            <TextBlock Style="{StaticResource Section}" Text="MULTIPLAYER"/>
+            <TextBlock><Run Text="Rules code of the selected version: "/><Run Text="{Binding RulesCode, Mode=OneWay}" Foreground="{StaticResource Accent}"/></TextBlock>
+            <TextBlock Style="{StaticResource Hint}" Text="All players need the same code. With different unit data the game goes out of sync."/>
+            <TextBlock Style="{StaticResource Section}" Text="FOLDER FOR MODS"/>
+            <Grid IsEnabled="{Binding ModIdle}">
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBox Text="{Binding ModsFolder, Mode=OneWay}" IsReadOnly="True"/>
+              <Button Grid.Column="1" Content="Change..." Margin="8,0,0,0" Click="ModsFolder_Click"/>
+            </Grid>
+            <TextBlock Style="{StaticResource Hint}" Text="A mod takes about 0.8 GB plus its own files. Mods already made stay where they are."/>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
       <!-- COMPONENTS -->
       <TabItem Header="Components">
         <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8,4">
@@ -169,7 +230,7 @@
               <TextBlock Style="{StaticResource Label}" Text="Frame rate limit (0 = refresh rate)" Width="240"/>
               <TextBox Width="70" Text="{Binding MaxFps, UpdateSourceTrigger=PropertyChanged}"/>
             </StackPanel>
-            <CheckBox Content="Keep the mouse inside the game while it is focused" IsChecked="{Binding LockCursor}" Margin="0,8,0,0"/>
+            <CheckBox Content="Keep the mouse on the game's screen while playing (free in menus, when paused and after Alt+Tab)" IsChecked="{Binding LockCursor}" Margin="0,8,0,0"/>
             <CheckBox Content="Open the game menu when you switch to another program (pauses single player)" IsChecked="{Binding PauseOnFocusLoss}"/>
           </StackPanel>
         </ScrollViewer>
@@ -234,7 +295,7 @@
       </TabItem>
 
       <!-- MOD -->
-      <TabItem Header="Mod">
+      <TabItem Header="Updates">
         <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8,4">
           <StackPanel>
             <TextBlock Style="{StaticResource Section}" Text="UPDATES"/>

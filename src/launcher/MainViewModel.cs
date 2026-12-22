@@ -12,6 +12,11 @@ public sealed record Choice(string Value, string Label)
     public override string ToString() => Label;
 }
 
+public sealed record ProgramChoice(GameVariant Value)
+{
+    public override string ToString() => GameExecutable.VariantName(Value);
+}
+
 /// <summary>Launcher-only preferences (game location etc.), stored per user.</summary>
 public sealed class LauncherPrefs
 {
@@ -24,6 +29,7 @@ public sealed class LauncherPrefs
     public string ResolutionMode { get; set; } = "auto";   // auto | classic | custom
     public int NativeW { get; set; }                        // 0 = detect
     public int NativeH { get; set; }
+    public string? ModsFolder { get; set; }                 // null = ModLibrary.DefaultFolder
     public double Scale { get; set; }                       // 0 = closest to original
     public string? Profile { get; set; }                    // faithful | enhanced | custom (null = first run)
 
@@ -123,7 +129,66 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string? _gameDir;
     public string? GameDir { get => _gameDir; set { if (Set(ref _gameDir, value)) Reload(); } }
     private GameExecutable? _selectedGame;
-    public GameExecutable? SelectedGame { get => _selectedGame; set { Set(ref _selectedGame, value); On(nameof(IsExpandingFronts)); } }
+    public GameExecutable? SelectedGame { get => _selectedGame; set { if (Set(ref _selectedGame, value)) { On(nameof(IsExpandingFronts)); On(nameof(IsMod)); if (value?.Mod is { } m) _modProgram = m.Runs; On(nameof(ModProgram)); _ = ShowRulesCode(); } } }
+    public bool IsMod => SelectedGame?.Mod != null;
+    /// <summary>Where the selected version runs: the game's folder or the mod's own copy.</summary>
+    public string? ActiveDir => SelectedGame?.Dir ?? GameDir;
+
+    // mods
+    public ModLibrary Mods => new(Prefs.ModsFolder);
+    public string ModsFolder => Mods.Folder;
+    public List<ProgramChoice> ModPrograms { get; } = Enum.GetValues<GameVariant>().Select(v => new ProgramChoice(v)).ToList();
+    private GameVariant _modProgram;
+    /// <summary>The program the selected mod starts.</summary>
+    public GameVariant ModProgram
+    {
+        get => _modProgram;
+        set
+        {
+            if (SelectedGame?.Mod is not { } m || m.Runs == value) return;
+            if (GameLocator.Executables(m.Dir).All(g => g.Variant != value)) { Status = $"{m.Name} has no {GameExecutable.VariantName(value)} program."; On(); return; }
+            ModLibrary.SetProgram(m, value);
+            RefreshGames("mod:" + m.Name);
+        }
+    }
+    private string _rulesCode = "";
+    public string RulesCode { get => _rulesCode; set => Set(ref _rulesCode, value); }
+    private async Task ShowRulesCode()
+    {
+        var g = SelectedGame;
+        RulesCode = "";
+        if (g == null) return;
+        string code;
+        try { code = await Task.Run(() => GenieFiles.RulesCode(g.Dir, g.Variant)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
+        if (g == SelectedGame) RulesCode = code;
+    }
+    private bool _modBusy;
+    public bool ModBusy { get => _modBusy; set { Set(ref _modBusy, value); On(nameof(ModIdle)); } }
+    public bool ModIdle => !ModBusy;
+    private double _modProgress;
+    public double ModProgress { get => _modProgress; set => Set(ref _modProgress, value); }
+
+    public void ModsFolderChanged() { On(nameof(ModsFolder)); RefreshGames(SelectedGame?.Key ?? ""); }
+
+    public void RefreshGames(string select)
+    {
+        Games.Clear();
+        if (GameDir != null) foreach (var g in GameLocator.Executables(GameDir)) Games.Add(g);
+        foreach (var m in Mods.All())
+            if (GameLocator.Executables(m.Dir) is { Count: > 0 } exes)
+            {
+                var exe = exes.FirstOrDefault(e => e.Variant == m.Runs) ?? exes[0];
+                Games.Add(exe with { Name = m.Name, Mod = m });
+            }
+        SelectedGame = Games.FirstOrDefault(g => g.Key == select) ?? Games.FirstOrDefault();
+    }
+
+    /// <summary>A mod plays with the same settings as the game: they are kept once, in the game folder.</summary>
+    public void CopySettingsTo(string dir)
+    {
+        if (GameDir != null && File.Exists(IniPath)) File.Copy(IniPath, Path.Combine(dir, Installer.IniName), true);
+    }
     public bool IsExpandingFronts => SelectedGame?.Variant == GameVariant.ExpandingFronts;
     private string _status = "";
     public string Status { get => _status; set => Set(ref _status, value); }
@@ -287,10 +352,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public void Reload()
     {
-        Games.Clear();
+        RefreshGames(Prefs.LastGame);
         if (GameDir == null) { Status = "Game not found - choose its folder."; InstallStateText = ""; return; }
-        foreach (var g in GameLocator.Executables(GameDir)) Games.Add(g);
-        SelectedGame = Games.FirstOrDefault(g => g.Variant.ToString() == Prefs.LastGame) ?? Games.FirstOrDefault();
         var ini = new IniFile(IniPath);
         Renderer = Pick(Renderers, ini.GetString("Display", "Renderer", "auto"), "auto");
         Mode = Pick(Modes, ini.GetString("Display", "Mode", "borderless"), "borderless");
@@ -347,7 +410,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public void SaveAll()
     {
         Prefs.GameDir = GameDir;
-        Prefs.LastGame = SelectedGame?.Variant.ToString() ?? Prefs.LastGame;
+        Prefs.LastGame = SelectedGame?.Key ?? Prefs.LastGame;
         Prefs.ResolutionMode = ResolutionMode;
         var (nw, nh) = Native();
         Prefs.NativeW = nw; Prefs.NativeH = nh;
