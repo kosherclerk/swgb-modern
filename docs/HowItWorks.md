@@ -12,7 +12,7 @@ Engine patches are applied **in memory** and only to executables identified byte
 
 The stretched panel is widened along the plainest connected vertical path through the info panel (found by dynamic programming over colour differences), so no ornament is repeated or cut.
 
-Smooth camera: the edge and arrow-key scroll routines rounded the distance down to half a tile and only moved when that much time had passed; instead the view moves the same whole number of pixels on every displayed frame. The view offset steps by 2 px (the period of the fog checkerboard; 1 px with smooth fog) instead of the engine's 8 px, and the ground's slope no longer lifts the view while it scrolls.
+Smooth camera: the edge and arrow-key scroll routines rounded the distance down to half a tile and only moved when that much time had passed; instead the view moves the same whole number of pixels on every displayed frame. The view offset steps by 2 px (the period of the fog checkerboard; 1 px with smooth fog) instead of the engine's 8 px, and the ground's slope no longer lifts the view while it scrolls. The engine takes any undefined bit in a key's state for a held key, which made the map scroll by itself; `GetKeyboardState` now returns only the two defined bits.
 
 Smooth fog wraps the engine's sprite blitter: fogged sprites and terrain tiles are drawn with all their pixels and then darkened through a palette lookup table instead of the black checkerboard.
 

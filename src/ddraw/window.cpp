@@ -44,7 +44,18 @@ decltype(&PeekMessageA) pPeekMessageA = PeekMessageA;
 decltype(&WindowFromPoint) pWindowFromPoint = WindowFromPoint;
 decltype(&CreateWindowExA) pCreateWindowExA = CreateWindowExA;
 decltype(&SendMessageA) pSendMessageA = SendMessageA;
+decltype(&GetKeyboardState) pGetKeyboardState = GetKeyboardState;
 decltype(&SetTimer) pSetTimer = SetTimer;
+
+// Only two bits of a key's state mean something: 0x80 (held) and 0x01 (toggled).
+// The engine takes every value above 1 for a held key, in all three places where
+// it asks: arrow-key scrolling (CC 0x5fd4a7), 0x464a8b and 0x616ee5. If Windows or
+// Wine leaves another bit set, the map scrolls with no key held.
+BOOL WINAPI H_GetKeyboardState(PBYTE keys) {
+    BOOL ok = pGetKeyboardState(keys);
+    if (ok && keys) for (int i = 0; i < 256; i++) keys[i] &= 0x81;
+    return ok;
+}
 
 // The engine redraws the game world from a 50 ms WM_TIMER (timer id 1), i.e.
 // 20 frames per second. The simulation itself advances by elapsed time, so a
@@ -473,6 +484,7 @@ void Window::InstallHooks() {
         {"WindowFromPoint", (void*)H_WindowFromPoint, (void**)&pWindowFromPoint},
         {"CreateWindowExA", (void*)H_CreateWindowExA, (void**)&pCreateWindowExA},
         {"SendMessageA", (void*)H_SendMessageA, (void**)&pSendMessageA},
+        {"GetKeyboardState", (void*)H_GetKeyboardState, (void**)&pGetKeyboardState},
         {"SetTimer", (void*)H_SetTimer, (void**)&pSetTimer},
     };
     for (auto& hk : hooks) {
