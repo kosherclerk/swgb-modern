@@ -190,6 +190,21 @@ Still Kept(const Item& it, const uint8_t* cur, int cp, std::vector<uint8_t>& kee
         if (some) for (int x = 0; x < w; x++) if (o[x]) starts.push_back(y * w + x);
     }
     if (starts.empty()) return Still::None;
+    // A tooltip's box is darkened in every frame, over its old text too, by
+    // blacking out every other pixel. Black letters (a shadow) look like that
+    // black. But when nothing else changed in the whole box and enough of the
+    // picture is still to be seen, they are the text's. Not recognised, they
+    // would count as the picture under the next text and stay behind as dots.
+    bool dimmed = false;
+    if (!it.look->d.ink) {
+        size_t seen = 0;
+        dimmed = true;
+        for (int y = 0; y < h && dimmed; y++) {
+            dimmed = !memchr(&fine[(size_t)(y + 1) * fw + 1], 0, w);
+            for (int x = 0; x < w; x++) seen += equal[(size_t)y * w + x] && it.expect[(size_t)y * w + x];
+        }
+        dimmed = dimmed && seen * 8 >= (size_t)w * h;
+    }
     reach.assign((size_t)w * h, 0);
     todo.clear();
     auto same = [&](int x, int y) { return equal[(size_t)y * w + x] != 0; };
@@ -202,7 +217,7 @@ Still Kept(const Item& it, const uint8_t* cur, int cp, std::vector<uint8_t>& kee
                 if (same(xx, yy)) { proof += it.expect[k] != it.expect[i]; text += !it.over.empty() && it.over[k]; }
                 else dark++;   // the game darkens boxes and fog by blacking out every other pixel
             }
-        if ((!dark || it.expect[i]) && dark <= 4 && (visible(i) ? proof >= 3 : text > 0)) { reach[i] = 1; todo.push_back(i); }
+        if (dimmed || ((!dark || it.expect[i]) && dark <= 4 && (visible(i) ? proof >= 3 : text > 0))) { reach[i] = 1; todo.push_back(i); }
     }
     if (todo.empty()) return Still::None;
     for (size_t n = 0; n < todo.size(); n++) {      // nearest first, but letters start again at 1
@@ -217,8 +232,8 @@ Still Kept(const Item& it, const uint8_t* cur, int cp, std::vector<uint8_t>& kee
                     for (int v = std::max(0, yy - 1); v <= std::min(h - 1, yy + 1); v++)
                         for (int u = std::max(0, xx - 1); u <= std::min(w - 1, xx + 1); u++)
                             if (!same(u, v)) { other++; black += !cur[(size_t)v * cp + u]; }
-                    if (!it.expect[k] && black > 1) continue;   // a black outline on black: empty map
-                    if (other > 4) continue;
+                    if (!it.expect[k] && black > 1 && !dimmed) continue;   // a black outline on black: empty map
+                    if (other > 4 && !dimmed) continue;
                 }
                 reach[k] = (uint8_t)to; todo.push_back((int)k);
             }

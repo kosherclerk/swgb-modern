@@ -204,7 +204,7 @@ int main(int argc, char** argv) {
     }
     if (int bad = shiftTest()) { printf("FAIL shifts in place: %d of 1500 differ\n", bad); fflush(stdout); TerminateProcess(GetCurrentProcess(), 1); }
     drawMap({0, 0, W, H});
-    long long ghostPx = 0, ghostSteps = 0, badTexts = 0, textPx = 0, lowPx = 0, dirtPx = 0, tipPx = 0; int firstBad = -1; const char* op = ""; char firstOp[64] = "";
+    long long ghostPx = 0, ghostSteps = 0, badTexts = 0, textPx = 0, lowPx = 0, dirtPx = 0; int firstBad = -1; const char* op = ""; char firstOp[64] = "";
     for (int step = 0; step < steps; step++) {
         int what = rnd(100);
         if (what < 45) {          // scroll: the map is redrawn, then every text, over the fresh map
@@ -255,8 +255,6 @@ int main(int argc, char** argv) {
                         for (auto& t : texts) if (t.on) look(boxOf(t));
                         for (auto& p : panels) if (p.on) look({p.x, p.y, p.x + PW, p.y + PH});
                         if (tip.on) look({4, 396, 304, 474});
-                        // the tooltip's old black shadow in its box of black dots: hardly to be seen
-                        if (!excused && apart && !g && tip.on && x >= 4 && x < 304 && y >= 396 && y < 474) { excused = true; tipPx++; }
                         if (!excused && ++dirtPx % 40 == 1 && dirtPx < 400 && getenv("DIRT")) {
                             printf("step %d %s: %d over %d at %d,%d kind %d tip %d;", step, op, g, t, x, y, mapKind, (int)tip.on);
                             for (auto& u : texts) { RECT b = boxOf(u); if (u.on && PtInRect(&b, q)) printf(" text '%.10s' c%d at %d,%d", u.s.c_str(), u.color, u.x, u.y); }
@@ -289,7 +287,7 @@ int main(int argc, char** argv) {
     }
     // apart (as on the game's screens): next to nothing may be left; overlapping
     // texts can hide what is under them
-    const bool dirty = dirtPx * 1000 > textPx * (apart ? 1 : 20) || tipPx * 100 > textPx;
+    const bool dirty = dirtPx * 1000 > textPx * (apart ? 1 : 20);
     printf("%s seed %s: %d steps, ghost pixels %lld in %lld steps, stray texts %lld, low-res left %.2f%% (%.1f%% with those under the cursor)%s%s\n",
            ghostPx * 1000 > steps * 10 || badTexts || dirty ? "FAIL" : "ok", argc > 2 ? argv[2] : "1", steps, ghostPx, ghostSteps, badTexts, textPx ? dirtPx * 100.0 / textPx : 0.0, textPx ? lowPx * 100.0 / textPx : 0.0,
            firstBad >= 0 ? ", first at " : "", firstBad >= 0 ? firstOp : "");
