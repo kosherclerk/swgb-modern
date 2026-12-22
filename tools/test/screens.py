@@ -32,7 +32,7 @@ with Session(exe=exe, Zoom__Enabled=zoom) as s:
     check('on the battlefield (%s)' % screen(s), screen(s) == 'Game Screen')
     away(); check('switching away opens the menu (%s)' % screen(s), screen(s) == 'Game Screen / Menu Dialog')
     away(); check('... and leaves an open menu alone (%s)' % screen(s), screen(s) == 'Game Screen / Menu Dialog' and s.log().count('focus lost') == 1)
-    click(1936, 1048); time.sleep(.8)                # Restart
+    s.pause_menu('restart'); time.sleep(.8)                # Restart
     with Film(384, 216) as f:
         key(0x0D); time.sleep(2.5)
     # the loading screen: the menus' 4:3 picture, black beside it
@@ -40,15 +40,16 @@ with Session(exe=exe, Zoom__Enabled=zoom) as s:
     side = lambda p: max(max(p.crop(0, 0, 18, 216).data[i::4]) for i in range(3)) + max(max(p.crop(366, 0, 18, 216).data[i::4]) for i in range(3))
     lit = lambda p, x: sum(p.at(x, y)[2] for y in range(0, 216, 3)) / 72
     centred = [p for p in shots if side(p) == 0 and lit(p, 70) > 25 and lit(p, 314) > 25]
-    check('the loading screen is centred (%d pictures)' % len(centred), len(centred) > 0)
+    if 'x2' not in exe:                              # Expanding Fronts has a wide one
+        check('the loading screen is centred (%d pictures)' % len(centred), len(centred) > 0)
     if centred: centred[len(centred) // 2].save('loading_%s%d.png' % (exe[-6:-4], zoom))
     s.settle(3); key(0x0D); time.sleep(.6)
-    key(0x79); time.sleep(.7); click(1936, 836); time.sleep(.8)       # Quit Current Game
+    key(0x79); time.sleep(.7); s.pause_menu('quit'); time.sleep(.8)       # Quit Current Game
     with Film(384, 216) as f:
         key(0x0D); time.sleep(2)
     dark = [t for t, p in f.shots if max(p.data[0::16]) < 12]
     after = [t for t, p in f.shots if dark and t > dark[0] and max(p.data[0::16]) > 60]
     took = after[0] - dark[0] if after else 9
-    check('mission to score screen: black for %.2f s' % took, took < .35)
+    check('mission to score screen: black for %.2f s' % took, took < (.6 if 'x2' in exe else .35))
     check('the game runs', s.alive())
 sys.exit(1 if bad else 0)

@@ -22,7 +22,7 @@ def old_font(p):
                 if red > 90 and abs(red - green) < 30:
                     if red > 240: white += 1
                     else: smooth += 1
-        if white > 150 and smooth < white * .025: out.append(y)
+        if white > 150 and smooth < white * .004: out.append(y)
     return out
 
 
@@ -94,7 +94,8 @@ with Session(dlls=sys.argv[1] if len(sys.argv) > 1 else None, Display__Filter='n
     for keys in ((0x26,), (0x28,), (0x27, 0x28), (0x25, 0x26), (0x25,), (0x27,)): go(keys, .9, shots)
     # The players' colours are the most common ones in the letters. Their pixels are counted, because the
     # game changes numbers and order (somebody overtakes) meanwhile; the old font has 1.5 times as many full-coloured ones.
-    colours = [c for c, n in Counter(still[0][i] for i in fixed).most_common(8) if n >= 100]
+    common = Counter(still[0][i] for i in fixed).most_common(8)
+    colours = [c for c, n in common if n >= max(100, common[0][1] / 5)]        # not the shades of their edges
     def letters(m): n = Counter(m); return [n[c] for c in colours]
     usual = letters(still[0]); shares = []; most = 0
     for p in shots:

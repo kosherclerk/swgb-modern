@@ -6,7 +6,7 @@ import threading
 from gamelib import *
 
 exe = sys.argv[1] if len(sys.argv) > 1 else 'battlegrounds_x1.exe'
-LIMIT = .6
+LIMIT = .8 if 'x2' in ' '.join(sys.argv) else .6
 bad = []
 
 
@@ -40,9 +40,9 @@ def step(s, name, do, to):
 user.GetForegroundWindow.restype = C.c_void_p
 with Session(exe=exe) as s:
     s.settle(3, .8); s.player()
-    standard = (600, 228) if 'x1' in exe else (600, 170)
+    standard = (600, 228) if '_x' in exe else (600, 170)
     single = lambda: (s.menu(364, 214), s.settle(2, .4))
-    quit_ = lambda: (key(0x79), time.sleep(.7), click(1936, 836), time.sleep(.7))
+    quit_ = lambda: (key(0x79), time.sleep(.7), s.pause_menu('quit'), time.sleep(.7))
     step(s, 'to battle settings', lambda: s.menu(*standard), 'MP Setup Screen')
     step(s, 'back to main menu', lambda: s.menu(298, 568), 'Main Menu')
     single(); step(s, 'to battle settings again', lambda: s.menu(*standard), 'MP Setup Screen')

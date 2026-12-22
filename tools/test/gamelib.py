@@ -288,6 +288,12 @@ class Session:
         s = min(SW / self.gw, SH / self.gh)
         return (SW - self.gw * s) / 2 + x * s, (SH - self.gh * s) / 2 + y * s
 
+    def pause_menu(self, entry):
+        """clicks an entry of the game menu (F10), which Expanding Fronts places elsewhere"""
+        ef = 'x2' in self.exe
+        x, y = {'quit': (1944, 691) if ef else (1936, 836), 'restart': (1944, 989) if ef else (1936, 1048)}[entry]
+        click(x * SW / 3840, y * SH / 2160)
+
     def player(self):
         """Single Player, creating the test player when asked for one"""
         self.menu(364, 214); self.settle(2, .4)

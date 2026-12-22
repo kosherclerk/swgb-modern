@@ -39,8 +39,8 @@ def free(): return clip() == everything
 with Session(exe=exe, Debug__CameraTrace=1) as s:
     hwnd = C.c_void_p(user.GetForegroundWindow())
     def camera():
-        """the map's position; Expanding Fronts has no trace: the picture instead"""
-        if 'x2' in exe: return zlib.crc32(grab(area[0] + 40, area[1] + 40, (area[2] - area[0]) // 2, (area[3] - area[1]) // 3).data)
+        """the map's position; Expanding Fronts has no trace: the picture instead, below the messages"""
+        if 'x2' in exe: return zlib.crc32(grab(area[0] + 40, area[1] + (area[3] - area[1]) // 8, (area[2] - area[0]) // 2, (area[3] - area[1]) // 4).data)
         return open(os.path.join(GAME, 'camera.csv')).read().split('\n')[-2].split(',')[1:]
     def picture():
         r = (C.c_long * 4)(); user.GetClientRect(hwnd, r); p = (C.c_long * 2)(); user.ClientToScreen(hwnd, p)
