@@ -178,10 +178,12 @@ elif games:
     os.environ['SWGB_BESIDE'] = '1'; import importlib; importlib.reload(gamelib); gamelib.Agent.build()
     # Expanding Fronts has one set of settings for all copies: the test with others of its own comes last
     last = [t for t in games if t[1][1].endswith('fog.py') and t in eftests]
-    first = sorted((t for t in games if t not in last), key=lambda t: -('renderers' in t[1][1] or 'partial' in t[1][1]))     # the long ones first
+    # and these measure when each picture comes: not beside the busy ones (software renderer)
+    timed = [t for t in games if t[1][1].endswith('camera.py')]
+    first = sorted((t for t in games if t not in last + timed), key=lambda t: -('renderers' in t[1][1] or 'partial' in t[1][1]))     # the long ones first
     with_ef = any(t in eftests for t in games)
     try:
-        for part, values in ((first, {}), (last, {'Resolution Patch Enabled': 1})):
+        for part, values in ((timed, {}), (first, {}), (last, {'Resolution Patch Enabled': 1})):
             if not part: continue
             if with_ef: gamelib.EfRegistry.set(values)
             back, front = [t for t in part if not on_screen(t)], [t for t in part if on_screen(t)]
