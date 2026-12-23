@@ -42,9 +42,12 @@ with Session(exe=exe, ef={'Resolution Patch Enabled': 1}, dlls=sys.argv[1] if le
         time.sleep(.8)
         for k in keys: key(k, False)
         time.sleep(.2); key(0x72); time.sleep(.3)                                   # F3: paused, nothing else moves
-        for _ in range(8):                                                          # a bird was still flying
-            pieces = view(); time.sleep(.2)
-            if view().data == pieces.data: break
+        pieces, still = view(), 0
+        for _ in range(12):                                                         # a bird was still flying; on a busy PC it can seem to stand still once
+            time.sleep(.2); now = view()
+            still = still + 1 if now.data == pieces.data else 0
+            pieces = now
+            if still == 3: break
         moved += bool(different(before, pieces))
         key(0x71); time.sleep(.8); key(0x1B); time.sleep(.6)                        # F2 and back: drawn anew
         cells = different(pieces, view()); worst = max(cells.values(), default=0)
