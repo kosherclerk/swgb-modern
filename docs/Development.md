@@ -36,6 +36,7 @@ python tools/test/run.py all --version=steam     # the game tests as another ver
 - pixel-by-pixel comparison of all six renderers, and their CPU usage in the menus
 - partial screen updates compared with full redraws
 - windowed mode, desktop resolution changes and quitting during the intro
+- the 4 GB option, with all memory below 2 GB taken away so that the game really has to use the rest
 - invalid settings, arrow keys, mouse lock and clean shutdown
 
 ### Fuzzing

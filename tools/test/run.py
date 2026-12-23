@@ -48,6 +48,7 @@ ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', 
           ('first start without a wait', game('start.py')), ('first start without a wait, base game', game('start.py', 'Battlegrounds.exe')),
           ('autosave', game('autosave.py')), ('autosave, base game', game('autosave.py', 'Battlegrounds.exe')),
           ("GOG's old version", game('versions.py', 'gog')), ('Steam version (stand-in)', game('versions.py', 'steam')),
+          ('4 GB option', game('fourgb.py')), ('4 GB option, base game', game('fourgb.py', 'Battlegrounds.exe')),
           ('driver that crashes at the start', game('safestart.py')),
           ('partial updates', game('partial.py', 'd3d11')), ('partial updates in the other renderers', game('partial.py', 'd3d12', 'vulkan', 'd3d10', 'opengl', 'software')),
           ('renderers and quitting', game('renderers.py'))]
@@ -57,11 +58,12 @@ eftests = [('Expanding Fronts: ' + n, game(*a)) for n, a in (
     ('smooth fog', ('fog.py', ef)), ('zoom', ('zoom.py', ef, 0)), ('zoom with HD text', ('zoom.py', ef, 1)), ('zoom and menus', ('dialog.py', ef)), ('battle that starts zoomed out', ('zoomstart.py', ef)),
     ('only the visible part is drawn', ('zoomview.py', ef, 1)),
     ('tooltip while zoomed', ('tooltip.py', ef)), ('technology tree', ('techtree.py', ef, 1)), ('HD text', ('hdtext.py', ef)),
+    ('4 GB option', ('fourgb.py', ef)),
     ('focus and screens', ('screens.py', ef, 1)), ('mouse lock', ('mouse.py', ef)), ('menus without freezes', ('menus.py', ef)), ('autosave', ('autosave.py', ef)), ('first start without a wait', ('start.py', ef)))]
 everything = offline + nogame + ingame + eftests
 
 # which tests a source file needs (the first that fits); a file not listed here needs all of them
-NEEDS = [(r'src/launcher/Core/(Installer|CdMusic|GameStart)', 'versions'), (r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/launcher\.ps1', ''),
+NEEDS = [(r'src/launcher/Core/(Installer|CdMusic|GameStart)', 'versions fourgb'), (r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/launcher\.ps1', ''),
          (r'ddraw/text(layer|overlay)', 'hdtext zoom zoomview dialog tooltip techtree'), (r'ddraw/effects', 'fog camera'),
          (r'ddraw/zoom', 'zoom zoomstart zoomview dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'techtree tooltip'),
          (r'ddraw/patches', 'camera fog zoom zoomview dialog tooltip techtree screens mouse autosave start menus'),
@@ -123,9 +125,8 @@ version = next((a.split('=')[1] for a in sys.argv if a.startswith('--version='))
 if version:
     if version not in ('steam', 'gog-old', 'steam-real'): sys.exit('no version ' + version)
     if '--single' in sys.argv: sys.exit('--version needs the workers, without --single')
-    subprocess.run(['dotnet', 'build', '-v', 'q', os.path.join(here, 'mods')], stdout=subprocess.DEVNULL, check=True)
     os.environ['SWGB_VERSION'] = version
-    chosen = games = [t for t in games if t not in eftests and 'versions.py' not in t[1][1]]
+    chosen = games = [t for t in games if t not in eftests and not t[1][1].endswith(('versions.py', 'fourgb.py'))]
 if '--free' in sys.argv:
     left = [t for t in games if on_screen(t)]; games = [t for t in games if t not in left]
     if left: print('left out, they need the screen: ' + ', '.join(n for n, _ in left))
@@ -135,6 +136,8 @@ if games:                                           # another program's fault ot
         if not gamelib.running(): break
         time.sleep(.5)
     else: sys.exit('a game is running: close it first')
+    # the launcher's part (gamelib.launcher): once for all workers, which cannot build in one folder at once
+    subprocess.run(['dotnet', 'build', '-v', 'q', os.path.join(here, 'mods')], stdout=subprocess.DEVNULL, check=True); os.environ['SWGB_BUILT'] = '1'
 
 
 def slot(n):

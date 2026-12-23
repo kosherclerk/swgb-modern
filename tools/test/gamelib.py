@@ -285,8 +285,7 @@ def put(source, name):
 
 
 def launcher(*args):
-    # run.py builds it for its workers, which cannot build in one folder at once
-    built = ['--no-build'] if os.environ.get('SWGB_VERSION') else []
+    built = ['--no-build'] if os.environ.get('SWGB_BUILT') else []
     r = subprocess.run(['dotnet', 'run', *built, '--project', os.path.join(ROOT, 'tools', 'test', 'mods'), '--', *args], capture_output=True, text=True)
     if r.returncode: raise RuntimeError(r.stdout + r.stderr)
     return r.stdout.strip()
