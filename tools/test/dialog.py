@@ -3,12 +3,11 @@ is open the wheel does nothing and the view is at 100%; closing it brings the
 zoom back. A button's label stays in its button on the way there, and moving the
 cursor over the OK button must not take its letters apart.
 usage: dialog.py [program] [folder with another build's DLLs]"""
-import glob
 import os
 import sys
 import time
 
-from gamelib import GAME, Session, click, grab, key, move, wheel, program
+from gamelib import GAME, Session, click, grab, key, move, wheel, program, logged
 
 exe = program()
 
