@@ -89,11 +89,11 @@ This is the same mission at 4K, compared with [cnc-ddraw](https://github.com/Fun
 
 | | CPU in menus | CPU in battle | CPU while scrolling | GPU | FPS while scrolling |
 |---|---:|---:|---:|---:|---:|
-| cnc-ddraw | 97% | 98% | 98% | 2% | 10 |
-| cnc-ddraw with its game speed limiter | 100% | 34% | 35% | 2% | 15 |
-| **SWGB Modern**, original look | **3%** | **4%** | **4%** | 1% | 16 |
-| **SWGB Modern**, widescreen at 60 fps | **2%** | **10%** | **13%** | 2% | **53** |
-| **SWGB Modern**, all enhancements | **2%** | **18%** | **34%** | 3% | **52** |
+| cnc-ddraw | 100% | 99% | 98% | 2% | 9 |
+| cnc-ddraw with its game speed limiter | 99% | 35% | 34% | 2% | 15 |
+| **SWGB Modern**, original look | **3%** | **6%** | **6%** | 1% | 16 |
+| **SWGB Modern**, widescreen at 60 fps | **2%** | **9%** | **17%** | 2% | **53** |
+| **SWGB Modern**, all enhancements | **1%** | **12%** | **21%** | 3% | **52** |
 
 cnc-ddraw supports hundreds of games and also runs on Linux, macOS and older versions of Windows. SWGB Modern supports only this game, which lets it add things a general wrapper can't. See the [full comparison](docs/Comparison.md) or the [test setup](docs/Performance.md).
 

@@ -5,15 +5,15 @@
 | | Menu | | Battle | | Scrolling | | GPU | Memory | FPS |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | | CPU | Mcycles/s | CPU | Mcycles/s | CPU | Mcycles/s | | | |
-| cnc-ddraw 7.1 | 96.8% | 3477 | 97.9% | 3426 | 98.0% | 3426 | 2.2% | 85 MB | 10 |
-| cnc-ddraw, `maxgameticks=60` | 100.0% | 3479 | 34.1% | 1215 | 35.0% | 1181 | 1.9% | 86 MB | 15 |
-| Mod, original look, `IdleCPU=0` | 100.0% | 3501 | 9.4% | 155 | 6.6% | 188 | 1.7% | 87 MB | 15 |
-| Mod, original look | 3.1% | 58 | 4.2% | 148 | 4.0% | 175 | 1.3% | 85 MB | 16 |
-| Mod, 60 fps | 1.2% | 52 | 7.3% | 221 | 9.5% | 304 | 1.5% | 85 MB | 49 |
-| Mod, 60 fps, 1920×1080 widescreen | 1.6% | 53 | 9.6% | 293 | 13.1% | 565 | 2.2% | 96 MB | 53 |
-| Mod, all enhancements | 2.0% | 53 | 18.2% | 482 | 34.4% | 1158 | 2.6% | 233 MB | 52 |
+| cnc-ddraw 7.1 | 100.0% | 3481 | 98.9% | 3428 | 97.7% | 3422 | 2.2% | 85 MB | 9 |
+| cnc-ddraw, `maxgameticks=60` | 99.2% | 3481 | 35.4% | 1254 | 33.6% | 1256 | 2.0% | 85 MB | 15 |
+| Mod, original look, `IdleCPU=0` | 100.0% | 3498 | 1.0% | 143 | 4.3% | 187 | 1.2% | 87 MB | 16 |
+| Mod, original look | 3.1% | 57 | 5.7% | 144 | 5.6% | 191 | 1.4% | 87 MB | 16 |
+| Mod, 60 fps | 1.6% | 53 | 5.2% | 211 | 9.6% | 310 | 1.5% | 87 MB | 50 |
+| Mod, 60 fps, 1920×1080 widescreen | 2.3% | 53 | 9.4% | 278 | 16.6% | 547 | 2.0% | 97 MB | 53 |
+| Mod, all enhancements | 0.8% | 55 | 11.5% | 369 | 20.9% | 663 | 2.7% | 231 MB | 52 |
 
-**Test setup:** Ryzen 5 5600, Radeon RX 9070 XT, Windows 11, 3840×2160 at 60 Hz. Every row uses the same Clone Campaigns 1.1 mission and the nearest filter, and shows the median of two runs.
+**Test setup:** Ryzen 5 5600, Radeon RX 9070 XT, Windows 11, 3840×2160 at 60 Hz. Every row uses the same Clone Campaigns 1.1 mission and the nearest filter, and shows the median of three runs.
 
 **Configurations**
 - **cnc-ddraw** uses its default settings, except for the scaling filter. Its default is bicubic, and it is set to nearest so that both show the same image. The second row also turns on its game speed limiter.
@@ -61,7 +61,7 @@ The scripts run the real game and take control of your mouse and screen while th
 
 ```bash
 cd tools/test
-python compare.py <folder with cnc-ddraw's ddraw.dll and ddraw.ini> 2   # compare with cnc-ddraw
+python compare.py <folder with cnc-ddraw's ddraw.dll and ddraw.ini> 3   # compare with cnc-ddraw
 python perf.py --dlls <folder with an older build> Enhancements.HDText=1 # compare two builds
 python profile.py scroll Enhancements.HDText=1                           # profile the game
 ```

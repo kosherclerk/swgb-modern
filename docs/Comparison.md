@@ -40,10 +40,10 @@ Here is the same mission at 4K. CPU usage is for a single core:
 
 | | CPU in menus | CPU in battle | FPS while scrolling |
 |---|---:|---:|---:|
-| cnc-ddraw 7.1 | 97% | 98% | 10 |
-| cnc-ddraw 7.1 with its game speed limiter | 100% | 34% | 15 |
-| SWGB Modern, original look | 3% | 4% | 16 |
-| SWGB Modern, widescreen at 60 fps | 2% | 10% | 53 |
+| cnc-ddraw 7.1 | 100% | 99% | 9 |
+| cnc-ddraw 7.1 with its game speed limiter | 99% | 35% | 15 |
+| SWGB Modern, original look | 3% | 6% | 16 |
+| SWGB Modern, widescreen at 60 fps | 2% | 9% | 53 |
 
 See [Performance](Performance.md) for the full results and test setup.
 
