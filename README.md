@@ -30,7 +30,7 @@ SWGB Modern works with the base game and Clone Campaigns, whether you have the G
 
 You need 64-bit Windows 10 or 11. The mod installs itself the first time you click Play. After that, you can also start the game from GOG Galaxy or Steam as usual.
 
-Your original game files are never modified. To remove the mod, click *Uninstall* in the launcher.
+The mod keeps a backup of every game file it replaces. To remove the mod and restore your files, click *Uninstall* in the launcher.
 
 <details>
 <summary>See the launcher</summary>

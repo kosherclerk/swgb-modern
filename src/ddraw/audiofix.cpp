@@ -97,9 +97,24 @@ MMRESULT WINAPI H_mixerSetControlDetails(HMIXEROBJ, LPMIXERCONTROLDETAILS d, DWO
     return MMSYSERR_NOERROR;
 }
 
+// The CD music, only timed for the log: the base game asks Windows' own CD functions,
+// which wait for the drive; the menus stand still meanwhile.
+MCIERROR (WINAPI* oMci)(MCIDEVICEID, UINT, DWORD_PTR, DWORD_PTR);
+MCIERROR WINAPI H_mciSendCommandA(MCIDEVICEID dev, UINT msg, DWORD_PTR flags, DWORD_PTR p) {
+    const DWORD t = GetTickCount();
+    const MCIERROR r = oMci(dev, msg, flags, p);
+    if (const DWORD ms = GetTickCount() - t; ms >= 20) LOG("CD music: command %04x took %lu ms, result %lu", msg, ms, r);
+    return r;
+}
+
 } // namespace
 
 void AudioFix::Install() {
+    if (LogEnabled())
+        for (const char* dll : {"WIN32.dll", "WINMM.dll"})
+            if (void* o = HookIAT(nullptr, dll, "mciSendCommandA", (void*)H_mciSendCommandA)) {
+                oMci = (decltype(oMci))o; LOG("CD music: commands timed (%s)", dll); break;
+            }
     if (!CfgBool("Fixes", "IsolateVolume", true)) return;
     // Clone Campaigns (GOG) imports winmm through GOG's "WIN32.dll" proxy.
     for (const char* dll : {"WIN32.dll", "WINMM.dll"}) {

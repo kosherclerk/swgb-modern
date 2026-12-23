@@ -7,7 +7,8 @@
 3. **Check for another `ddraw.dll`.** cnc-ddraw, dgVoodoo2 and similar tools use the same file name. *Install / Repair* puts the mod's files back and keeps a backup of whatever was there.
 4. **Playing Expanding Fronts?** Its *Window Mode* option must be off. The launcher warns you about this and can turn it off for you (*EF settings...*).
 5. **Does Windows offer to install DirectPlay?** Install it. The game needs this optional Windows feature. The launcher checks for it when you click Play and can install it for you.
-6. **The game runs in the background without a window?** The launcher notices this after about 25 seconds (90 for Expanding Fronts), saves details to its log and offers to end the game. Please report it (see below).
+6. **Clone Campaigns or Expanding Fronts runs in the background without a window?** GOG installers from around 2014 include an old `win32.dll` that can stop Windows 10 and 11 while they load the game. The launcher replaces it with a corrected copy when you click Play. *Uninstall* puts the original back.
+7. **Still no window?** The launcher notices this after about 25 seconds (90 for Expanding Fronts), saves details to its log and offers to end the game. Please report it (see below).
 
 ## The mod won't install
 

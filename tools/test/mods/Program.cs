@@ -11,6 +11,11 @@ string Snapshot(string dir) => string.Join("\n", Directory.EnumerateFileSystemEn
     .Select(p => File.Exists(p) ? $"{p} {new FileInfo(p).Length} {File.GetLastWriteTimeUtc(p).Ticks} {File.GetAttributes(p)}" : p));
 var quiet = new Progress<double>();
 
+if (args.Length == 2 && args[0] == "fix-music")      // a win32.dll, changed in place
+{
+    var made = CdMusicFile.Fixed(File.ReadAllBytes(args[1])); if (made != null) File.WriteAllBytes(args[1], made);
+    Console.WriteLine(made != null ? "changed" : "nothing to change"); return 0;
+}
 if (args.Length == 3)
 {
     var before = Snapshot(args[0]);
@@ -191,6 +196,21 @@ try
     Check("an empty one is found", ef.Conflicts(false) is [{ Stops: true }]);
     ef.Apply(EfPreset.Fix, false);
     Check("... and EF will make them again", !File.Exists(P("EF", "Data", "palette")) && ef.Conflicts(false).Count == 0);
+
+    // GOG's old win32.dll: names with a folder. Made from a Windows file that hands functions on to "api-ms-win-..."
+    var plain = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SystemX86), "kernel32.dll"));
+    var oldGog = (byte[])plain.Clone(); int renamed = 0;
+    for (int i = 0; (i = oldGog.AsSpan(i).IndexOf("\0api-ms-win-core"u8) is var n && n < 0 ? -1 : i + n) >= 0; i++) { @"system32\\"u8.CopyTo(oldGog.AsSpan(i + 1)); renamed++; }
+    Check("a good win32.dll is left alone", renamed > 3 && CdMusicFile.Fixed(plain) == null && CdMusicFile.Fixed(new byte[300]) == null);
+    var good = CdMusicFile.Fixed(oldGog);
+    Check("the folder is left out of the names", good != null && good.Length == oldGog.Length && CdMusicFile.Fixed(good) == null);
+    var gog = new Installer(P("Gog")); var music = P("Gog", "win32.dll"); Put(P("Gog", "battlegrounds_x1.exe"), [1]); Put(music, plain); gog.Install();
+    Check("installed with a good one", gog.State() == InstallState.Installed && File.ReadAllBytes(music).AsSpan().SequenceEqual(plain));
+    Put(music, oldGog); Check("the old one is noticed", gog.State() == InstallState.Outdated);
+    gog.Install(); gog.Install(); Check("... replaced", gog.State() == InstallState.Installed && File.ReadAllBytes(music).AsSpan().SequenceEqual(good));
+    gog.Uninstall(true); Check("... and put back when uninstalling", File.ReadAllBytes(music).AsSpan().SequenceEqual(oldGog));
+    gog.Install(); Put(music, plain); Check("GOG's update of the file is noticed", gog.State() == InstallState.Damaged);
+    gog.Install(); gog.Uninstall(true); Check("... and kept", File.ReadAllBytes(music).AsSpan().SequenceEqual(plain));
 
     // the launcher's log
     LauncherLog.Folder = P("Log");

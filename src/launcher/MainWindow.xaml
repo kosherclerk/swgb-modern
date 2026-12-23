@@ -318,7 +318,7 @@
               <Button Content="Reset settings" Click="Reset_Click"/>
             </StackPanel>
             <TextBlock Style="{StaticResource Section}" Text="ABOUT"/>
-            <TextBlock Style="{StaticResource Hint}" Text="SWGB Modern lets you play Star Wars: Galactic Battlegrounds on modern Windows with widescreen, smoother graphics and better sound. Your original game files are never changed, and you can uninstall the mod at any time. You need your own copy of the game. Not affiliated with Lucasfilm, LucasArts, Disney or GOG."/>
+            <TextBlock Style="{StaticResource Hint}" Text="SWGB Modern lets you play Star Wars: Galactic Battlegrounds on modern Windows with widescreen, smoother graphics and better sound. You can uninstall the mod at any time, and any files it replaced are restored. You need your own copy of the game. Not affiliated with Lucasfilm, LucasArts, Disney or GOG."/>
           </StackPanel>
         </ScrollViewer>
       </TabItem>

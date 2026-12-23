@@ -21,8 +21,8 @@ public sealed class Manifest
 
 /// <summary>
 /// Installs the embedded mod DLLs into the game folder. Nothing of the
-/// original game is modified: files the mod replaces (e.g. another ddraw.dll
-/// wrapper) are moved to SWGBModern\backup and restored on uninstall.
+/// original game is lost: files the mod replaces (e.g. another ddraw.dll
+/// wrapper, or see CdMusicFile) are moved to SWGBModern\backup and restored on uninstall.
 /// </summary>
 public sealed class Installer
 {
@@ -81,6 +81,7 @@ public sealed class Installer
             var p = Payload(f);
             if (p != null && (!m.Files.TryGetValue(f, out var h) || h != Sha(p))) return InstallState.Outdated;
         }
+        if (CdMusicFile.FixedIn(GameDir) != null) return InstallState.Outdated;
         return InstallState.Installed;
     }
 
@@ -101,6 +102,20 @@ public sealed class Installer
             }
             WriteWithRetry(target, data);
             m.Files[f] = Sha(data);
+        }
+        if (CdMusicFile.FixedIn(GameDir) is { } music)
+        {
+            var target = Path.Combine(GameDir, CdMusicFile.Name);
+            File.Copy(target, Path.Combine(BackupDir, CdMusicFile.Name), true);
+            if (!m.BackedUp.Contains(CdMusicFile.Name)) m.BackedUp.Add(CdMusicFile.Name);
+            SaveManifest(m);
+            WriteWithRetry(target, music);
+            m.Files[CdMusicFile.Name] = Sha(music);
+            LauncherLog.Write("replaced GOG's old win32.dll, which can stop the game while it loads; the original is in SWGBModern\\backup");
+        }
+        else if (m.Files.TryGetValue(CdMusicFile.Name, out var was) && ShaFile(Path.Combine(GameDir, CdMusicFile.Name)) != was)
+        {
+            m.Files.Remove(CdMusicFile.Name); m.BackedUp.Remove(CdMusicFile.Name);     // the player has a newer one now: it stays
         }
         var ini = Path.Combine(GameDir, IniName);
         if (!File.Exists(ini) && Payload(IniName) is { } defIni) File.WriteAllBytes(ini, defIni);
