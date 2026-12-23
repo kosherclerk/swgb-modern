@@ -73,23 +73,25 @@ public static class GameLocator
         }
         // Steam (app 356500): library folders
         var steam = Read(Registry.CurrentUser, @"Software\Valve\Steam", "SteamPath");
-        if (steam != null)
+        if (steam != null) foreach (var folder in SteamFolders(steam)) yield return folder;
+    }
+
+    /// <summary>Where the game is in each of Steam's libraries, whether it is there or not.</summary>
+    public static List<string> SteamFolders(string steam)
+    {
+        var libs = new List<string> { steam };
+        var vdf = Path.Combine(steam, "steamapps", "libraryfolders.vdf");
+        string[] lines = [];
+        try { if (File.Exists(vdf)) lines = File.ReadAllLines(vdf); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // Steam is writing it
+        foreach (var line in lines)
         {
-            var libs = new List<string> { steam };
-            var vdf = Path.Combine(steam, "steamapps", "libraryfolders.vdf");
-            string[] lines = [];
-            try { if (File.Exists(vdf)) lines = File.ReadAllLines(vdf); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // Steam is writing it
-            foreach (var line in lines)
-            {
-                var t = line.Trim();
-                if (!t.StartsWith("\"path\"", StringComparison.OrdinalIgnoreCase)) continue;
-                var parts = t.Split('"', StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length >= 3) libs.Add(parts[^1].Replace(@"\\", @"\"));
-            }
-            foreach (var lib in libs)
-                yield return Path.Combine(lib, "steamapps", "common", "STAR WARS - Galactic Battlegrounds Saga");
+            var t = line.Trim();
+            if (!t.StartsWith("\"path\"", StringComparison.OrdinalIgnoreCase)) continue;
+            var parts = t.Split('"', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 3) libs.Add(parts[^1].Replace(@"\\", @"\"));
         }
+        return libs.Select(lib => Path.Combine(lib, "steamapps", "common", "STAR WARS - Galactic Battlegrounds Saga")).ToList();
     }
 
     private static string? Read(RegistryKey root, string key, string value)

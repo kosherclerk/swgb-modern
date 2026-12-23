@@ -11,6 +11,15 @@ string Snapshot(string dir) => string.Join("\n", Directory.EnumerateFileSystemEn
     .Select(p => File.Exists(p) ? $"{p} {new FileInfo(p).Length} {File.GetLastWriteTimeUtc(p).Ticks} {File.GetAttributes(p)}" : p));
 var quiet = new Progress<double>();
 
+if (args.Length == 2 && args[0] == "install") { new Installer(args[1]).Install(); return 0; }
+if (args.Length == 2 && args[0] == "uninstall") { new Installer(args[1]).Uninstall(true); return 0; }
+if (args.Length == 2 && args[0] == "play")       // what Play does after its questions; ends the game again
+{
+    if (Installer.IsSteam(args[1])) Console.WriteLine($"Steam ready: {Steam.Ready()}");
+    using var started = GameStart.Start(args[1], false);
+    Console.WriteLine($"{started.ProcessName}: {await GameProcess.WaitForWindow(started, TimeSpan.FromSeconds(25))}");
+    await Task.Delay(1500); if (!started.HasExited) started.Kill(); return 0;
+}
 if (args.Length >= 2 && args[0] == "program")      // prints what the launcher starts instead of a program; for versions.py
 {
     Console.WriteLine(new Installer(Path.GetDirectoryName(args[1])!).Program(args[1], args.Contains("4gb"))); return 0;
@@ -92,7 +101,7 @@ try
         inst.Uninstall(true);
         Check("uninstalled: their DLL is back", Read(dd) == "theirs" && !File.Exists(P("Inst", "dsound.dll")));
         inst.Install(); File.Delete(man); inst.Install(); inst.Uninstall(true);
-        Check("a lost manifest: our own DLL is not kept as theirs", !Installer.IsOurs(dd) && !File.Exists(P("Inst", "dsound.dll")));
+        Check("a lost manifest: our own DLL is not kept as theirs", File.Exists(dd) && Read(dd) == "theirs" && !File.Exists(P("Inst", "dsound.dll")));
         Text(dd, "theirs"); inst.Install(); Text(dd, "another wrapper"); inst.Install(); inst.Uninstall(true);
         Check("another wrapper put over ours comes back too", File.Exists(dd) && Read(dd) == "another wrapper");
         inst.Install();
@@ -121,6 +130,8 @@ try
     var game = P("Game");
     foreach (var f in new[] { "Battlegrounds.exe", "battlegrounds_x1.exe", "language.dll" }) Text(Path.Combine(game, f), f);
     Put(P("Game", "Data", "genie_x1.dat"), Dat("VER 5.9")); Put(P("Game", "Data", "graphics.drs"), Drs(100));
+    Text(P("Game", "battlegrounds_x1.exe.manifest"), "ours"); Text(P("Game", "SWGBModern.Music", "win32.dll"), "ours"); Text(P("Game", "swgbm.dll"), "ours");
+    Text(P("Game", "battlegrounds_x1.swgbm.exe"), "ours"); Text(P("Game", "battlegrounds_x1.4gb.exe"), "ours");
     Text(P("Game", "Sound", "a.wav"), "original"); Text(P("Game", "SaveGame", "mine.gax"), "save"); Text(P("Game", "player.nf1"), "players");
     // SWGB Modern installed over somebody's own ddraw.dll
     Text(P("Game", "ddraw.dll"), "ours"); Text(P("Game", "SWGBModern", "backup", "ddraw.dll"), "theirs"); Text(P("Game", "SWGBModern", "big.bin"), "x"); Text(P("Game", "SWGBModern.ini"), "x");
@@ -135,6 +146,7 @@ try
     var s = ModLibrary.Inspect(P("Pack"))!;
     Check("finds the files inside the package", s.Files.Count == 2 && s.Target == "" && s.Runs == GameVariant.CloneCampaigns && s.Problems.Count == 0);
     var a = lib.Create(game, "First", s, s.Runs, quiet, default);
+    Check("the copied game has none of our files", !Directory.GetFileSystemEntries(a.Dir).Select(f => Path.GetFileName(f)).Any(f => f is "battlegrounds_x1.exe.manifest" or "SWGBModern.Music" or "swgbm.dll" || f.EndsWith(".swgbm.exe") || f.EndsWith(".4gb.exe")));
     Check("the mod has its own files", Read(Path.Combine(a.Dir, "Sound", "a.wav")) == "modded");
     Check("... and the game's", File.Exists(Path.Combine(a.Dir, "Data", "graphics.drs")) && Read(Path.Combine(a.Dir, "player.nf1")) == "players");
     Check("no saves, settings or files of this program", !File.Exists(Path.Combine(a.Dir, "SaveGame", "mine.gax")) && !Directory.Exists(Path.Combine(a.Dir, "SWGBModern")) && !File.Exists(Path.Combine(a.Dir, "SWGBModern.ini")));
@@ -221,9 +233,26 @@ try
     Check("old win32.dll: a copy with the corrected one", small.EndsWith("_x1.swgbm.exe") && Names(small, "swgbm.dll") && File.ReadAllBytes(small)[0x40 + 22] == 0x0F && File.ReadAllBytes(own).AsSpan().SequenceEqual(good));
     Check("... the 4 GB copy is made anew", gog.Program(x1, true) == big && Names(big, "swgbm.dll"));
     Check("... and no original is changed", Untouched() && gog.State() == InstallState.Installed);
+    string beside = x1 + ".manifest", folder = P("Gog", CdMusicFile.Assembly);
+    Check("... for a start without the launcher: a manifest and its folder", File.Exists(beside) && File.ReadAllBytes(Path.Combine(folder, "win32.dll")).AsSpan().SequenceEqual(good));
+    File.Delete(P("Gog", "SWGBModern", "manifest.json")); gog.Uninstall(true);
+    Check("... both are removed, also when the list of files is lost", !File.Exists(beside) && !Directory.Exists(folder));
+    Text(beside, "theirs"); gog.Install(); Check("... someone else's manifest stays", Read(beside) == "theirs" && !Directory.Exists(folder)); File.Delete(beside);
+    gog.Install(); Put(music, plain); gog.Install(); Check("... and with a good file they go", !File.Exists(beside) && !Directory.Exists(folder)); 
+    Text(beside, "theirs"); gog.Install(); gog.Uninstall(true); Check("... but not someone else's", Read(beside) == "theirs"); File.Delete(beside);
+    Put(music, oldGog); gog.Install(); gog.Program(x1, false); gog.Program(x1, true);
     gog.Uninstall(true);
     Check("... also after uninstalling, which removes the copies", Untouched() && !File.Exists(own) && !File.Exists(small) && !File.Exists(big));
-    Put(x1, Exe(".bind")); Check("Steam: always an exact copy", !Installer.IsSteam(small) && gog.Program(x1, true) == small && Installer.IsSteam(small) && File.ReadAllBytes(small).AsSpan().SequenceEqual(File.ReadAllBytes(x1))); Put(x1, program);
+    Put(x1, Exe(".bind")); Check("Steam: never the program itself", gog.Program(x1, false) == small); File.Delete(small); Check("Steam: always an exact copy", !Installer.IsSteam(small) && gog.Program(x1, true) == small && Installer.IsSteam(small) && File.ReadAllBytes(small).AsSpan().SequenceEqual(File.ReadAllBytes(x1))); Put(x1, program);
+
+    var twice = Exe(".text"); "WIN32.dll\0"u8.CopyTo(twice.AsSpan(900));
+    Check("a program that is not as expected is not renamed", !CdMusicFile.Rename(twice) && !CdMusicFile.Rename(new byte[300]));
+    foreach (var harm in new byte[][] { [], new byte[80], [.. new byte[0x3C], 0xFF, 0xFF, 0xFF, 0xFF, .. new byte[80]] }) { Put(P("Gog", "bad.exe"), harm); Check($"a damaged program ({harm.Length} bytes) is not Steam's", !Installer.IsSteam(P("Gog", "bad.exe"))); }
+
+    // the folder Steam uses, in its own and in another library
+    var steam = P("Steam"); Text(P("Steam", "steamapps", "libraryfolders.vdf"), "\"libraryfolders\"\n{\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"" + P("Lib two").Replace(@"\", @"\\") + "\"\n\t}\n}\n");
+    const string saga = "STAR WARS - Galactic Battlegrounds Saga";
+    Check("Steam's libraries", GameLocator.SteamFolders(steam).SequenceEqual([Path.Combine(steam, "steamapps", "common", saga), P("Lib two", "steamapps", "common", saga)]));
 
     // 2.0.4 replaced the old file
     void As204() { gog.Install(); var m = gog.LoadManifest()!; m.Files["win32.dll"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(good!)); m.BackedUp.Add("win32.dll"); Put(P("Gog", "SWGBModern", "backup", "win32.dll"), oldGog); Put(music, good!); Text(P("Gog", "SWGBModern", "manifest.json"), System.Text.Json.JsonSerializer.Serialize(m)); }

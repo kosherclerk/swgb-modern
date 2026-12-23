@@ -7,6 +7,8 @@
   name...  those with one of the words in their name or command: run.py fog tooltip
 --list shows the choice without running it, --free leaves out the tests that need
 the mouse and the screen, --single runs one test after another on the screen.
+--version=steam or gog-old: the game tests with the program of that version of the game
+(gamelib.as_version), without those for the screen and for Expanding Fronts.
 Several games run at once, most of them beside the visible screen (agent.cpp), each
 worker in a light copy of the game folders in ../_test_slots."""
 import os
@@ -58,7 +60,7 @@ eftests = [('Expanding Fronts: ' + n, game(*a)) for n, a in (
 everything = offline + nogame + ingame + eftests
 
 # which tests a source file needs (the first that fits); a file not listed here needs all of them
-NEEDS = [(r'src/launcher/Core/(Installer|CdMusic)', 'versions'), (r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/launcher\.ps1', ''),
+NEEDS = [(r'src/launcher/Core/(Installer|CdMusic|GameStart)', 'versions'), (r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/launcher\.ps1', ''),
          (r'ddraw/text(layer|overlay)', 'hdtext zoom zoomview dialog tooltip techtree'), (r'ddraw/effects', 'fog camera'),
          (r'ddraw/zoom', 'zoom zoomstart zoomview dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'techtree tooltip'),
          (r'ddraw/patches', 'camera fog zoom zoomview dialog tooltip techtree screens mouse autosave start menus'),
@@ -116,12 +118,22 @@ if not has_ef and any(t in eftests for t in chosen):
 SCREEN = ('mouse', 'screens', 'window', 'keys', 'renderers')
 on_screen = lambda t: os.path.splitext(os.path.basename(t[1][1]))[0] in SCREEN or 'software' in t[1]
 games = [t for t in chosen if t in ingame + eftests]
+version = next((a.split('=')[1] for a in sys.argv if a.startswith('--version=')), None)
+if version:
+    if version not in ('steam', 'gog-old'): sys.exit('no version ' + version)
+    if '--single' in sys.argv: sys.exit('--version needs the workers, without --single')
+    subprocess.run(['dotnet', 'build', '-v', 'q', os.path.join(here, 'mods')], stdout=subprocess.DEVNULL, check=True)
+    os.environ['SWGB_VERSION'] = version; sys.argv.append('--free')
+    chosen = games = [t for t in games if t not in eftests and 'versions.py' not in t[1][1]]
 if '--free' in sys.argv:
     left = [t for t in games if on_screen(t)]; games = [t for t in games if t not in left]
     if left: print('left out, they need the screen: ' + ', '.join(n for n, _ in left))
 if games:                                           # another program's fault otherwise, test after test
     sys.path.insert(0, here); import gamelib
-    if gamelib.running(): sys.exit('a game is running: close it first')
+    for _ in range(20):                             # that of the last run may still be closing
+        if not gamelib.running(): break
+        time.sleep(.5)
+    else: sys.exit('a game is running: close it first')
 
 
 def slot(n):

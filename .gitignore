@@ -1,5 +1,6 @@
 build/
 *.log
+__pycache__/
 src/launcher/**/bin/
 src/launcher/**/obj/
 src/launcher/Payload/

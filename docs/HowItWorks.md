@@ -65,8 +65,8 @@ The GOG and Steam versions have the same data and the same game code. The mod tr
 | Steam | The programs are encrypted until they start, and need Steam. Steam's setup makes Windows ask for administrator rights for them. | Starts Steam if needed, then an exact copy of the program with another name. The mod applies its changes once the program has unlocked itself. |
 
 - The copies are named `*.swgbm.exe`, or `*.4gb.exe` with the 4 GB option. *Uninstall* removes them.
-- The 4 GB option has no effect on the Steam version, because its copy protection doesn't accept a changed program.
-- With GOG's old version, Clone Campaigns only starts from the launcher.
+- The 4 GB option has no effect on the Steam version, because its copy protection doesn't accept a changed program. You don't lose much: with every enhancement on at 4K, a mission used about 1.3 of the 2 GB that the game has without it.
+- GOG's old version can also start from GOG Galaxy or a shortcut. The launcher adds `battlegrounds_x1.exe.manifest` and the folder `SWGBModern.Music` for this, and Windows then loads the corrected file. If you had tried to start the game before, restart Windows once.
 
 ## Safety
 

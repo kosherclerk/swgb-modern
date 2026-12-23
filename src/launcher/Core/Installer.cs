@@ -105,6 +105,7 @@ public sealed class Installer
             m.Files[f] = Sha(data);
         }
         GiveBackMusicFile(m);
+        RedirectMusicFile(m);
         var ini = Path.Combine(GameDir, IniName);
         if (!File.Exists(ini) && Payload(IniName) is { } defIni) File.WriteAllBytes(ini, defIni);
         m.Version = Version;
@@ -125,6 +126,7 @@ public sealed class Installer
             if (File.Exists(p) && (IsOurs(p) || ShaFile(p) == m.Files.GetValueOrDefault(f))) File.Delete(p);
         }
         foreach (var g in m.Generated) TryDelete(Path.Combine(GameDir, Path.GetFileName(g)));
+        RemoveRedirection(m);
         foreach (var b in PayloadFiles.Union(m.BackedUp))
         {
             var src = Path.Combine(BackupDir, Path.GetFileName(b));
@@ -164,6 +166,38 @@ public sealed class Installer
         SaveManifest(m);
     }
 
+    /// <summary>
+    /// For the game started without the launcher (GOG Galaxy, a shortcut): a manifest beside the
+    /// original program makes Windows load the corrected win32.dll from a folder of its own.
+    /// Windows remembers which programs have no manifest, so for one that was started before,
+    /// this works after the next restart. That is why the launcher uses a copy instead.
+    /// </summary>
+    private void RedirectMusicFile(Manifest m)
+    {
+        string exe = Path.Combine(GameDir, "battlegrounds_x1.exe"), manifest = exe + ".manifest", folder = Path.Combine(GameDir, CdMusicFile.Assembly);
+        if (CdMusicFile.FixedIn(GameDir) is not { } music || !File.Exists(exe)) { RemoveRedirection(m); return; }
+        var name = Path.GetFileName(manifest);
+        if (File.Exists(manifest) && !IsOurManifest(manifest)) return;
+        // The manifest last: without the folder it names, Windows would not start the program at all.
+        Directory.CreateDirectory(folder);
+        WriteWithRetry(Path.Combine(folder, CdMusicFile.Name), music);
+        File.WriteAllText(Path.Combine(folder, CdMusicFile.Assembly + ".manifest"), CdMusicFile.AssemblyManifest);
+        if (!m.Generated.Contains(name)) { m.Generated.Add(name); SaveManifest(m); }
+        File.WriteAllText(manifest, CdMusicFile.ProgramManifest);
+    }
+
+    // Known by its content, as our list of files can be lost: left alone without its folder it would stop the game.
+    private static bool IsOurManifest(string file) => File.ReadAllText(file).Contains(CdMusicFile.Assembly);
+
+    private void RemoveRedirection(Manifest m)
+    {
+        var file = Path.Combine(GameDir, "battlegrounds_x1.exe.manifest");
+        if (File.Exists(file) && IsOurManifest(file)) File.Delete(file);         // first; if that fails, the folder stays too
+        m.Generated.Remove(Path.GetFileName(file));
+        var folder = Path.Combine(GameDir, CdMusicFile.Assembly);
+        if (Directory.Exists(folder)) Directory.Delete(folder, true);
+    }
+
     /// <summary>A program of the Steam version: its last section restores the code when it starts.</summary>
     public static bool IsSteam(string exePath)
     {
@@ -176,7 +210,7 @@ public sealed class Installer
             r.BaseStream.Position = pe + 24 + optional + 40 * (sections - 1);
             return r.ReadBytes(6).AsSpan().SequenceEqual(".bind\0"u8);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException /* damaged file */) { return false; }
     }
 
     /// <summary>
@@ -184,11 +218,11 @@ public sealed class Installer
     /// different. The original is never changed.
     /// - fourGb: may use 4 GB of memory instead of 2 GB (a flag in the header).
     /// - GOG's old win32.dll: the copy loads a corrected one, see CdMusicFile.
-    /// - Steam: its setup makes Windows ask for administrator rights for programs with the
-    ///   original names, and Windows then does not let the launcher start them. The copy is
+    /// - Steam: its setup makes Windows ask for administrator rights for its programs under
+    ///   their original names, so the launcher cannot start those. The copy is
     ///   exact: with the 4 GB flag, Steam's protection ends the program.
     /// </summary>
-    public string Program(string exePath, bool fourGb, bool otherName = false)
+    public string Program(string exePath, bool fourGb)
     {
         var data = File.ReadAllBytes(exePath);
         var m = LoadManifest() ?? new Manifest();
@@ -198,7 +232,7 @@ public sealed class Installer
             if (!m.Generated.Contains(name)) { m.Generated.Add(name); SaveManifest(m); }
             if (ShaFile(path) != Sha(content)) WriteWithRetry(path, content);
         }
-        bool steam = IsSteam(exePath), copy = fourGb || otherName || steam;
+        bool steam = IsSteam(exePath), copy = fourGb || steam;
         fourGb &= !steam;
         if (!steam && CdMusicFile.FixedIn(GameDir) is { } music && CdMusicFile.Rename(data)) { Add(CdMusicFile.OwnName, music); copy = true; }
         if (!copy) return exePath;

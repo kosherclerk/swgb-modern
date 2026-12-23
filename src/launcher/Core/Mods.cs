@@ -143,8 +143,8 @@ public sealed class ModLibrary
     private static bool Skipped(string rel)
     {
         var top = rel.Split('\\')[0].ToLowerInvariant();
-        if (rel.Contains('\\')) return top is "swgbmodern" or "crashdumps" or "savegame" or "screenshots" or "logs" or "ailog";
-        return top.StartsWith("swgbmodern") || Installer.Copies.Any(top.EndsWith) || top == CdMusicFile.OwnName || top is "camera.csv" || top == RecordName;
+        if (rel.Contains('\\')) return top.StartsWith("swgbmodern") || top is "crashdumps" or "savegame" or "screenshots" or "logs" or "ailog";
+        return top.StartsWith("swgbmodern") || Installer.Copies.Any(top.EndsWith) || top == "battlegrounds_x1.exe.manifest" || top == CdMusicFile.OwnName || top is "camera.csv" || top == RecordName;
     }
 
     /// <summary>

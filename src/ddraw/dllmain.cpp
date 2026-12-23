@@ -85,7 +85,7 @@ HRESULT WINAPI DirectDrawCreate(GUID*, LPDIRECTDRAW* out, IUnknown*) {
     if (!crashInstalled) { crashInstalled = true; Crash::Install(); }
     if (!out) return DDERR_INVALIDPARAMS;
     *out = new DDraw();
-    LOG("DirectDrawCreate");
+    LOG("DirectDrawCreate%s", g_patched ? "" : ": the program's code was never recognized, it runs without the patches");
     return DD_OK;
 }
 

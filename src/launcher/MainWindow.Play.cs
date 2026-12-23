@@ -31,35 +31,10 @@ public partial class MainWindow
         if (!await NotRunning(selected) || !await DirectPlayReady()) return;
         if (!CheckEf(starting: true) || !TryInstall(silent: true)) return;
         await ConvertIntrosIfNeeded();
-        bool steam = Installer.IsSteam(selected.ExePath);
-        if (steam && !await SteamReady()) return;
-        var installer = new Installer(selected.Dir);
-        string exe = installer.Program(selected.ExePath, _vm.LargeAddressAware);
-        LauncherLog.Write(await Task.Run(() => GameProcess.Facts(exe)));
+        if (Installer.IsSteam(selected.ExePath) && !await SteamReady()) return;
         _vm.Status = $"Starting {selected.Name}...";
-        Process? Start(string program)
-        {
-            var start = new ProcessStartInfo(program)
-            {
-                WorkingDirectory = selected.Dir,
-                UseShellExecute = false,
-                // The game's own intro player does not work on modern Windows;
-                // the mod plays the intros itself ([Video] PlayIntro).
-                Arguments = "NOSTARTUP",
-            };
-            if (steam) Steam.Name(start);
-            return Process.Start(start);
-        }
-        Process? started;
-        try { started = Start(exe); }
-        catch (Win32Exception e) when (e.NativeErrorCode == 740 && exe == selected.ExePath)     // ERROR_ELEVATION_REQUIRED
-        {
-            // the setup of the Steam version does this to every copy of the game on the PC
-            LauncherLog.Write("Windows wants administrator rights for the original program: starting a copy");
-            started = Start(installer.Program(selected.ExePath, false, otherName: true));
-        }
-        using var game = started ?? throw new InvalidOperationException("Windows did not start the program.");
-        LauncherLog.Write($"started, process {game.Id}");
+        bool fourGb = _vm.LargeAddressAware;
+        using var game = await Task.Run(() => GameStart.Start(selected.ExePath, fourGb));
         try { AllowSetForegroundWindow(game.Id); } catch (InvalidOperationException) { }
         if (!await WindowIsThere(game, selected)) return;
         _vm.Status = $"Started {selected.Name}.";

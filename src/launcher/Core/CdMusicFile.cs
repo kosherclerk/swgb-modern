@@ -17,6 +17,13 @@ public static class CdMusicFile
     /// <summary>The corrected file. As long as the old name, which it replaces in the copy of the program; audiofix.cpp knows it too.</summary>
     public const string OwnName = "swgbm.dll";
 
+    /// <summary>The folder for the manifest beside the program, see Installer.RedirectMusicFile.</summary>
+    public const string Assembly = "SWGBModern.Music";
+    private const string Head = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<assembly xmlns=\"urn:schemas-microsoft-com:asm.v1\" manifestVersion=\"1.0\">";
+    private const string Identity = "<assemblyIdentity type=\"win32\" name=\"" + Assembly + "\" version=\"1.0.0.0\" processorArchitecture=\"x86\"/>";
+    public const string AssemblyManifest = Head + Identity + "<file name=\"" + Name + "\"/></assembly>\r\n";
+    public const string ProgramManifest = Head + "<dependency><dependentAssembly>" + Identity + "</dependentAssembly></dependency></assembly>\r\n";
+
     /// <summary>Makes a program load the corrected file. False if it does not name the old one exactly once.</summary>
     public static bool Rename(byte[] program)
     {

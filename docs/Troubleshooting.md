@@ -56,7 +56,7 @@ If the game crashed or got stuck, attach the latest file from the folder `crash 
 | `SWGBModern\logs` | `launcher.log`, the game's `SWGBModern.log` (if logging or diagnostics are on) and the one from the start before, crash dumps and captures |
 | `SWGBModern` | The logs folder, backups and converted videos |
 | `*.4gb.exe`, `*.swgbm.exe` | Copies of the game executable, if you use the 4 GB option or your version of the game [needs one](HowItWorks.md#game-versions) |
-| `swgbm.dll` | Corrected music file, only for GOG's old version |
+| `swgbm.dll`, `SWGBModern.Music`, `battlegrounds_x1.exe.manifest` | Corrected music file and what makes the game load it, only for GOG's old version |
 
 The launcher keeps its own settings in `%APPDATA%\SWGBModern`. Its log is there too until it has found the game, or if it can't write to the game folder.
 
