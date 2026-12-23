@@ -133,6 +133,8 @@ See [Troubleshooting](docs/Troubleshooting.md) for more.
 | [Rendering](docs/Rendering.md) | How a frame gets from the game to your screen |
 | [Color pipeline](docs/ColorPipeline.md) | Reverse engineering notes on the game's graphics |
 | [Building and testing](docs/Development.md) | For developers |
+| [Contributing](CONTRIBUTING.md) | How to help with the project |
+| [Security policy](SECURITY.md) | How to report a security problem privately |
 
 ## License
 
