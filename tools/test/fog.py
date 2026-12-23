@@ -42,7 +42,10 @@ with Session(exe=exe, ef={'Resolution Patch Enabled': 1}, dlls=sys.argv[1] if le
         time.sleep(.8)
         for k in keys: key(k, False)
         time.sleep(.2); key(0x72); time.sleep(.3)                                   # F3: paused, nothing else moves
-        pieces = view(); moved += bool(different(before, pieces))
+        for _ in range(8):                                                          # a bird was still flying
+            pieces = view(); time.sleep(.2)
+            if view().data == pieces.data: break
+        moved += bool(different(before, pieces))
         key(0x71); time.sleep(.8); key(0x1B); time.sleep(.6)                        # F2 and back: drawn anew
         cells = different(pieces, view()); worst = max(cells.values(), default=0)
         print('move %d: %d differing, at most %d in one place' % (i, sum(cells.values()), worst))
@@ -54,6 +57,10 @@ with Session(exe=exe, ef={'Resolution Patch Enabled': 1}, dlls=sys.argv[1] if le
     if checked:
         print(checked[-1])
         if not checked[-1].endswith(', 0 different'): bad.append('one-pass drawing differs from the engine')
+    shadows = [l.split('] ')[1] for l in s.log().splitlines() if 'shadow check:' in l]
+    if shadows:
+        print(shadows[-1])
+        if shadows[-1] != 'shadow check: 0 wrong': bad.append('the engine draws shadows twice')
     if not s.alive(): bad.append('the game ended')
 print('\n'.join(bad) if bad else 'ok')
 sys.exit(1 if bad else 0)

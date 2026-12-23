@@ -300,6 +300,34 @@ void Check(How how, uint32_t a1, uint32_t x, uint32_t y, uint32_t w, uint32_t h,
     }
 }
 
+// A shadow that starts behind one span, covers the next one and goes on after it,
+// drawn by the engine: every pixel must be darkened once (see FixShadows). Both ways,
+// as the mirrored one has its own code.
+void CheckShadows() {
+    uint32_t saved[64];
+    memcpy(saved, g_state, sizeof(saved));
+    Span spans[3] = {{&spans[1], 0, 0, 9}, {&spans[2], (uint32_t)(uintptr_t)&spans[0], 20, 29}, {nullptr, (uint32_t)(uintptr_t)&spans[1], 40, 49}};
+    Span *first = &spans[0], *last = &spans[2];
+    uint8_t shadow[256], pixels[64], *row = pixels;
+    for (int i = 0; i < 256; i++) shadow[i] = (uint8_t)(i + 1);
+    g_state[0] = (uint32_t)(uintptr_t)&row; g_state[0x04 / 4] = (uint32_t)(uintptr_t)&first; g_state[0x08 / 4] = (uint32_t)(uintptr_t)&last;
+    g_state[0x1C / 4] = (uint32_t)(uintptr_t)shadow;
+    g_clip[0] = g_clip[1] = g_clip[2] = 0; g_clip[3] = 63;
+    int wrong = 0;
+    for (int mirrored : {0, 1}) {
+        // the place of the commands, empty edges, then: skip to x 15 (mirrored: 35), a shadow 30 long, end
+        struct { uint32_t commands; uint16_t edges[2]; uint8_t row[8]; } sprite = {8, {0, 0}, {(uint8_t)((mirrored ? 28 : 15) << 2 | 1), 0x0B, 30, 0x0F}};
+        memset(pixels, 1, sizeof(pixels));
+        g_blit((uint32_t)(uintptr_t)&sprite, 0, 0, 64, 1, 0, 4, mirrored * 2);
+        for (int x = 0; x < 64; x++) {
+            const bool in = mirrored ? x >= 6 && x <= 35 : x >= 15 && x <= 44, shown = x <= 9 || (x >= 20 && x <= 29) || (x >= 40 && x <= 49);
+            wrong += pixels[x] != (in && shown ? 2 : 1);
+        }
+    }
+    memcpy(g_state, saved, sizeof(saved));
+    LOG("shadow check: %d wrong", wrong);
+}
+
 void __cdecl BlitHook(uint32_t a1, uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t a6, uint32_t a7, uint32_t flags) {
     const int right = (int)x + (int)w - 1;
     if (!*g_rowTable || !*g_spanTable || right < g_clip[2] || (int)x > g_clip[3]) { g_blit(a1, x, y, w, h, a6, a7, flags); return; }   // draws nothing
@@ -308,13 +336,37 @@ void __cdecl BlitHook(uint32_t a1, uint32_t x, uint32_t y, uint32_t w, uint32_t 
         UpdateDarkTable();
         if (g_darkValid) how = How::Dark;
     }
-    if (g_check) { Check(how, a1, x, y, w, h, a6, a7, flags); return; }
+    if (g_check) { static bool once = (CheckShadows(), true); (void)once; Check(how, a1, x, y, w, h, a6, a7, flags); return; }
     if (!(g_fast || how == How::Dark) || !Fast(how, a1, x, y, w, h, a6, a7, flags)) Original(how, a1, x, y, w, h, a6, a7, flags);
 }
 
 } // namespace
 
+// When only parts of the picture are drawn again, a shadow could get dark spots. In a
+// row with several spans, a run of pixels that starts behind the current span (+3Ch
+// in the state) looks for its span further on, but does not store it. If the run is
+// longer than that one, the engine starts over with the span after the stored one,
+// which is the same again. That does not matter for pixels, but a shadow is drawn
+// twice there. Both copies of the code (the second is for mirrored sprites) now store
+// the span, right before "mov [state+44h], start over".
+void FixShadows(uintptr_t blitter, uintptr_t blitState) {
+    int n = 0;
+    for (uintptr_t at : {blitter + 0x5D6, blitter + 0x1336}) {
+        const uint32_t next = (uint32_t)blitState + 0x44, span = (uint32_t)blitState + 0x3C;
+        uint8_t was[6] = {0xC7, 0x05}, *cave;
+        memcpy(was + 2, &next, 4);
+        if (!PatchCheck(at, was, sizeof(was)) || !(cave = ExecAlloc(21))) continue;
+        cave[0] = 0x89; cave[1] = 0x1D; memcpy(cave + 2, &span, 4);      // mov [state+3Ch],ebx
+        memcpy(cave + 6, (const void*)at, 10);
+        int32_t rel = (int32_t)(at + 10 - ((uintptr_t)cave + 21));
+        cave[16] = 0xE9; memcpy(cave + 17, &rel, 4);
+        n += PatchJump(at, cave, 10) ? 1 : 0;
+    }
+    LOG("shadows: %d of 2 places patched", n);
+}
+
 void Effects::InstallEngineHooks(uintptr_t blitter, uintptr_t blitState) {
+    FixShadows(blitter, blitState);
     g_enabled = CfgBool("Enhancements", "SmoothFog", false);
     g_fast = CfgBool("Fixes", "FastSprites", false);
     g_check = CfgBool("Debug", "SpriteCheck", false);
