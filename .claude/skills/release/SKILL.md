@@ -29,5 +29,6 @@ from the user's own request. If they gave no version number, propose one.
 7. Compare the asset's `digest` from `gh release view v<version> --json assets`
    with the `sha256sum` of the file checked in step 5.
 
-A published version is not replaced or deleted unless the user asks for exactly
-that: players may have it already. A mistake gets a new version.
+Releases are locked on GitHub: once published, the file and the tag of a version
+can't be changed, so check the draft before step 6. A mistake gets a new version.
+Don't delete a published version unless the user asks for exactly that.
