@@ -13,7 +13,7 @@ int main(int argc, char** argv) {
     auto t0 = std::chrono::steady_clock::now(); long n = 0;
     while (std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < seconds) {
         std::vector<SlpFrame> f(1 + rnd(2));
-        for (auto& x : f) { x.w = 1 + rnd(90); x.h = 1 + rnd(20); x.hx = x.hy = 0; x.px.resize(x.w * x.h); for (auto& p : x.px) p = rnd(4) ? (int16_t)rnd(256) : -1; }
+        for (auto& x : f) { x.w = 1 + rnd(90); x.h = 1 + rnd(20); x.hx = x.hy = 0; x.px.resize((size_t)x.w * x.h); for (auto& p : x.px) p = rnd(4) ? (int16_t)rnd(256) : -1; }
         std::string good = SlpEncode(f);
         std::vector<SlpFrame> back;
         if (!SlpDecode((const uint8_t*)good.data(), good.size(), back) || back.size() != f.size() || back[0].px != f[0].px) { printf("FAIL: a valid sprite does not survive encode + decode\n"); return 1; }
