@@ -2,14 +2,17 @@
 owner's e-mail address, user folders and access tokens.
 usage: check_personal.py --push       commits about to be pushed (from .githooks/pre-push)
        check_personal.py --since REF  commits since REF
-       check_personal.py FILE...      finished files, as ASCII and as UTF-16
+       check_personal.py FILE...      finished files, as ASCII and as UTF-16; the
+                                      launcher is unpacked, its files are compressed
        check_personal.py --test
 The names to look for come from this PC, so none of them is written here. Only the
 kind and the place of a find are printed."""
 import os
 import re
+import struct
 import subprocess
 import sys
+import zlib
 
 git = lambda *a: subprocess.run(['git', *a], capture_output=True, check=True).stdout
 PLACEHOLDER = rb'(?!(?:public|default|name|user|username|you|yourname|runneradmin)\b)'
@@ -31,8 +34,51 @@ def finds(data, rules):
     return sorted({(kind, data.count(b'\n', 0, m.start()) + 1) for kind, p in rules for m in re.finditer(p, data)})
 
 
+# .NET's mark in a single-file program; the 8 bytes before it say where the file list is
+BUNDLE = bytes.fromhex('8b1202b96a612038727b930214d7a03213f5b9e6efae3318ee3b2dce24b36aae')
+
+
+def unpack(data):
+    """name and content of every file in a single-file .NET program (list format 6)"""
+    mark = data.find(BUNDLE)
+    pos = struct.unpack_from('<q', data, mark - 8)[0] if mark >= 8 else 0
+    if not pos: return
+
+    def text():
+        nonlocal pos
+        size = shift = 0
+        while True:
+            b = data[pos]; pos += 1
+            size |= (b & 127) << shift; shift += 7
+            if b < 128: break
+        pos += size
+        return data[pos - size:pos].decode()
+
+    major, _, count = struct.unpack_from('<IIi', data, pos); pos += 12
+    if major != 6: raise ValueError('unknown list format %d' % major)
+    text(); pos += 40                                           # id; places of two of the files, flags
+    for _ in range(count):
+        start, size, packed = struct.unpack_from('<qqq', data, pos); pos += 25          # and one byte for the type
+        name = text()
+        content = zlib.decompress(data[start:start + packed], -15) if packed else data[start:start + size]
+        if len(content) != size: raise ValueError('%s is damaged' % name)
+        yield name, content
+
+
+def check_program(name, data, rules):
+    """a finished file and everything packed into it"""
+    out, count = check_file(name, data, rules), 0
+    try:
+        for inner, content in unpack(data):
+            out += check_file('%s, %s' % (name, inner), content, rules); count += 1
+    except (ValueError, IndexError, struct.error, zlib.error) as e: out.append('%s: could not be unpacked (%s)' % (name, e))
+    print('%s: searched%s' % (name, ', with %d files inside' % count if count else ''))
+    return out
+
+
 def check_file(name, data, rules):
-    return ['%s: %s' % (name, kind) for kind in sorted({k for d in (data, data[::2], data[1::2]) for k, _ in finds(d, rules)})]
+    wide = b'\n'.join(re.findall(rb'(?:[\x20-\x7e]\0){6,}', data)).replace(b'\0', b'')        # its UTF-16 texts
+    return ['%s: %s' % (name, kind) for kind in sorted({k for d in (data, wide) for k, _ in finds(d, rules)})]
 
 
 def check_commits(commits):
@@ -57,6 +103,13 @@ def test():
     ok = all(finds(b, ALWAYS + TEXT) for b in bad) and not any(finds(g, ALWAYS + TEXT) for g in good)
     wide = ('C:' + '\\Users\\' + 'Somebody').encode('utf-16-le')
     ok = ok and bool(check_file('x', b'\0' + wide, ALWAYS)) and bool(check_file('x', wide, ALWAYS))
+    ok = ok and not check_file('x', b''.join(b'%c_' % c for c in b'gh' + b'p_' + b'a' * 36), ALWAYS)       # not UTF-16
+    z = zlib.compressobj(wbits=-15); packed = z.compress(wide * 20) + z.flush()
+    entry = struct.pack('<qqqB', 40, len(wide) * 20, len(packed), 1) + b'\x05a.dll'
+    listed = struct.pack('<IIi', 6, 0, 1) + b'\x02id' + bytes(40) + entry
+    program = struct.pack('<q', 40 + len(packed)) + BUNDLE + packed + listed
+    ok = ok and not check_file('x', program, ALWAYS) and check_program('test program', program, ALWAYS) == ['test program, a.dll: user folder']
+    ok = ok and len(check_program('damaged program', program[:-20], ALWAYS)) == 1
     print('ok' if ok else 'FAIL'); return not ok
 
 
@@ -70,9 +123,9 @@ def main(args):
         found = check_commits(dict.fromkeys(commits))
     elif args[:1] == ['--since']:
         found = check_commits(git('rev-list', args[1] + '..HEAD').decode().split())
-    elif args: found = [f for a in args for f in check_file(a, open(a, 'rb').read(), own() + ALWAYS + BINARY)]
+    elif args: found = [f for a in args for f in check_program(a, open(a, 'rb').read(), own() + ALWAYS + BINARY)]
     else: sys.exit(__doc__)
-    if found: print('Personal data found, nothing was sent:\n  ' + '\n  '.join(found), file=sys.stderr)
+    if found: print(('Personal data found, nothing was sent:' if args[0] == '--push' else 'Found:') + '\n  ' + '\n  '.join(found), file=sys.stderr)
     return bool(found)
 
 
