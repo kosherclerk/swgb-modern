@@ -9,7 +9,7 @@
 using namespace swgbm;
 int main(int argc, char** argv) {
     double seconds = argc > 1 ? atof(argv[1]) : 10;
-    unsigned r = 1; auto rnd = [&](unsigned n) { r = r * 1664525u + 1013904223u; return (r >> 8) % n; };
+    unsigned r = argc > 2 ? strtoul(argv[2], nullptr, 10) : 1; printf("ok so far, seed %u\n", r); fflush(stdout); auto rnd = [&](unsigned n) { r = r * 1664525u + 1013904223u; return (r >> 8) % n; };
     auto t0 = std::chrono::steady_clock::now(); long n = 0;
     while (std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < seconds) {
         std::vector<SlpFrame> f(1 + rnd(2));

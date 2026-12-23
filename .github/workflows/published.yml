@@ -1,0 +1,65 @@
+# After a release is published: downloads it like a player, compares its checksum,
+# checks where it was built and starts it.
+name: Published release
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag, for example v2.0.2
+        type: string
+        required: true
+      origin:
+        description: Check where it was built (versions after 2.0.2)
+        type: boolean
+        default: true
+permissions:
+  contents: read
+  attestations: read
+
+jobs:
+  download:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download without signing in
+        run: |
+          mkdir download
+          curl -fsSL --retry 5 --retry-all-errors -o download/SWGBModern.exe "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/SWGBModern.exe"
+      - name: Checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          want=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" -q '.assets[] | select(.name == "SWGBModern.exe") | .digest')
+          have=sha256:$(sha256sum download/SWGBModern.exe | cut -d' ' -f1)
+          echo "$TAG: GitHub says $want, downloaded $have"
+          [ "$want" = "$have" ]
+      - name: The launcher offers this version
+        if: github.event_name == 'release' && !github.event.release.prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: '[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" -q .tag_name)" = "$TAG" ]'
+      - name: Built by this repository
+        if: github.event_name == 'release' || inputs.origin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh attestation verify download/SWGBModern.exe --repo "$GITHUB_REPOSITORY"
+      - name: Launcher
+        shell: pwsh
+        run: tools/test/launcher.ps1 download/SWGBModern.exe build/launcher
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: launcher
+          path: build/launcher
+          if-no-files-found: ignore
+          retention-days: 14

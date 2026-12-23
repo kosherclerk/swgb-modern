@@ -1,0 +1,15 @@
+# The checks with a long random test. The numbers are new every week, so it also
+# finds faults that were there before. A failure shows the seed that repeats it.
+name: Weekly
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  long:
+    uses: ./.github/workflows/checks.yml
+    with:
+      long: true

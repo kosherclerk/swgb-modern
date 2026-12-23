@@ -5,12 +5,17 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-  workflow_call:        # from release.yml
-    inputs:
+    inputs: &inputs
       package:
         description: Keep the built files
         type: boolean
         default: false
+      long:
+        description: 15 minutes of random calls that no run has made before, and fresh downloads
+        type: boolean
+        default: false
+  workflow_call:        # from release.yml and weekly.yml
+    inputs: *inputs
 permissions:
   contents: read
 concurrency:
@@ -19,8 +24,12 @@ concurrency:
 
 jobs:
   build:
-    runs-on: windows-2025
-    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022]        # close to Windows 11 and Windows 10
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -44,6 +53,7 @@ jobs:
           dotnet-version: 10.0.x
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: tools
+        if: ${{ !inputs.long }}
         with:
           path: build/tools
           key: tools-${{ env.LLVM_SHA256 }}-${{ env.GLSLANG_SHA256 }}
@@ -72,10 +82,27 @@ jobs:
         run: ./package.sh
       - name: Test
         run: python tools/test/run.py quick
-      - name: Random calls with sanitizers
-        run: tools/test/sanitize.sh
+      - name: Launcher
+        shell: pwsh
+        run: tools/test/launcher.ps1 dist/SWGBModern.exe build/launcher
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: inputs.package
+        if: always()
+        with:
+          name: launcher-${{ matrix.os }}
+          path: build/launcher
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Random calls with sanitizers
+        if: ${{ !inputs.long }}
+        run: tools/test/sanitize.sh
+      - name: Many random calls with sanitizers
+        if: inputs.long
+        run: |
+          seed=$((GITHUB_RUN_ID % 100000000 * 20 + ${{ strategy.job-index }} * 10))
+          tools/test/slpfuzz.sh 120 src/ddraw/slp.cpp $seed
+          tools/test/sanitize.sh 900 $seed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.package && matrix.os == 'windows-2025'
         with:
           name: package
           path: |
