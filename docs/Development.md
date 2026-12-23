@@ -37,6 +37,8 @@ python tools/test/run.py all --free   # leaves out the tests that need the mouse
 - windowed mode, desktop resolution changes and quitting during the intro
 - invalid settings, arrow keys, mouse lock and clean shutdown
 
+GitHub builds everything and runs `quick` for every push to `main` and every pull request (`.github/workflows/checks.yml`).
+
 ### Fuzzing
 
 ```bash
