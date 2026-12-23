@@ -12,7 +12,8 @@ int g_bw = 0, g_bh = 0;            // internal battlefield
 const int kPanel = 250;            // bottom panel height (1280x250 panel art)
 float g_zMin = 1, g_zMax = 1;
 float g_step = 1.1f;               // zoom factor per wheel notch
-bool g_detent = true;              // stop at 100% on the way through
+bool g_detent = true;              // stop at 100% and at the starting zoom on the way through
+float g_start = 1;                 // zoom in the first battle
 double g_holdUntil = 0;            // detent: notches before this time are ignored
 // The zoom is animated in log space (every notch looks the same size) with
 // time-based easing, independent of the frame rate.
@@ -41,11 +42,13 @@ void Zoom::Init() {
     g_zMax = std::max(100, std::min(200, CfgInt("Zoom", "MaxIn", 125))) / 100.0f;
     g_step = 1.0f + std::max(3, std::min(30, CfgInt("Zoom", "StepPct", 10))) / 100.0f;
     g_detent = CfgBool("Zoom", "SnapAt100", true);
+    g_start = std::max(g_zMin, std::min(g_zMax, CfgInt("Zoom", "Start", 100) / 100.0f));
     if (g_zMin >= 1.0f && g_zMax <= 1.0f) { g_on = false; return; }
     int bh = g_dh - kPanel;
     g_bw = std::max(g_dw, ((int)(g_dw / g_zMin + 0.5f) + 3) & ~3);
     g_bh = std::max(bh, ((int)(bh / g_zMin + 0.5f) + 1) & ~1);
     g_iw = g_bw;
+    g_target = g_start;                // the first menu puts it aside (SetMenu), the first battle brings it back
     g_ih = g_bh + kPanel;
     LOG("zoom: display %dx%d, game renders %dx%d (battlefield %dx%d), zoom %.0f%%-%.0f%%", g_dw, g_dh, g_iw, g_ih, g_bw, g_bh,
         g_zMin * 100, g_zMax * 100);
@@ -73,14 +76,18 @@ bool Zoom::OnWheel(int notches) {
     if (!g_on || !notches) return false;
     if (g_menu) return true;
     double now = Seconds();
-    if (now < g_holdUntil) return true;     // resting at 100%
+    if (now < g_holdUntil) return true;     // resting
     float from = g_target;
     float t = from * powf(g_step, (float)notches);
-    if (fabsf(t - 1.0f) < (g_step - 1.0f) * 0.4f) t = 1.0f;   // close to 100%: land on it
-    // detent: passing through 100% stops there; the next notch (after a short
-    // rest) continues
-    if (g_detent && from != 1.0f && (from - 1.0f) * (t - 1.0f) < 0) t = 1.0f;
-    if (g_detent && t == 1.0f && from != 1.0f) g_holdUntil = now + 0.25;
+    for (float rest : {1.0f, g_start})       // close to a resting point: land on it
+        if (fabsf(t / rest - 1.0f) < (g_step - 1.0f) * 0.4f) t = rest;
+    // detent: passing through a resting point stops there; the next notch (after
+    // a short rest) continues
+    for (float rest : {1.0f, g_start}) {
+        if (!g_detent || from == rest) continue;
+        if ((from - rest) * (t - rest) < 0) t = rest;
+        if (t == rest) g_holdUntil = now + 0.25;
+    }
     float nt = std::max(g_zMin, std::min(g_zMax, t));
     if (nt != g_target || notches) g_lastChange = now;
     g_target = nt;

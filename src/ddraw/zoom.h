@@ -14,8 +14,10 @@ namespace swgbm {
 // current zoom, and the panel 1:1 below it. Mouse positions are mapped the same
 // way (window.cpp), with the screen edges mapped to the internal edges so
 // edge-scrolling keeps working. The wheel moves the zoom between MaxOut and
-// MaxIn in StepPct steps, animated; with SnapAt100 it rests at 100% on the way
-// through. The zoomed battlefield is drawn with a pixel-art filter (crisp
+// MaxIn in StepPct steps, animated; with SnapAt100 it rests at 100% and at Start
+// on the way through. Start is the zoom in the first battle: with the picture
+// scaled up (1920x1080 on a 4K screen) and Start=50, the interface is large and
+// the battlefield as detailed as at 3840x2160. The zoomed battlefield is drawn with a pixel-art filter (crisp
 // texels, 1-pixel anti-aliased edges) at every zoom, so sharpness does not
 // change while zooming.
 namespace Zoom {

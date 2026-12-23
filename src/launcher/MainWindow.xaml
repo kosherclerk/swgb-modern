@@ -188,6 +188,10 @@
               <ComboBox Grid.Row="4" Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding PanelStyles}" SelectedValue="{Binding PanelStyle}"/>
             </Grid>
             <TextBlock Style="{StaticResource Hint}" Text="{Binding ResolutionSummary}"/>
+            <StackPanel Visibility="{Binding IsScaledResolution, Converter={StaticResource Vis}}">
+              <CheckBox Content="Scale only the interface and show more of the map" IsChecked="{Binding NativeMap}"/>
+              <TextBlock Style="{StaticResource Hint}" Text="For 1440p and 4K monitors with a scale above 1x. The panel is as large as the scale you chose, while the battlefield starts zoomed out to your monitor's own resolution, so units are smaller. You can zoom in with the mouse wheel. Turn on HD text to keep messages readable. Uses about as much CPU as playing at the native resolution."/>
+            </StackPanel>
             <TextBlock Style="{StaticResource Section}" Text="MOUSE WHEEL ZOOM"/>
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -197,7 +201,7 @@
               <TextBlock Grid.Row="1" Style="{StaticResource Label}" Text="Zoom in"/>
               <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding ZoomInChoices}" SelectedValue="{Binding ZoomIn}"
                        />
-              <CheckBox Grid.Row="2" Grid.Column="1" Content="Stop at 100% when zooming past it" IsChecked="{Binding ZoomSnap}"
+              <CheckBox Grid.Row="2" Grid.Column="1" Content="Stop at 100% and at the starting zoom when zooming past them" IsChecked="{Binding ZoomSnap}"
                        />
             </Grid>
             <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Text="Zoom the battlefield with the mouse wheel. Requires widescreen. While a menu or window is open, the wheel does nothing and the view is at 100%. Zooming out shows more of the map but uses more CPU."/>

@@ -122,6 +122,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private bool _zoomSnap = true;
     public bool ZoomSnap { get => _zoomSnap; set => Set(ref _zoomSnap, value); }
     // zoom is on when it can go either way from 100%
+    // The interface is as large as the scale says, the battlefield is drawn at the
+    // monitor's own resolution: the mod's zoom, starting zoomed out by the scale.
+    private bool _nativeMap;
+    public bool NativeMap { get => _nativeMap; set => Set(ref _nativeMap, value); }
+    private int StartZoom()
+    {
+        var (nw, _) = Native(); var (w, _) = EffectiveResolution();
+        return NativeMap && IsScaledResolution && w < nw ? Math.Max(40, (int)Math.Round(100.0 * w / nw)) : 100;
+    }
     public bool ZoomEnabled => ZoomOut != "100" || ZoomIn != "100";
     public ObservableCollection<SystemInfo.ScaleOption> ScaleChoices { get; } = new();
     public List<Choice> PanelStyles { get; } = new() { new("stretch", "Wide info panel"), new("center", "Original size, centered") };
@@ -382,6 +391,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         bool zoomOn = ini.GetBool("Zoom", "Enabled", false);
         ZoomOut = zoomOn ? Pick(ZoomChoices, ini.GetString("Zoom", "MaxOut", "70"), "100") : "100";
         ZoomIn = zoomOn ? Pick(ZoomInChoices, ini.GetString("Zoom", "MaxIn", "125"), "100") : "100";
+        NativeMap = zoomOn && ini.GetInt("Zoom", "Start", 100) < 100;
         ZoomSnap = ini.GetBool("Zoom", "SnapAt100", true);
         var mon = ini.GetString("Display", "Monitor", "");
         Monitor = Monitors.Any(m => m.Value == mon) ? mon : "";
@@ -464,8 +474,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ini.Set("Display", "GameHeight", widescreen ? h : 0);
         ini.Set("Fixes", "Widescreen", widescreen);
         ini.Set("Widescreen", "PanelStyle", PanelStyle);
-        ini.Set("Zoom", "Enabled", ZoomEnabled);
-        ini.Set("Zoom", "MaxOut", ZoomOut);
+        int start = StartZoom();
+        ini.Set("Zoom", "Enabled", ZoomEnabled || start < 100);
+        ini.Set("Zoom", "MaxOut", Math.Min(int.Parse(ZoomOut), start));
+        ini.Set("Zoom", "Start", start);
         ini.Set("Zoom", "MaxIn", ZoomIn);
         ini.Set("Zoom", "SnapAt100", ZoomSnap);
         ini.Set("Display", "Monitor", Monitor);

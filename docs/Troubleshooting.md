@@ -16,7 +16,7 @@ Windows protects `Program Files`. Run the launcher once as administrator, or mov
 | Problem | Fix |
 |---|---|
 | Pixels look uneven | You're using a fractional scale. Use the *Sharp* filter, or pick a scale marked *pixel-perfect*. |
-| Everything is too small | Pick a higher scale on the Display tab. |
+| Everything is too small | Pick a higher scale on the Display tab. To keep a wide view of the map, also turn on *Scale only the interface*. |
 | Black bars beside the menus | This is normal. The menus are 4:3 and are only scaled up. |
 | Text looks wrong or leaves traces behind | Turn off *HD text* to see if that's the cause, then please report it (see below). |
 | Movement isn't smooth | Set the game frame rate to 60 on the Fixes tab and turn on VSync on the Display tab. |

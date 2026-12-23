@@ -70,8 +70,11 @@ Changes to the filter, scaling, window mode, VSync and frame rate limit apply as
 | `Enabled` | `0` | Zoom the battlefield with the mouse wheel. Requires widescreen. |
 | `MaxOut` | `70` | How far you can zoom out, from 40 to 100 percent. Lower values show more of the map but use more CPU. |
 | `MaxIn` | `125` | How far you can zoom in, from 100 to 200 percent |
-| `SnapAt100` | `1` | Stop at 100% when zooming past it |
+| `Start` | `100` | Zoom at the start of a battle, in percent, between `MaxOut` and `MaxIn` |
+| `SnapAt100` | `1` | Stop at 100% and at `Start` when zooming past them |
 | `StepPct` | `10` | Zoom step per wheel notch, in percent |
+
+**A large interface with a detailed battlefield.** On a 4K monitor, set `GameWidth` and `GameHeight` to 1920 × 1080 and set `MaxOut` and `Start` to `50`. The interface is twice as large as at 3840 × 2160, but the battlefield shows just as much detail. In the launcher, this is *Scale only the interface and show more of the map* on the Display tab.
 
 Zoom only works while you play. When you open a menu or a window such as the objectives, the view goes to 100% and the wheel does nothing. Your zoom comes back when you close it. While you type a chat message, the view stays as it is.
 
