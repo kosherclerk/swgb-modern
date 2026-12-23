@@ -1,5 +1,7 @@
 # Contributing
 
+Please follow the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Reporting a bug
 
 Look at [Troubleshooting](docs/Troubleshooting.md) first. If that doesn't help, use the [bug report form](https://github.com/kosherclerk/swgb-modern/issues/new/choose). Report security problems [privately](SECURITY.md).
