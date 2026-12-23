@@ -47,6 +47,12 @@ double LastChange();   // QPC seconds of the last zoom change (indicator)
 // game frame <-> display coordinates (display = the DisplayW x DisplayH image)
 void GameToDisplay(float gx, float gy, float& dx, float& dy);
 void DisplayToGame(float dx, float dy, int& gx, int& gy);
+// The part of the internal battlefield the game has to draw: all of it while the
+// zoom moves, only what is shown once it has come to rest. Drawn(): the picture
+// on the screen has this part, the zoom may go that far.
+RECT Needed();
+void Drawn(const RECT& part);
+void Latch();                      // the presenter took that picture
 // source rectangle of the battlefield for the current zoom (game pixels)
 void BattlefieldSource(float& x, float& y, float& w, float& h);
 // the two regions (battlefield, panel) for a viewport showing the display image

@@ -427,6 +427,12 @@ HRESULT DDSurface::Blt(LPRECT dstRect, LPDIRECTDRAWSURFACE srcI, LPRECT srcRect,
     auto* src = (DDSurface*)srcI;
     RECT d = dstRect ? *dstRect : RECT{0, 0, w_, h_};
     const std::vector<int>* exactRows = nullptr;   // screen blits: the rows that changed
+    // Genie does not page-flip: it composes into an offscreen surface and blits
+    // it to the primary. A blit covering most of the primary is a frame
+    // boundary, treated like Flip() for pacing.
+    const bool frame = IsPrimary() && (int64_t)(d.right - d.left) * (d.bottom - d.top) * 2 >= (int64_t)w_ * h_;
+    if (IsPrimary()) Patches::TrackScreen();       // dialogs are copied on their own
+    if (frame && src && src != this) Patches::BeforePicture();
     {
         Lock_ l;
         if (src != this || (flags & DDBLT_COLORFILL)) FlushShift();
@@ -457,6 +463,7 @@ HRESULT DDSurface::Blt(LPRECT dstRect, LPDIRECTDRAWSURFACE srcI, LPRECT srcRect,
                 // texts go to the text layer instead (HD text, zoom)
                 bool patched = TextOverlay::Prepare(src, d, s, w_, h_);
                 exactRows = &CopyToScreen(bits_, pitch_, d, src->bits_, src->pitch_, s, patched);
+                if (frame) Patches::PictureCopied();   // under the lock: SnapshotPrimary takes both together
             }
             else {
                 // texts drawn elsewhere move along with 1:1 copies (text layer)
@@ -469,12 +476,7 @@ HRESULT DDSurface::Blt(LPRECT dstRect, LPDIRECTDRAWSURFACE srcI, LPRECT srcRect,
             return DDERR_INVALIDPARAMS;
         }
     }
-    // Genie does not page-flip: it composes into an offscreen surface and blits
-    // it to the primary. A blit covering most of the primary is a frame
-    // boundary, treated like Flip() for pacing.
     if (IsPrimary()) {
-        bool frame = (int64_t)(d.right - d.left) * (d.bottom - d.top) * 2 >= (int64_t)w_ * h_;
-        Patches::TrackScreen();   // dialogs are copied on their own
         if (frame) Patches::TraceCamera();
         if (exactRows) { if (!exactRows->empty()) MarkPrimaryRows(*exactRows, h_); }
         else MarkPrimaryDirty(d.top, d.bottom, false);
@@ -681,6 +683,7 @@ bool SnapshotPrimary(Frame& out) {
     DDSurface* p = st.primary;
     if (!p || !p->bits_) return false;
     TextOverlay::Latch();   // the texts of exactly this picture
+    Zoom::Latch();
     bool resized = out.width != p->w_ || out.height != p->h_;
     out.width = p->w_;
     out.height = p->h_;

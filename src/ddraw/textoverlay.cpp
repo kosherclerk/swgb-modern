@@ -849,6 +849,25 @@ void TextOverlay::Shift(const DDSurface* s, const RECT& d, int dx, int dy) {
     }
 }
 
+void TextOverlay::Wipe(DDSurface* s, const RECT& all, const RECT& part) {
+    Guard g;
+    // a colour that no text has: black would look like the outlines still being there
+    bool used[256] = {};
+    for (const Item& it : g_items) used[it.look->d.ink & 255] = true;
+    const int blank = (int)(std::find(used, used + 255, false) - used);
+    for (const Item& it : g_items) {
+        if (it.surf != s) continue;
+        const int x0 = std::max<int>(it.x, all.left), x1 = std::min<int>(it.x + it.w, all.right);
+        for (int y = std::max<int>(it.y, all.top); y < std::min<int>(it.y + it.h, all.bottom); y++) {
+            uint8_t* row = s->bits_ + (size_t)y * s->pitch_;
+            const bool beside = y >= part.top && y < part.bottom;
+            const int a = beside ? std::min<int>(x1, part.left) : x1, b = beside ? std::max<int>(x0, part.right) : x1;
+            if (a > x0) memset(row + x0, blank, a - x0);
+            if (x1 > b) memset(row + b, blank, x1 - b);
+        }
+    }
+}
+
 void TextOverlay::Forget(const DDSurface* s) {
     Guard g;
     g_items.erase(std::remove_if(g_items.begin(), g_items.end(), [&](const Item& o) { return o.surf == s; }), g_items.end());

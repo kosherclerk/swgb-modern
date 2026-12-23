@@ -1,0 +1,65 @@
+"""The game draws only the visible part of the battlefield once the zoom rests.
+The same steps in two games, one with [Debug] DrawAll=1: every picture of the
+battlefield must be the same in both. usage: zoomview.py [program] [HD text 0|1]"""
+import sys
+from gamelib import *
+
+exe = program()
+hd = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+K = SH / 1080
+
+
+def at(x, y): return int(x * K), int(y * K)
+
+
+def steps(s):
+    s.campaign()
+    key(0x72)                                                   # F3: nothing moves by itself
+    move(*at(960, 60)); time.sleep(2); yield 'still'
+    key(0x73); time.sleep(.6); yield 'score'                    # F4
+    key(0x73); time.sleep(.6); yield 'score off'
+    move(*at(1650, 975)); time.sleep(1.3); yield 'tooltip'
+    move(*at(960, 60)); time.sleep(.6); yield 'tooltip gone'
+    for n in range(3): wheel(-1); time.sleep(.3)
+    time.sleep(.5); yield 'zoomed out'
+    time.sleep(1.8); yield 'zoomed out, at rest'
+    click(*at(1545, 955)); move(*at(960, 60)); time.sleep(.6); yield 'other place'
+    key(0x73); time.sleep(.6); yield 'score, zoomed out'
+    for n in range(6): wheel(1); time.sleep(.3)
+    time.sleep(2.2); yield 'closer'
+    for n in range(8): wheel(-1); time.sleep(.3)
+    time.sleep(.8); yield 'furthest'
+    key(0x73); time.sleep(2); yield 'furthest, at rest'
+
+
+def differing(a, b):
+    p, q = memoryview(a.data).cast('I'), memoryview(b.data).cast('I')
+    return sum(1 for x, y in zip(p, q) if (x ^ y) & 0xFFFFFF)
+
+
+def few(n, a): return n < len(a.data) / 4 / 2000
+
+
+def run(like=None, **more):
+    """the pictures; None if the first is not the one in `like`: paused at another moment"""
+    with Session(exe=exe, Zoom__Enabled=1, Enhancements__HDText=hd, **more) as s:
+        out = []
+        for name in steps(s):
+            out.append((name, grab(0, 0, SW, int(828 * K))))
+            if like and len(out) == 1 and not few(differing(like, out[0][1]), like): return None
+        if 'map view: ok' not in s.log(): sys.exit('FAIL  the map view was not found')
+        if not s.alive(): sys.exit('FAIL  the game closed')
+        return out
+
+
+part = run()
+whole = next(filter(None, (run(part[0][1], Debug__DrawAll=1) for _ in range(4))), None)
+if not whole: sys.exit('FAIL  the still picture differs in 4 of 4 games')
+bad = 0
+for (name, a), (_, b) in zip(part, whole):
+    n = differing(a, b)
+    ok = few(n, a)
+    bad += not ok
+    print('%-4s %-20s %d of %d pixels differ' % ('ok' if ok else 'FAIL', name, n, len(a.data) // 4))
+    if n: a.save('zoomview_%s_1.png' % name); b.save('zoomview_%s_2.png' % name)
+sys.exit(1 if bad else 0)

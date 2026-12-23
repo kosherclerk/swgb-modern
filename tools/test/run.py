@@ -31,6 +31,7 @@ offline = [('text layer, screens like the game', script('textlayer.sh', 500, 2, 
 # no game either, but only when a part of the DLLs is tested: small windows, and all cores for half a minute
 nogame = [('random calls with sanitizers', script('sanitize.sh')), ('Vulkan validation', script('vkcheck.sh'))]
 ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', game('camera.py', 1)), ('camera, 120 Hz', game('camera.py', 1, 'auto', 120)), ('zoom', game('zoom.py', 0)), ('zoom with HD text', game('zoom.py', 1)), ('battle that starts zoomed out', game('zoomstart.py')),
+          ('only the visible part is drawn', game('zoomview.py', 1)), ('only the visible part is drawn, base game', game('zoomview.py', 'Battlegrounds.exe', 0)),
           ('smooth fog while scrolling', game('fog.py')), ('smooth fog while scrolling, base game', game('fog.py', 'Battlegrounds.exe')), ('HD text: databank, cards, scores', game('hdtext.py')), ('zoom and menus', game('dialog.py')),
           ('tooltip while zoomed', game('tooltip.py')), ('tooltip while zoomed, base game', game('tooltip.py', 'Battlegrounds.exe', 0)),
           ('technology tree, 1440 lines', game('techtree.py', 1, 1440)),
@@ -48,15 +49,16 @@ ef = 'battlegrounds_x2.exe'
 has_ef = os.path.exists(os.path.join(os.environ.get('SWGB_GAME') or os.path.join(here, '..', '..', '..', '_test_ef', 'Game'), ef))
 eftests = [('Expanding Fronts: ' + n, game(*a)) for n, a in (
     ('smooth fog', ('fog.py', ef)), ('zoom', ('zoom.py', ef, 0)), ('zoom with HD text', ('zoom.py', ef, 1)), ('zoom and menus', ('dialog.py', ef)), ('battle that starts zoomed out', ('zoomstart.py', ef)),
+    ('only the visible part is drawn', ('zoomview.py', ef, 1)),
     ('tooltip while zoomed', ('tooltip.py', ef)), ('technology tree', ('techtree.py', ef, 1)), ('HD text', ('hdtext.py', ef)),
     ('focus and screens', ('screens.py', ef, 1)), ('mouse lock', ('mouse.py', ef)), ('menus without freezes', ('menus.py', ef)), ('autosave', ('autosave.py', ef)))]
 everything = offline + nogame + ingame + eftests
 
 # which tests a source file needs (the first that fits); a file not listed here needs all of them
 NEEDS = [(r'src/launcher/|docs/|\.md$|^\.|package\.sh', ''),
-         (r'ddraw/text(layer|overlay)', 'hdtext zoom dialog tooltip techtree'), (r'ddraw/effects', 'fog camera'),
-         (r'ddraw/zoom', 'zoom zoomstart dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'techtree tooltip'),
-         (r'ddraw/patches', 'camera fog zoom dialog tooltip techtree screens mouse autosave'),
+         (r'ddraw/text(layer|overlay)', 'hdtext zoom zoomview dialog tooltip techtree'), (r'ddraw/effects', 'fog camera'),
+         (r'ddraw/zoom', 'zoom zoomstart zoomview dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'techtree tooltip'),
+         (r'ddraw/patches', 'camera fog zoom zoomview dialog tooltip techtree screens mouse autosave'),
          (r'ddraw/(presenter|backends/)|shaders', 'vkcheck partial renderers safestart'), (r'ddraw/window', 'keys mouse screens window dialog'),
          (r'ddraw/(audiofix|netfix)|src/dsound/', 'sanitize menus'), (r'ddraw/video', 'window'),
          (r'ddraw/(capture|diag|crash)', 'sanitize renderers')]

@@ -52,6 +52,10 @@ void Record(DDSurface* s, int x, int y, int w, int h, const uint8_t* before, con
 // game's own was left out: it is drawn with them, wherever they are shown.
 void SetBox(const RECT& box);
 void Forget(const DDSurface* s);   // the surface is being destroyed
+// The game is about to draw the battlefield `all`, but only inside `part` (zoom).
+// Around it, the texts of the last picture are taken off here, as the game does
+// inside: it draws those that are still wanted again in every picture.
+void Wipe(DDSurface* s, const RECT& all, const RECT& part);
 // 1:1 copy src(s) -> dst(d) between surfaces: texts move along. Begin before
 // the copy, End after it.
 bool TransferBegin(const DDSurface* src, DDSurface* dst, const RECT& d, const RECT& s, bool keyed, int keyLo, int keyHi);

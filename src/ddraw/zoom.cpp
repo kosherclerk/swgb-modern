@@ -21,6 +21,8 @@ volatile float g_z = 1, g_target = 1;
 bool g_menu = false;               // see SetMenu
 float g_kept = 1;                  // the player's zoom while a menu is open
 double g_lastAnim = 0;
+volatile float g_zCopied = 0;      // how far out the game's last picture reaches (Zoom::Drawn)
+volatile float g_zDrawn = 0;       // the same for the picture being presented
 double g_lastChange = -100;
 
 double Seconds() {
@@ -106,12 +108,31 @@ bool Zoom::Animate() {
     lz += (lt - lz) * (float)(1.0 - exp(-dt / 0.065));
     z = expf(lz);
     if (fabsf(z - t) < 0.0015f) z = t;
+    z = std::max(z, std::min((float)g_z, (float)g_zDrawn));   // not further than the game has drawn
     g_z = z;
     return true;
 }
 
 double Zoom::LastChange() { return g_lastChange; }
 bool Zoom::Animating() { return g_on && g_z != g_target; }
+
+RECT Zoom::Needed() {
+    const RECT all = {0, 0, g_bw, g_bh};
+    // in a menu the zoom goes to 100% only for a while
+    if (!g_on || g_menu || g_z != g_target || Seconds() - g_lastChange < 1.5) return all;
+    // Two pixels more on each side for the smoothing filters. Even sizes and
+    // offsets keep the middle, where the camera is, on the same pixel.
+    const int x = std::max(0, (int)((g_bw - g_dw / g_z) * 0.5f) - 2) & ~7;
+    const int y = std::max(0, (int)((g_bh - (g_dh - kPanel) / g_z) * 0.5f) - 2) & ~1;
+    return {x, y, g_bw - x, g_bh - y};
+}
+
+void Zoom::Drawn(const RECT& part) {
+    if (part.left <= 0 && part.top <= 0) { g_zCopied = 0; return; }   // counts from Latch() on
+    g_zDrawn = g_zCopied = std::max((float)g_dw / (part.right - part.left), (float)(g_dh - kPanel) / (part.bottom - part.top));
+}
+
+void Zoom::Latch() { g_zDrawn = (float)g_zCopied; }
 
 void Zoom::BattlefieldSource(float& x, float& y, float& w, float& h) {
     float z = Current();

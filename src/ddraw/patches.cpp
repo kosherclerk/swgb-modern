@@ -82,12 +82,13 @@ struct ExeLayout {
     uintptr_t autoSave;                    // game update: "cmp [autosave on],ebx", see ApplyAutoSave
     uintptr_t techTree;                    // technology tree: first "cmp height,768"
     uintptr_t textPanel, textPanelBack;    // text panel: draw(), and the part of it that draws the background
+    uintptr_t mapView;                     // table of the virtual functions of a battle's map view
     uint32_t layoutTableId;                // "Resolution Specific Rects" table
     std::vector<ImmSite> sites;            // 1280x1024 mode identification
 };
 
 const ExeLayout kCloneCampaigns = {
-    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x77fdb4, 0x5efa13, 0x463922, 0x4d2a40, 0x4d2b40, 53290,
+    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x77fdb4, 0x5efa13, 0x463922, 0x4d2a40, 0x4d2b40, 0x6691a4, 53290,
     {
         {0x45a364, 0x500, 'W'},                          // in-game mode select from config
         {0x45acb9, 0x500, 'W'}, {0x45acbe, 0x400, 'H'},  // options screen apply
@@ -101,7 +102,7 @@ const ExeLayout kCloneCampaigns = {
     }};
 
 const ExeLayout kBaseGame = {
-    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x77d704, 0x5ebcb3, 0x462ef2, 0x4d2540, 0x4d2640, 50006,
+    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x77d704, 0x5ebcb3, 0x462ef2, 0x4d2540, 0x4d2640, 0x6660c8, 50006,
     {
         {0x459a04, 0x500, 'W'},
         {0x45a359, 0x500, 'W'}, {0x45a35e, 0x400, 'H'},
@@ -416,6 +417,137 @@ void ApplyTooltip(const ExeLayout& L) {
     LOG("tooltip box: %s", g_panelDraw ? "ok" : "skipped");
 }
 
+// The map view draws again only what differs from the last picture. For that it
+// keeps the objects of this and of the last picture in two lists (+354h, +358h) and
+// compares them, 66 bytes from +0Ch on. Not all of that is set: pictures leave out
+// +40h (a colour table, used with +44h), the areas of texts everything from +40h on,
+// and it stays as malloc left it. With anything but zeros there no two objects are
+// equal, and all are drawn again in every picture. Large blocks come zeroed from
+// Windows, small or reused ones do not: a small view, or a second mission. So the
+// last 23h bytes of all objects are cleared when everything is drawn again anyway
+// (+146h is 0) and the lists are not compared; a list that has grown asks for that.
+// List: +0 blocks, +4 their sizes in objects of 50h bytes, +8 number of blocks.
+void ClearObjects(uint8_t* view) {
+    static int known = 0;
+    uint8_t* const* blocks[2];
+    const int* sizes[2];
+    int count[2];
+    for (int i : {0, 1}) {
+        const uint8_t* list;
+        memcpy(&list, view + 0x354 + 4 * i, 4);
+        if (!list) return;
+        memcpy(&blocks[i], list, 4); memcpy(&sizes[i], list + 4, 4); memcpy(&count[i], list + 8, 4);
+    }
+    if (count[0] + count[1] != known) view[0x146] = 0;
+    if (view[0x146]) return;
+    known = count[0] + count[1];
+    for (int i : {0, 1})
+        for (int k = 0; k < count[i]; k++)
+            for (int j = 0; j < sizes[i][k]; j++) memset(blocks[i][k] + j * 0x50 + 0x2D, 0, 0x23);
+}
+
+// While zooming is possible, the battlefield is larger than what is shown at
+// 100%. Once the zoom has come to rest, the game draws only the part that is
+// shown: the map view is made smaller around its middle, where the camera is, so
+// the picture stays the same. This is the engine's own way to place a panel, called
+// right before the view is drawn; the view then draws itself anew.
+// Panel: +0Ch x, y, width, height; +20h draw area (+3Ch its surface); +24h left,
+// top, right, bottom of the part to update: other panels that reach into it are
+// drawn again after the view. It keeps the full size, for the texts at the edges of
+// the battlefield. +146h: 0 when everything has to be drawn again. Virtual
+// functions: +0 delete, +0Ch place(x, y, width, height), +2Ch redraw(2: all of it,
+// also sets +146h), +3Ch draw().
+typedef void(__fastcall* PlaceFn)(uint8_t* panel, void* edx, int x, int y, int w, int h);
+typedef void*(__fastcall* DeleteFn)(uint8_t* panel, void* edx, int flags);
+typedef void(__fastcall* RedrawFn)(uint8_t* panel, void* edx, int how);
+PanelFn g_viewDraw = nullptr;
+DeleteFn g_viewDelete = nullptr;
+uint8_t* g_view = nullptr;             // the view drawn last, while it exists
+bool g_wholeDrawn = false;             // the next picture has the whole battlefield again
+
+// Where the view is and where it should be. False: not in the middle of the
+// battlefield, so neither as it was made nor as it was left here.
+bool ViewPlace(const uint8_t* view, RECT& all, RECT& now, RECT& need) {
+    static const bool drawAll = CfgBool("Debug", "DrawAll", false);   // for tests: as if the zoom never rested
+    all = {0, 0, Zoom::InternalW(), Zoom::InternalH() - Zoom::PanelH()};
+    need = drawAll ? all : Zoom::Needed();
+    int r[4];
+    memcpy(r, view + 0x0C, sizeof(r));
+    now = {r[0], r[1], r[0] + r[2], r[1] + r[3]};
+    return now.left >= 0 && now.top >= 0 && now.left + now.right == all.right && now.top + now.bottom == all.bottom;
+}
+
+void PlaceView(uint8_t* view) {
+    RECT all, now, need;
+    if (!ViewPlace(view, all, now, need)) return;
+    g_wholeDrawn = EqualRect(&need, &all);   // each time: a new battle starts with a new view
+    if (!EqualRect(&now, &need)) {
+        if (!g_wholeDrawn) Zoom::Drawn(need);
+        PlaceFn place;
+        memcpy(&place, *(uint8_t**)view + 0x0C, sizeof(place));
+        place(view, nullptr, need.left, need.top, need.right - need.left, need.bottom - need.top);
+        const int edges[4] = {0, 0, (int)all.right - 1, (int)all.bottom - 1};
+        memcpy(view + 0x24, edges, sizeof(edges));
+        now = need;
+    }
+    DDSurface* target = nullptr;
+    const uint8_t* area;
+    memcpy(&area, view + 0x20, sizeof(area));
+    if (area) memcpy(&target, area + 0x3C, sizeof(target));
+    if (!target || EqualRect(&now, &all)) return;
+    TextOverlay::Wipe(target, all, now);
+}
+
+void __fastcall ViewDrawHook(uint8_t* view, void* edx) {
+    g_view = view;
+    if (Zoom::On()) PlaceView(view);
+    ClearObjects(view);
+    g_viewDraw(view, edx);
+}
+
+void* __fastcall ViewDeleteHook(uint8_t* view, void* edx, int flags) {
+    if (view == g_view) g_view = nullptr;
+    return g_viewDelete(view, edx, flags);
+}
+
+// Under some windows (objectives) the engine draws nothing of the battle, so the zoom
+// could not go to 100%. The screen and the window on it are then painted once more,
+// the way the engine does it: +2Ch redraw(2), then +60h, which draws a panel and all
+// panels on it if redraw was set. Called before the engine's picture is copied.
+void PaintUnderDialog() {
+    static bool busy = false;
+    const char *name = ScreenName(), *dialog = DialogName();
+    RECT all, now, need;
+    if (busy || !g_view || !Zoom::On() || !name || !dialog || strcmp(name, "Game Screen") != 0) return;
+    if (!ViewPlace(g_view, all, now, need) || EqualRect(&now, &need)) return;
+    busy = true;
+    for (int field : {0x10, 0x1C}) {
+        uint8_t* panel;
+        memcpy(&panel, g_panels + field, sizeof(panel));
+        RedrawFn redraw;
+        PanelFn paint;
+        memcpy(&redraw, *(uint8_t**)panel + 0x2C, sizeof(redraw));
+        memcpy(&paint, *(uint8_t**)panel + 0x60, sizeof(paint));
+        redraw(panel, nullptr, 2);
+        paint(panel, nullptr);
+    }
+    busy = false;
+}
+
+void ApplyMapView(const ExeLayout& L) {
+    // draw(): "push esi; mov esi,ecx; call"; compared where the table points to
+    static const uint8_t draw[] = {0x56, 0x8B, 0xF1, 0xE8};
+    uint32_t at[16];
+    if (IsBadReadPtr((void*)L.mapView, sizeof(at))) { LOG("map view: not found"); return; }
+    memcpy(at, (void*)L.mapView, sizeof(at));
+    if (IsBadReadPtr((void*)(uintptr_t)at[15], sizeof(draw)) || memcmp((void*)(uintptr_t)at[15], draw, sizeof(draw))) { LOG("map view: not recognised"); return; }
+    g_viewDelete = (DeleteFn)(uintptr_t)at[0];
+    g_viewDraw = (PanelFn)(uintptr_t)at[15];
+    const auto del = (uintptr_t)&ViewDeleteHook, hook = (uintptr_t)&ViewDrawHook;
+    const bool ok = PatchBytes((void*)L.mapView, &del, 4) && PatchBytes((void*)(L.mapView + 0x3C), &hook, 4);
+    LOG("map view: %s", ok ? "ok" : "failed");
+}
+
 // Only looks at the engine's state, changes nothing.
 void WatchScreens(const ExeLayout& L) {
     static const uint8_t mov = 0xB9, after[] = {0x33, 0xFF, 0xE8};   // mov ecx,imm32; xor edi,edi; call
@@ -580,6 +712,7 @@ void ApplyEngine(const ExeLayout& L) {
     ApplySmoothScroll(L);
     ApplyViewRounding(L);
     ApplyScreens(L);
+    ApplyMapView(L);
     ApplyAutoSave(L);
     g_trace = CfgBool("Debug", "CameraTrace", false);
     Effects::InstallEngineHooks(L.blitter, L.blitState);
@@ -597,6 +730,7 @@ void ApplyExpandingFronts(const ExeLayout& L) {
                  L"Resolution Patch Enabled", RRF_RT_REG_DWORD, nullptr, &own, &size);
     LOG("engine patches for Expanding Fronts, screen size: %s", own ? "EF's own" : "this mod's");
     WatchScreens(L);
+    ApplyMapView(L);
     ApplyAutoSave(L);
     Effects::InstallEngineHooks(L.blitter, L.blitState);
     if (!own) ApplyScreenSize(L);
@@ -651,6 +785,12 @@ void TrackScreen() {
     else if (strcmp(name, "One Button Tech Tree Screen") == 0 || strcmp(name, "Status Screen") == 0) Zoom::SetWhole(true);
 }
 } // namespace Patches
+void Patches::BeforePicture() { PaintUnderDialog(); }
+void Patches::PictureCopied() {
+    if (g_wholeDrawn) Zoom::Drawn({0, 0, 0, 0});
+    g_wholeDrawn = false;
+}
+
 void Patches::TraceCamera() {
     if (!g_trace || !SwgbmMapView) return;
     static FILE* f = _wfopen((GameDir() + L"\\camera.csv").c_str(), L"w");
