@@ -191,6 +191,41 @@ try
     Check("an empty one is found", ef.Conflicts(false) is [{ Stops: true }]);
     ef.Apply(EfPreset.Fix, false);
     Check("... and EF will make them again", !File.Exists(P("EF", "Data", "palette")) && ef.Conflicts(false).Count == 0);
+
+    // the launcher's log
+    LauncherLog.Folder = P("Log");
+    LauncherLog.Write("at " + Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "x") + @" and D:\Users\" + Environment.UserName + @"\y");
+    var log = Read(LauncherLog.FilePath);
+    Check("log without the user's name", log.Contains(@"at %USERPROFILE%\x and D:\Users\%USERNAME%\y") && !log.Contains("\\" + Environment.UserName + "\\"));
+    LauncherLog.Write(new string('x', 1 << 20)); LauncherLog.Write("new");
+    Check("a long log starts anew", new FileInfo(LauncherLog.FilePath).Length < 100 && File.Exists(P("Log", "launcher.previous.log")));
+
+    // Windows' placeholders for DirectPlay are not DirectPlay (they are kept in WinSxS even when it is on)
+    var store = Directory.GetDirectories(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "WinSxS"), "x86_microsoft-windows-d..directplay4-payload_*")
+        .Where(d => File.Exists(Path.Combine(d, "dplayx.dll")) && File.Exists(Path.Combine(d, "dpwsockx.dll"))).ToLookup(d => new FileInfo(Path.Combine(d, "dplayx.dll")).Length < 20000);
+    foreach (var d in store[true]) Check("placeholder is not taken for DirectPlay", !SystemInfo.DirectPlayInstalled(d));
+    if (!store[true].Any()) Console.WriteLine("      no DirectPlay placeholder on this PC");
+    Check("no files, no DirectPlay", !SystemInfo.DirectPlayInstalled(P("Log")));
+
+    // a 32-bit program without a window that never ends, like a game stuck at its start
+    var stuckExe = P("Stuck", "battlegrounds_x1.4gb.exe"); Directory.CreateDirectory(P("Stuck"));
+    File.Copy(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SystemX86), "cmd.exe"), stuckExe);
+    using (var stuck = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(stuckExe, "/q /c for /l %i in (0,0,1) do @rem") { CreateNoWindow = true, UseShellExecute = false })!)
+        try
+        {
+            Check("no window is noticed", await GameProcess.WaitForWindow(stuck, TimeSpan.FromSeconds(1)) == StartResult.NoWindow);
+            using (var again = GameProcess.Running(P("Stuck", "battlegrounds_x1.exe"))) Check("found as the running game", again?.Id == stuck.Id);
+            Check("another game is not", GameProcess.Running(P("Other", "battlegrounds_x1.exe")) == null);
+            var report = GameProcess.Report(stuck); Console.WriteLine("      " + report.ReplaceLineEndings("\n      "));
+            Check("the report says where it is", report.Contains("  at ") && System.Text.RegularExpressions.Regex.IsMatch(report, @"called from \S+\+[0-9a-f]+") && report.Contains(stuckExe));
+            var dump = GameProcess.Dump(stuck, P("Stuck"));
+            Check("dump", dump != null && File.ReadAllBytes(dump).AsSpan(0, 4).SequenceEqual("MDMP"u8));
+            Check("still running after the report", !stuck.HasExited);
+        }
+        finally { stuck.Kill(); stuck.WaitForExit(); }
+    using (var ends = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(stuckExe, "/c exit 5") { CreateNoWindow = true, UseShellExecute = false })!)
+        Check("a program that ends is noticed", await GameProcess.WaitForWindow(ends, TimeSpan.FromSeconds(10)) == StartResult.Ended && ends.ExitCode == 5);
+    Check("facts about the PC", GameProcess.Facts(stuckExe).Contains("DirectPlay"));
 }
 finally
 {

@@ -90,7 +90,7 @@ Zoom only works while you play. When you open a menu or a window such as the obj
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Log` | `0` | Write a log to `SWGBModern.log` |
+| `Log` | `0` | Write a log to `SWGBModern.log`. The previous one is kept as `SWGBModern.previous.log`. |
 | `Diagnostics` | `0` | Turn on detailed logging and the capture key (see below) |
 | `CaptureKey` | `ctrl+shift+f12` | Capture key, such as `f12`, `ctrl+shift+f12` or `scrolllock`. Avoid `ctrl+f12`, which the game uses to save a picture of the full map. |
 | `CaptureSeconds` | `3` | Seconds to save before and after the key press, from 1 to 10 |
@@ -102,7 +102,7 @@ Zoom only works while you play. When you open a menu or a window such as the obj
 
 Turn on **Diagnostics** on the launcher's Updates tab to help track down a problem.
 
-**Log.** Once per second, the mod writes the game and display frame rates, the longest gap between frames, and CPU and memory usage to `SWGBModern.log`. It also adds a `stutter` line whenever the game stalls.
+**Log.** Once per second, the mod writes the game and display frame rates, the longest gap between frames, and CPU and memory usage to `SWGBModern.log`. It also adds a `stutter` line whenever the game stalls. With *Write a log file* alone, the log lists every time the game was busy for 100 ms or more, in menus too.
 
 **Captures.** Press **Ctrl+Shift+F12** while playing to save the 3 seconds before and after the key press. Click **Open captures** in the launcher to find them. Each capture is a folder in `Game\SWGBModern\captures` containing:
 

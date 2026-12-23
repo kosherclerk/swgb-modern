@@ -127,10 +127,16 @@ public static class SystemInfo
 
     public static int AutoScale(int mw, int mh) => Math.Max(1, mh / 1000);
 
-    /// <summary>DirectPlay (needed for LAN/IP multiplayer) is an optional Windows feature.</summary>
-    public static bool DirectPlayInstalled()
+    /// <summary>
+    /// DirectPlay is an optional Windows feature that every version of the game links to.
+    /// While it is off, Windows 11 has placeholders with the same file names: all of them
+    /// are "wcodstub.dll" inside, without any functions, and loading one opens Windows'
+    /// question about installing the feature.
+    /// </summary>
+    public static bool DirectPlayInstalled(string? folder = null)
     {
-        var sys = Environment.GetFolderPath(Environment.SpecialFolder.SystemX86);
-        return File.Exists(Path.Combine(sys, "dpwsockx.dll"));
+        folder ??= Environment.GetFolderPath(Environment.SpecialFolder.SystemX86);
+        return new[] { "dplayx.dll", "dpwsockx.dll" }.All(f => Path.Combine(folder, f) is var p && File.Exists(p) &&
+            !string.Equals(System.Diagnostics.FileVersionInfo.GetVersionInfo(p).OriginalFilename, "wcodstub.dll", StringComparison.OrdinalIgnoreCase));
     }
 }

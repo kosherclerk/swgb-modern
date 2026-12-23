@@ -36,7 +36,7 @@ public sealed class Installer
     public Installer(string gameDir) { GameDir = gameDir; }
 
     public static string Version =>
-        Assembly.GetExecutingAssembly().GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.0.0";
+        Assembly.GetExecutingAssembly().GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" + (v.Revision > 0 ? $" test {v.Revision}" : "") : "0.0.0";
 
     public static byte[]? Payload(string name)
     {
@@ -127,7 +127,7 @@ public sealed class Installer
             var to = Path.Combine(GameDir, Path.GetFileName(b));
             if (File.Exists(src) && !IsOurs(src) && !File.Exists(to)) File.Copy(src, to);
         }
-        foreach (var f in new[] { "SWGBModern.log", "SWGBModern_frame.bmp", "SWGBModern.start" }) TryDelete(Path.Combine(GameDir, f));
+        foreach (var f in new[] { "SWGBModern.log", "SWGBModern.previous.log", "SWGBModern_frame.bmp", "SWGBModern.start" }) TryDelete(Path.Combine(GameDir, f));
         if (!keepSettings) TryDelete(Path.Combine(GameDir, IniName));
         try
         {

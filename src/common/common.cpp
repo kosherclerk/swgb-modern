@@ -73,7 +73,11 @@ bool LogEnabled() {
             GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                                (LPCWSTR)&LogEnabled, &hm);
             GetModuleFileNameW(hm, self, MAX_PATH);
-            if (wcsstr(_wcslwr(self), L"ddraw.dll")) { FILE* t = _wfopen(p.c_str(), L"w"); if (t) fclose(t); }
+            if (wcsstr(_wcslwr(self), L"ddraw.dll")) {
+                // the log before stays: often the next start is what replaces the interesting one
+                MoveFileExW(p.c_str(), (GameDir() + L"\\SWGBModern.previous.log").c_str(), MOVEFILE_REPLACE_EXISTING);
+                FILE* t = _wfopen(p.c_str(), L"w"); if (t) fclose(t);
+            }
             g_log = _wfsopen(p.c_str(), L"a", _SH_DENYNO);
             if (!g_log) g_logState = 0;
         }

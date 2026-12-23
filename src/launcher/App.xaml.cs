@@ -57,6 +57,7 @@ public partial class App : Application
             RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
         DispatcherUnhandledException += (_, ex) =>
         {
+            Core.LauncherLog.Write("unexpected error: " + ex.Exception);
             MessageBox.Show(ex.Exception.ToString(), "SWGB Modern - unexpected error", MessageBoxButton.OK, MessageBoxImage.Error);
             ex.Handled = true;
         };
@@ -80,6 +81,8 @@ public partial class App : Application
             return;
         }
         if (!TakeSingleInstance(e.Args.Contains("--updated"))) { Shutdown(0); return; }
+        Core.LauncherLog.Write($"---- launcher {Core.Installer.Version} started {string.Join(' ', e.Args)}");
+        Exit += (_, x) => Core.LauncherLog.Write($"launcher closed, code {x.ApplicationExitCode}");
         base.OnStartup(e);
     }
 }

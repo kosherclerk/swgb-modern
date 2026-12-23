@@ -1,0 +1,36 @@
+using System.IO;
+using System.Text;
+
+namespace SWGBModern.Core;
+
+/// <summary>What the launcher did, for bug reports. Stays on this PC; the Windows user name is left out.</summary>
+public static class LauncherLog
+{
+    public static string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SWGBModern");
+    public static string FilePath => Path.Combine(Folder, "launcher.log");
+    private const long Limit = 1 << 20;
+    private static readonly object Lock = new();
+
+    public static void Write(string text)
+    {
+        // a log that cannot be written must never stop the launcher
+        try
+        {
+            lock (Lock)
+            {
+                Directory.CreateDirectory(Folder);
+                if (File.Exists(FilePath) && new FileInfo(FilePath).Length > Limit) File.Move(FilePath, Path.Combine(Folder, "launcher.previous.log"), true);
+                File.AppendAllText(FilePath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}  {Clean(text).ReplaceLineEndings("\r\n    ")}\r\n", new UTF8Encoding(false));
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Without the name of the Windows user, which is in most paths.</summary>
+    public static string Clean(string text)
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (home.Length > 3) text = text.Replace(home, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
+        return text.Replace("\\" + Environment.UserName + "\\", "\\%USERNAME%\\", StringComparison.OrdinalIgnoreCase);
+    }
+}

@@ -94,6 +94,7 @@ public partial class MainWindow : Window
     /// <summary>The two usual reasons in plain words, anything else as it is.</summary>
     private void FileError(string what, Exception ex)
     {
+        LauncherLog.Write($"{what}: {ex}");
         bool running = ex is IOException && ex.HResult == unchecked((int)0x80070020) ||
                        ex is UnauthorizedAccessException && Process.GetProcesses().Any(p => p.ProcessName.StartsWith("battlegrounds", StringComparison.OrdinalIgnoreCase));
         if (running)
@@ -124,64 +125,6 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) { FileError("Uninstall failed", ex); }
         _vm.RefreshInstallState();
-    }
-
-    private bool _starting;
-    private async void Play_Click(object sender, RoutedEventArgs e)
-    {
-        if (_starting) return;   // clicked again while the intros are converted or the game's window is not there yet
-        _starting = true;
-        try { await Play(); }
-        finally { _starting = false; }
-    }
-
-    private async Task Play()
-    {
-        if (_vm.ModBusy) { _vm.Status = "Wait until the mod has been copied."; return; }
-        if (_vm.SelectedGame == null) { MessageBox.Show(this, "No game was found. Select the game folder.", "SWGB Modern"); return; }
-        if (!CheckEf(starting: true) || !TryInstall(silent: true)) return;
-        await ConvertIntrosIfNeeded();
-        try
-        {
-            string exe = _vm.SelectedGame.ExePath;
-            if (_vm.LargeAddressAware) exe = new Installer(_vm.SelectedGame.Dir).LargeAddressAwareCopy(exe);
-            var psi = new ProcessStartInfo(exe)
-            {
-                WorkingDirectory = Path.GetDirectoryName(exe)!,
-                UseShellExecute = false,
-                // The game's own intro player does not work on modern Windows;
-                // the mod plays the intros itself ([Video] PlayIntro).
-                Arguments = "NOSTARTUP",
-            };
-            var game = Process.Start(psi);
-            if (game != null) await GiveFocus(game);
-            _vm.Status = $"Started {_vm.SelectedGame.Name}.";
-            if (_vm.CloseOnPlay) Close();   // settings are saved on closing
-            else WindowState = WindowState.Minimized;
-        }
-        catch (Exception ex) { Error("Could not start the game", ex); }
-    }
-
-    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int processId);
-    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
-
-    /// <summary>
-    /// Hands the focus to the game's window. Closing or minimising the launcher
-    /// before that window is there would give it to whatever is behind.
-    /// </summary>
-    private static async Task GiveFocus(Process game)
-    {
-        try
-        {
-            AllowSetForegroundWindow(game.Id);
-            for (int i = 0; i < 100 && !game.HasExited; i++)   // up to 10 s
-            {
-                game.Refresh();
-                if (game.MainWindowHandle != IntPtr.Zero) { SetForegroundWindow(game.MainWindowHandle); return; }
-                await Task.Delay(100);
-            }
-        }
-        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }   // it ended meanwhile
     }
 
     private void Browse_Click(object sender, RoutedEventArgs e)
@@ -228,22 +171,6 @@ public partial class MainWindow : Window
             _vm.Status = "Settings were reset.";
         }
         catch (Exception ex) { FileError("Could not reset the settings", ex); }
-    }
-
-    private async void DirectPlay_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "dism.exe"), "/online /enable-feature /featurename:DirectPlay /all /norestart")
-            {
-                UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Normal,
-            });
-            _vm.Status = "Enabling DirectPlay...";
-            if (p != null) await p.WaitForExitAsync();
-            _vm.Status = SystemInfo.DirectPlayInstalled() ? "DirectPlay was enabled." : "DirectPlay could not be enabled.";
-            _vm.DirectPlayChanged();
-        }
-        catch (System.ComponentModel.Win32Exception) { _vm.Status = "Cancelled."; }
     }
 
     private async void Update_Click(object sender, RoutedEventArgs e) => await CheckForUpdates(interactive: true);
@@ -365,6 +292,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             _vm.Status = "Update check failed.";
+            LauncherLog.Write($"update: {ex.Message}");
             if (interactive) Error("Update check failed", ex);
         }
         finally { _updating = false; }
@@ -398,6 +326,9 @@ public partial class MainWindow : Window
 
     private static string Trim(string s) => s.Length > 600 ? s[..600] + "..." : s;
     private static void Shell(string target) => Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
-    private void Error(string what, Exception ex) =>
+    private void Error(string what, Exception ex)
+    {
+        LauncherLog.Write($"{what}: {ex}");
         MessageBox.Show(this, $"{what}:\n{ex.Message}", "SWGB Modern", MessageBoxButton.OK, MessageBoxImage.Error);
+    }
 }

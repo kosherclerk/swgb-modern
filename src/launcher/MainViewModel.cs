@@ -203,7 +203,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
     public bool IsExpandingFronts => SelectedGame?.Variant == GameVariant.ExpandingFronts;
     private string _status = "";
-    public string Status { get => _status; set => Set(ref _status, value); }
+    public string Status
+    {
+        get => _status;
+        set { if (Set(ref _status, value) && value.Length > 0 && !value.Contains('%')) LauncherLog.Write("status: " + value); }   // without the progress of downloads
+    }
     private string _installState = "";
     /// <summary>There is something to uninstall.</summary>
     public bool IsInstalled => GameDir != null && new Installer(GameDir).State() != InstallState.NotInstalled;
@@ -211,7 +215,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool CanUninstall => ModIdle && IsInstalled;
     public string InstallStateText { get => _installState; set => Set(ref _installState, value); }
     public string Version => "v" + Installer.Version;
-    public string DirectPlayText => SystemInfo.DirectPlayInstalled() ? "Installed" : "Not installed (only needed for LAN and IP games)";
+    public string DirectPlayText => SystemInfo.DirectPlayInstalled() ? "Installed" : "Not installed (the game may not start without it)";
     public bool DirectPlayMissing => !SystemInfo.DirectPlayInstalled();
     public void DirectPlayChanged() { On(nameof(DirectPlayText)); On(nameof(DirectPlayMissing)); }
 
@@ -501,5 +505,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ini.Set("Video", "PlayIntro", PlayIntro);
         ini.Set("Debug", "CrashDumps", CrashDumps);
         ini.Save();
+        LauncherLog.Write($"settings saved: {Renderer} {Mode} {ScaleMode} {Filter} vsync {VSync}, {w}x{h} {ResolutionMode} on {nw}x{nh}, {GameFps} fps, HD text {HdText}, smooth fog {SmoothFog}, zoom {ZoomOut}-{ZoomIn}, " +
+                          $"audio {AudioEnabled}, intro {PlayIntro}, log {Log || Diagnostics}, 4 GB {LargeAddressAware}");
     }
 }

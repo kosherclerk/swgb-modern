@@ -312,7 +312,8 @@
             </StackPanel>
             <TextBlock Style="{StaticResource Section}" Text="TROUBLESHOOTING"/>
             <StackPanel Orientation="Horizontal">
-              <Button Content="Open log" Click="OpenLog_Click"/>
+              <Button Content="Open game log" Click="OpenLog_Click"/>
+              <Button Content="Open launcher log" Click="OpenLauncherLog_Click"/>
               <Button Content="Open crash dumps" Click="OpenDumps_Click"/>
               <Button Content="Reset settings" Click="Reset_Click"/>
             </StackPanel>

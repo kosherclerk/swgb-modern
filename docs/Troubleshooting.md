@@ -6,6 +6,8 @@
 2. **Pick another renderer** under *Graphics API* on the Display tab. *Software* doesn't use the graphics card, so if it works, the driver is the likely culprit.
 3. **Check for another `ddraw.dll`.** cnc-ddraw, dgVoodoo2 and similar tools use the same file name. *Install / Repair* puts the mod's files back and keeps a backup of whatever was there.
 4. **Playing Expanding Fronts?** Its *Window Mode* option must be off. The launcher warns you about this and can turn it off for you (*EF settings...*).
+5. **Does Windows offer to install DirectPlay?** Install it. The game needs this optional Windows feature. The launcher checks for it when you click Play and can install it for you.
+6. **The game runs in the background without a window?** The launcher notices this after about 25 seconds (90 for Expanding Fronts), saves details to its log and offers to end the game. Please report it (see below).
 
 ## The mod won't install
 
@@ -29,7 +31,7 @@ Windows protects `Program Files`. Run the launcher once as administrator, or mov
 
 ## Multiplayer
 
-- LAN and direct IP games need DirectPlay, an optional Windows feature. You can enable it on the Fixes tab.
+- LAN and direct IP games need DirectPlay, an optional Windows feature. You can install it on the Fixes tab.
 - If a game goes out of sync, the players' files are different. Click *Multiplayer check...* on the Play tab and compare codes with the other player. It tells you which files don't match.
 - The mod doesn't change the multiplayer simulation, so it is designed to work even if other players don't use it.
 
@@ -39,7 +41,9 @@ Windows protects `Program Files`. Run the launcher once as administrator, or mov
 2. Play until the problem appears, then press **Ctrl+Shift+F12**.
 3. Click *Open captures*. You'll find a folder with a short video, screenshots and a `summary.txt`. Attach them to a [GitHub issue](../../../issues).
 
-If the game crashed, click *Open crash dumps* and attach the latest file too. Crash dumps contain part of the game's memory, which can include your player name and folder paths. The mod keeps the 10 newest and never uploads anything.
+If the game doesn't start, click *Open launcher log* on the Updates tab and attach that file. It lists your Windows version, processor, graphics card, settings and what happened at the start. Your Windows user name is left out.
+
+If the game crashed or got stuck, click *Open crash dumps* and attach the latest file too. Crash dumps contain part of the game's memory, which can include your player name and folder paths. The mod keeps the 10 newest and never uploads anything.
 
 ## Files added to the game folder
 
@@ -47,10 +51,12 @@ If the game crashed, click *Open crash dumps* and attach the latest file too. Cr
 |---|---|
 | `ddraw.dll`, `dsound.dll` | Graphics and sound |
 | `SWGBModern.ini` | [Settings](Settings.md) |
-| `SWGBModern.log` | Log file, if logging or diagnostics are on |
+| `SWGBModern.log` | Log file, if logging or diagnostics are on. The one from the start before is `SWGBModern.previous.log`. |
 | `SWGBModern.start` | Keeps track of renderers that crashed. Usually only exists while the game is starting. |
 | `CrashDumps` | Crash dumps |
 | `SWGBModern` | Captures, backups and converted videos |
 | `*.4gb.exe` | Copy of the game executable, if you use the 4 GB option |
+
+The launcher keeps its own settings and `launcher.log` in `%APPDATA%\SWGBModern`.
 
 *Uninstall* on the Play tab removes these files and restores anything they replaced. It asks whether you want to keep your settings, crash dumps and captures. Your saved games are never touched, and versions on the Mods tab keep their own copy of the mod.

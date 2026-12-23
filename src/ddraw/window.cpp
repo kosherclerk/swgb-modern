@@ -398,12 +398,15 @@ HWND WINAPI H_WindowFromPoint(POINT p) {
 LONG g_lastFlipSeen = -1;
 DWORD g_idleWaitMs = 2;
 BOOL WINAPI H_PeekMessageA(LPMSG m, HWND h, UINT a, UINT b, UINT rm) {
+    static DWORD last = 0;   // for the log: the game is slow when it does not come back for its messages
+    if (const DWORD busy = GetTickCount() - last; last && busy >= 100) LOG("the game was busy for %lu ms", busy);
     BOOL r = pPeekMessageA(m, h, a, b, rm);
     if (!r && g_idleFix) {
         LONG fc = g_flipCounter;
         if (fc == g_lastFlipSeen) MsgWaitForMultipleObjects(0, nullptr, FALSE, g_idleWaitMs, QS_ALLINPUT);
         g_lastFlipSeen = fc;
     }
+    last = GetTickCount();   // without the wait above
     return r;
 }
 
