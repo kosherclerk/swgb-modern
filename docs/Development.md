@@ -37,8 +37,6 @@ python tools/test/run.py all --free   # leaves out the tests that need the mouse
 - windowed mode, desktop resolution changes and quitting during the intro
 - invalid settings, arrow keys, mouse lock and clean shutdown
 
-GitHub builds everything and runs `quick` for every push to `main` and every pull request (`.github/workflows/checks.yml`).
-
 ### Fuzzing
 
 ```bash
@@ -59,3 +57,23 @@ This builds both DLLs with AddressSanitizer and UndefinedBehaviorSanitizer. It t
 | `tools/test/safestart.py` | Tests the same thing by killing the real game during startup |
 | `tools/crashinfo.py` | Reads a crash dump |
 | `tools/sigfind.py` | Finds the patch locations in other builds of the game using byte signatures |
+
+## Checks on GitHub
+
+- **Checks** builds everything and runs `quick` and `sanitize.sh` for every push to `main` and every pull request.
+- **CodeQL** looks for security mistakes in the code and the workflows.
+- **Release** runs when a version tag is pushed. It builds and tests that version, signs a record of where the file was built, and prepares a draft release. Drafts are published by hand.
+
+To check that a downloaded `SWGBModern.exe` was built from this repository, use the [GitHub CLI](https://cli.github.com/):
+
+```bash
+gh attestation verify SWGBModern.exe --repo kosherclerk/swgb-modern
+```
+
+This works for versions after 2.0.2.
+
+If you plan to push, turn on the check that stops commits containing your Windows user name, e-mail address, user folder or an access token:
+
+```bash
+git config core.hooksPath .githooks
+```

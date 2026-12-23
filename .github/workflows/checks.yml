@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:        # from release.yml
+    inputs:
+      package:
+        description: Keep the built files
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -59,7 +65,22 @@ jobs:
           cp "$(find build/tools/glslang -name 'glslang*.exe' | sort | tail -1)" build/vulkan/Bin/glslangValidator.exe
           echo "LLVM_MINGW=$(cygpath -m "$PWD/build/tools/$LLVM")" >> "$GITHUB_ENV"
           echo "VULKAN_SDK=$(cygpath -m "$PWD/build/vulkan")" >> "$GITHUB_ENV"
+      - name: Tag and version agree
+        if: github.ref_type == 'tag'
+        run: grep -qF "<Version>${GITHUB_REF_NAME#v}</Version>" src/launcher/SWGBModern.csproj
       - name: Build
         run: ./package.sh
       - name: Test
         run: python tools/test/run.py quick
+      - name: Random calls with sanitizers
+        run: tools/test/sanitize.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.package
+        with:
+          name: package
+          path: |
+            dist/SWGBModern.exe
+            build/out/ddraw.dll
+            build/out/dsound.dll
+          if-no-files-found: error
+          retention-days: 14

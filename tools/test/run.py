@@ -27,6 +27,7 @@ offline = [('text layer, screens like the game', script('textlayer.sh', 500, 2, 
            ('text layer, partly covered text', script('textlayer.sh', 'cut')),
            ('renderers left out after failures', script('guard.sh')),
            ('sprite reader with damaged data', script('slpfuzz.sh', 10)),
+           ('personal data check', [sys.executable, os.path.join(here, '..', 'check_personal.py'), '--test']),
            ('mod manager', ['dotnet', 'run', '--project', os.path.join(here, 'mods')])]
 # no game either, but only when a part of the DLLs is tested: small windows, and all cores for half a minute
 nogame = [('random calls with sanitizers', script('sanitize.sh')), ('Vulkan validation', script('vkcheck.sh'))]

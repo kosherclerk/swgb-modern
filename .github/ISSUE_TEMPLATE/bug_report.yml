@@ -1,0 +1,62 @@
+name: Bug report
+description: Something in the game or the launcher doesn't work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Say what you saw and what you expected. You can drag screenshots into this box.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be repeated?
+      placeholder: |
+        1. Start a campaign mission
+        2. Zoom out with the mouse wheel
+        3. ...
+  - type: input
+    id: version
+    attributes:
+      label: SWGB Modern version
+      description: Shown in the top right corner of the launcher
+      placeholder: 2.0.2
+    validations:
+      required: true
+  - type: dropdown
+    id: game
+    attributes:
+      label: Which game did you start?
+      options:
+        - Clone Campaigns
+        - Galactic Battlegrounds (base game)
+        - Expanding Fronts
+        - Another mod
+        - None, the problem is in the launcher
+    validations:
+      required: true
+  - type: dropdown
+    id: store
+    attributes:
+      label: Where is the game from?
+      options:
+        - GOG
+        - Steam
+        - CD
+        - Other
+  - type: input
+    id: system
+    attributes:
+      label: Windows version, graphics card and monitor
+      placeholder: Windows 11, GeForce RTX 4060, 2560x1440 at 144 Hz
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log file
+      description: |
+        In the launcher, turn on *Write a log file* on the Fixes tab, repeat the problem, then click *Open log* and drag the file here.
+        Reports are public. The log contains folder names, so check it for your name first.
