@@ -8,11 +8,24 @@ namespace SWGBModern.Core;
 /// load it, the base game does not. Its version of 2014 hands all other functions on to
 /// "system32\\winmm", a name with a folder. Windows 10 and 11 can loop forever over such
 /// a name while they load the program: no window, one core busy. The version of 2015
-/// does not do this.
+/// does not do this. The old file stays as it is: the launcher starts a copy of the
+/// program that loads a corrected file under another name (Installer.Program).
 /// </summary>
 public static class CdMusicFile
 {
     public const string Name = "win32.dll";
+    /// <summary>The corrected file. As long as the old name, which it replaces in the copy of the program; audiofix.cpp knows it too.</summary>
+    public const string OwnName = "swgbm.dll";
+
+    /// <summary>Makes a program load the corrected file. False if it does not name the old one exactly once.</summary>
+    public static bool Rename(byte[] program)
+    {
+        ReadOnlySpan<byte> old = "WIN32.dll\0"u8;
+        int at = program.AsSpan().IndexOf(old);
+        if (at < 0 || program.AsSpan(at + old.Length).IndexOf(old) >= 0) return false;
+        Encoding.ASCII.GetBytes(OwnName).CopyTo(program, at);
+        return true;
+    }
 
     /// <summary>The same file with the folder left out ("winmm"), or null if there is nothing to change.</summary>
     public static byte[]? Fixed(byte[] file)

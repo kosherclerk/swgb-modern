@@ -44,6 +44,7 @@ ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', 
           ('menus without freezes', game('menus.py')), ('menus without freezes, base game', game('menus.py', 'Battlegrounds.exe')),
           ('first start without a wait', game('start.py')), ('first start without a wait, base game', game('start.py', 'Battlegrounds.exe')),
           ('autosave', game('autosave.py')), ('autosave, base game', game('autosave.py', 'Battlegrounds.exe')),
+          ("GOG's old version", game('versions.py', 'gog')), ('Steam version (stand-in)', game('versions.py', 'steam')),
           ('driver that crashes at the start', game('safestart.py')),
           ('partial updates', game('partial.py', 'd3d11')), ('partial updates in the other renderers', game('partial.py', 'd3d12', 'vulkan', 'd3d10', 'opengl', 'software')),
           ('renderers and quitting', game('renderers.py'))]
@@ -57,13 +58,13 @@ eftests = [('Expanding Fronts: ' + n, game(*a)) for n, a in (
 everything = offline + nogame + ingame + eftests
 
 # which tests a source file needs (the first that fits); a file not listed here needs all of them
-NEEDS = [(r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/launcher\.ps1', ''),
+NEEDS = [(r'src/launcher/Core/(Installer|CdMusic)', 'versions'), (r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/launcher\.ps1', ''),
          (r'ddraw/text(layer|overlay)', 'hdtext zoom zoomview dialog tooltip techtree'), (r'ddraw/effects', 'fog camera'),
          (r'ddraw/zoom', 'zoom zoomstart zoomview dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'techtree tooltip'),
          (r'ddraw/patches', 'camera fog zoom zoomview dialog tooltip techtree screens mouse autosave start menus'),
          (r'ddraw/(presenter|backends/)|shaders', 'vkcheck partial renderers safestart'), (r'ddraw/window', 'keys mouse screens window dialog'),
-         (r'ddraw/(audiofix|netfix)|src/dsound/', 'sanitize menus'), (r'ddraw/video', 'window'),
-         (r'ddraw/(capture|diag|crash)', 'sanitize renderers')]
+         (r'ddraw/(audiofix|netfix)|src/dsound/', 'sanitize menus versions'), (r'ddraw/video', 'window'),
+         (r'ddraw/(capture|diag|crash)', 'sanitize renderers'), (r'ddraw/dllmain', 'versions menus start autosave sanitize')]
 
 
 def changed():

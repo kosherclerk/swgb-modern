@@ -6,6 +6,7 @@
 #include "netfix.h"
 #include "crash.h"
 #include "textlayer.h"
+#include "hook.h"
 
 using namespace swgbm;
 namespace swgbm { void StartProfiler(); }
@@ -31,6 +32,20 @@ static void CheckEfWindowMode() {
 
 static bool g_init = false;
 
+// Steam's programs restore their code after the DLLs are loaded. The first thing the
+// restored program does is to ask for the version of Windows: the patches go in there.
+static DWORD(WINAPI* oGetVersion)() = nullptr;
+static bool g_patched = false;
+static bool CodeThere(GameExe exe) {
+    static const uint8_t start[] = {0x55, 0x8B, 0xEC, 0x6A, 0xFF, 0x68};
+    const uintptr_t at = exe == GameExe::BaseGame ? 0x632881 : 0x636601;
+    return exe == GameExe::Unknown || exe == GameExe::ExpandingFronts || memcmp((void*)at, start, sizeof(start)) == 0;
+}
+static DWORD WINAPI H_GetVersion() {
+    if (!g_patched && CodeThere(DetectExe())) { g_patched = true; LOG("the program's code is there now"); Patches::Apply(DetectExe()); }
+    return oGetVersion();
+}
+
 static void Init() {
     if (g_init) return;
     g_init = true;
@@ -40,7 +55,11 @@ static void Init() {
     Window::InstallHooks();
     AudioFix::Install();
     NetFix::Install();
-    Patches::Apply(exe);
+    if (CodeThere(exe)) { g_patched = true; Patches::Apply(exe); }
+    else {
+        oGetVersion = (decltype(oGetVersion))HookIAT(nullptr, "KERNEL32.dll", "GetVersion", (void*)H_GetVersion);
+        LOG("the program restores its code when it starts: patches wait, %s", oGetVersion ? "ok" : "failed");
+    }
     StartProfiler();
 }
 

@@ -144,7 +144,7 @@ public sealed class ModLibrary
     {
         var top = rel.Split('\\')[0].ToLowerInvariant();
         if (rel.Contains('\\')) return top is "swgbmodern" or "crashdumps" or "savegame" or "screenshots" or "logs" or "ailog";
-        return top.StartsWith("swgbmodern") || top.EndsWith(".4gb.exe") || top is "camera.csv" || top == RecordName;
+        return top.StartsWith("swgbmodern") || Installer.Copies.Any(top.EndsWith) || top == CdMusicFile.OwnName || top is "camera.csv" || top == RecordName;
     }
 
     /// <summary>

@@ -28,7 +28,7 @@ python tools/test/run.py all --free   # leaves out the tests that need the mouse
 
 **`quick`** runs the DLLs against a small stand-in for the game whose correct output is known. It covers maps, fog, scrolling, panels and overlapping text. It also feeds corrupted data to the sprite reader, tests the mod manager on a fake game folder and checks that failing renderers get disabled.
 
-**`all`** also runs the real game. It expects a copy in `../Game`, or in the folder set in `SWGB_GAME`, and restores its files afterwards. It also tests Expanding Fronts and fails if there is no copy of it in `../_test_ef/Game`. Your EF settings are restored afterwards. It covers:
+**`all`** also runs the real game. It expects a copy in `../Game`, or in the folder set in `SWGB_GAME`, and restores its files afterwards. For GOG's old version it needs that version's `win32.dll` in `../swgb-versions/gog-old/Game`. The Steam version is tested with a stand-in, so Steam isn't needed. It also tests Expanding Fronts and fails if there is no copy of it in `../_test_ef/Game`. Your EF settings are restored afterwards. It covers:
 
 - smooth scrolling, zoom and smooth fog
 - HD text in the Databank, the technology tree, the score display and the Objectives window

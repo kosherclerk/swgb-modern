@@ -11,10 +11,9 @@ string Snapshot(string dir) => string.Join("\n", Directory.EnumerateFileSystemEn
     .Select(p => File.Exists(p) ? $"{p} {new FileInfo(p).Length} {File.GetLastWriteTimeUtc(p).Ticks} {File.GetAttributes(p)}" : p));
 var quiet = new Progress<double>();
 
-if (args.Length == 2 && args[0] == "fix-music")      // a win32.dll, changed in place
+if (args.Length >= 2 && args[0] == "program")      // prints what the launcher starts instead of a program; for versions.py
 {
-    var made = CdMusicFile.Fixed(File.ReadAllBytes(args[1])); if (made != null) File.WriteAllBytes(args[1], made);
-    Console.WriteLine(made != null ? "changed" : "nothing to change"); return 0;
+    Console.WriteLine(new Installer(Path.GetDirectoryName(args[1])!).Program(args[1], args.Contains("4gb"))); return 0;
 }
 if (args.Length == 3)
 {
@@ -54,6 +53,8 @@ try
         PlayCheck Of(string name) => PlayCheck.Of(P(name), GameVariant.CloneCampaigns);
         var me = Of("Me"); var line = me.ToString();
         Check("same game, packed differently: match", me.Differences(PlayCheck.Read("hi, mine is\n" + Of("Same") + " ok?", out _)!).Count == 0);
+        Check("Steam and GOG have the same programs", Directory.Exists("../swgb-versions/steam/Game") == false || PlayCheck.Of("../swgb-versions/steam/Game", GameVariant.CloneCampaigns).ToString() == PlayCheck.Of("../swgb-versions/gog-new/Game", GameVariant.CloneCampaigns).ToString()
+            && PlayCheck.Of("../swgb-versions/steam/Game", GameVariant.BaseGame).ToString() == PlayCheck.Of("../swgb-versions/gog-new/Game", GameVariant.BaseGame).ToString());
         var d = me.Differences(PlayCheck.Read(Of("Other").ToString().ToLowerInvariant(), out _)!);
         Check("other rules are named", d.Count == 1 && d[0].Contains("genie_x1.dat"));
         Check("a cut or mistyped code is noticed", PlayCheck.Read(line[..^3], out var p1) == null && p1 != null && PlayCheck.Read(line[..12] + (line[12] == '0' ? '1' : '0') + line[13..], out var p2) == null && p2 != null);
@@ -207,11 +208,29 @@ try
     Check("the folder is left out of the names", good != null && good.Length == oldGog.Length && CdMusicFile.Fixed(good) == null);
     var gog = new Installer(P("Gog")); var music = P("Gog", "win32.dll"); Put(P("Gog", "battlegrounds_x1.exe"), [1]); Put(music, plain); gog.Install();
     Check("installed with a good one", gog.State() == InstallState.Installed && File.ReadAllBytes(music).AsSpan().SequenceEqual(plain));
-    Put(music, oldGog); Check("the old one is noticed", gog.State() == InstallState.Outdated);
-    gog.Install(); gog.Install(); Check("... replaced", gog.State() == InstallState.Installed && File.ReadAllBytes(music).AsSpan().SequenceEqual(good));
-    gog.Uninstall(true); Check("... and put back when uninstalling", File.ReadAllBytes(music).AsSpan().SequenceEqual(oldGog));
-    gog.Install(); Put(music, plain); Check("GOG's update of the file is noticed", gog.State() == InstallState.Damaged);
-    gog.Install(); gog.Uninstall(true); Check("... and kept", File.ReadAllBytes(music).AsSpan().SequenceEqual(plain));
+    // a program that names win32.dll, and the same with Steam's last section
+    byte[] Exe(string section) { var e = new byte[1024]; e[0x3C] = 0x40; e[0x40 + 6] = 1; e[0x40 + 22] = 0x0F; e[0x40 + 20] = 224; Encoding.ASCII.GetBytes(section).CopyTo(e, 0x40 + 24 + 224); "WIN32.dll\0"u8.CopyTo(e.AsSpan(800)); return e; }
+    string x1 = P("Gog", "battlegrounds_x1.exe"), own = P("Gog", CdMusicFile.OwnName); var program = Exe(".text"); Put(x1, program);
+    bool Names(string exe, string dll) => Read(exe).Contains(dll + "\0");
+    bool Untouched() => File.ReadAllBytes(x1).AsSpan().SequenceEqual(program) && File.ReadAllBytes(music).AsSpan().SequenceEqual(oldGog);
+    Check("good win32.dll: the program itself is started", gog.Program(x1, false) == x1 && !File.Exists(own));
+    var big = gog.Program(x1, true);
+    Check("... or its 4 GB copy", big.EndsWith("_x1.4gb.exe") && Names(big, "WIN32.dll") && File.ReadAllBytes(big)[0x40 + 22] == 0x2F);
+    Put(music, oldGog); gog.Install();
+    var small = gog.Program(x1, false);
+    Check("old win32.dll: a copy with the corrected one", small.EndsWith("_x1.swgbm.exe") && Names(small, "swgbm.dll") && File.ReadAllBytes(small)[0x40 + 22] == 0x0F && File.ReadAllBytes(own).AsSpan().SequenceEqual(good));
+    Check("... the 4 GB copy is made anew", gog.Program(x1, true) == big && Names(big, "swgbm.dll"));
+    Check("... and no original is changed", Untouched() && gog.State() == InstallState.Installed);
+    gog.Uninstall(true);
+    Check("... also after uninstalling, which removes the copies", Untouched() && !File.Exists(own) && !File.Exists(small) && !File.Exists(big));
+    Put(x1, Exe(".bind")); Check("Steam: always an exact copy", !Installer.IsSteam(small) && gog.Program(x1, true) == small && Installer.IsSteam(small) && File.ReadAllBytes(small).AsSpan().SequenceEqual(File.ReadAllBytes(x1))); Put(x1, program);
+
+    // 2.0.4 replaced the old file
+    void As204() { gog.Install(); var m = gog.LoadManifest()!; m.Files["win32.dll"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(good!)); m.BackedUp.Add("win32.dll"); Put(P("Gog", "SWGBModern", "backup", "win32.dll"), oldGog); Put(music, good!); Text(P("Gog", "SWGBModern", "manifest.json"), System.Text.Json.JsonSerializer.Serialize(m)); }
+    As204(); Check("replaced by 2.0.4: noticed", gog.State() == InstallState.Outdated);
+    gog.Install(); Check("... and given back", Untouched() && gog.State() == InstallState.Installed && !File.Exists(P("Gog", "SWGBModern", "backup", "win32.dll")));
+    As204(); gog.Uninstall(true); Check("... also when uninstalling", Untouched());
+    As204(); Put(music, plain); gog.Install(); gog.Uninstall(true); Check("... but a newer file of the player stays", File.ReadAllBytes(music).AsSpan().SequenceEqual(plain));
 
     // the launcher's log
     // before 2.0.4 logs, dumps and captures were in three places

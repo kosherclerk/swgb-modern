@@ -31,17 +31,34 @@ public partial class MainWindow
         if (!await NotRunning(selected) || !await DirectPlayReady()) return;
         if (!CheckEf(starting: true) || !TryInstall(silent: true)) return;
         await ConvertIntrosIfNeeded();
-        string exe = _vm.LargeAddressAware ? new Installer(selected.Dir).LargeAddressAwareCopy(selected.ExePath) : selected.ExePath;
+        bool steam = Installer.IsSteam(selected.ExePath);
+        if (steam && !await SteamReady()) return;
+        var installer = new Installer(selected.Dir);
+        string exe = installer.Program(selected.ExePath, _vm.LargeAddressAware);
         LauncherLog.Write(await Task.Run(() => GameProcess.Facts(exe)));
         _vm.Status = $"Starting {selected.Name}...";
-        using var game = Process.Start(new ProcessStartInfo(exe)
+        Process? Start(string program)
         {
-            WorkingDirectory = Path.GetDirectoryName(exe)!,
-            UseShellExecute = false,
-            // The game's own intro player does not work on modern Windows;
-            // the mod plays the intros itself ([Video] PlayIntro).
-            Arguments = "NOSTARTUP",
-        }) ?? throw new InvalidOperationException("Windows did not start the program.");
+            var start = new ProcessStartInfo(program)
+            {
+                WorkingDirectory = selected.Dir,
+                UseShellExecute = false,
+                // The game's own intro player does not work on modern Windows;
+                // the mod plays the intros itself ([Video] PlayIntro).
+                Arguments = "NOSTARTUP",
+            };
+            if (steam) Steam.Name(start);
+            return Process.Start(start);
+        }
+        Process? started;
+        try { started = Start(exe); }
+        catch (Win32Exception e) when (e.NativeErrorCode == 740 && exe == selected.ExePath)     // ERROR_ELEVATION_REQUIRED
+        {
+            // the setup of the Steam version does this to every copy of the game on the PC
+            LauncherLog.Write("Windows wants administrator rights for the original program: starting a copy");
+            started = Start(installer.Program(selected.ExePath, false, otherName: true));
+        }
+        using var game = started ?? throw new InvalidOperationException("Windows did not start the program.");
         LauncherLog.Write($"started, process {game.Id}");
         try { AllowSetForegroundWindow(game.Id); } catch (InvalidOperationException) { }
         if (!await WindowIsThere(game, selected)) return;
@@ -124,6 +141,20 @@ public partial class MainWindow
             return s;
         });
         LauncherLog.Write(text);
+    }
+
+    /// <summary>Starts Steam if it is not running, and waits until the player is signed in.</summary>
+    private async Task<bool> SteamReady()
+    {
+        if (Steam.Ready()) return true;
+        if (!Steam.Start()) { Show("This is the Steam version of the game. It needs Steam, but Steam isn't installed on this PC."); return false; }
+        LauncherLog.Write("started Steam");
+        _vm.Status = "Waiting for Steam. Sign in if it asks you to.";
+        for (var t = Stopwatch.StartNew(); t.Elapsed < TimeSpan.FromMinutes(2); await Task.Delay(500))
+            if (Steam.Ready()) { await Task.Delay(2000); return true; }      // it is not quite ready at once
+        _vm.Status = "Steam isn't ready.";
+        Show("This is the Steam version of the game. Sign in to Steam, then click Play again.");
+        return false;
     }
 
     /// <summary>

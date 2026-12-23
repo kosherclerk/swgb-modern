@@ -28,12 +28,16 @@ public sealed record PlayCheck(GameVariant Variant, IReadOnlyList<string> Parts)
     // The files of the GOG release, to say whose are changed.
     private static readonly Dictionary<string, string> Originals = new() { ["genie.dat"] = "17F98F", ["genie_x1.dat"] = "3CC544", ["gamedata.drs"] = "CB64DC", ["gamedata_x1.drs"] = "7B34F1" };
 
+    // The code of Steam's programs is encrypted in the file. Once started it is the same as GOG's.
+    private static readonly Dictionary<string, string> SameCode = new() { ["4593A0"] = "DE798A", ["79C4AA"] = "35DD18" };
+
     public static PlayCheck Of(string gameDir, GameVariant variant) => new(variant, Files(variant).Select(n =>
     {
         var path = Path.Combine(gameDir, n.EndsWith(".dat") || n.EndsWith(".drs") ? "Data" : "", n);
         if (!File.Exists(path)) return Missing;
         var hash = n.EndsWith(".exe") ? SHA256.HashData(Code(path)) : n.EndsWith(".dat") ? Unpacked(path) : Whole(path);
-        return Convert.ToHexString(hash)[..6];
+        var part = Convert.ToHexString(hash)[..6];
+        return n.EndsWith(".exe") ? SameCode.GetValueOrDefault(part, part) : part;
     }).ToList());
 
     private static byte[] Whole(string path) { using var f = File.OpenRead(path); return SHA256.HashData(f); }

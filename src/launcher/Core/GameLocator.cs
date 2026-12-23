@@ -88,7 +88,7 @@ public static class GameLocator
                 if (parts.Length >= 3) libs.Add(parts[^1].Replace(@"\\", @"\"));
             }
             foreach (var lib in libs)
-                yield return Path.Combine(lib, "steamapps", "common", "Star Wars Galactic Battlegrounds Saga");
+                yield return Path.Combine(lib, "steamapps", "common", "STAR WARS - Galactic Battlegrounds Saga");
         }
     }
 

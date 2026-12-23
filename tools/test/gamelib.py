@@ -24,6 +24,7 @@ import winreg
 import zlib
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+os.environ['__COMPAT_LAYER'] = 'RunAsInvoker'       # the Steam version's setup makes Windows want administrator rights for every copy of the game
 GAME = os.environ.get('SWGB_GAME') or (os.path.join(ROOT, '..', '_test_ef', 'Game') if any('_x2' in a for a in sys.argv) else os.path.join(ROOT, '..', 'Game'))
 BACKGROUND = os.environ.get('SWGB_BACKGROUND') == '1'
 BESIDE = BACKGROUND or os.environ.get('SWGB_BESIDE') == '1'         # other tests have games running too (run.py)

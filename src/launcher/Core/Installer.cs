@@ -20,9 +20,9 @@ public sealed class Manifest
 }
 
 /// <summary>
-/// Installs the embedded mod DLLs into the game folder. Nothing of the
-/// original game is lost: files the mod replaces (e.g. another ddraw.dll
-/// wrapper, or see CdMusicFile) are moved to SWGBModern\backup and restored on uninstall.
+/// Installs the embedded mod DLLs into the game folder. The game's own files are
+/// never changed. Another ddraw.dll or dsound.dll (a wrapper the player installed)
+/// is moved to SWGBModern\backup and restored on uninstall.
 /// </summary>
 public sealed class Installer
 {
@@ -81,7 +81,7 @@ public sealed class Installer
             var p = Payload(f);
             if (p != null && (!m.Files.TryGetValue(f, out var h) || h != Sha(p))) return InstallState.Outdated;
         }
-        if (CdMusicFile.FixedIn(GameDir) != null) return InstallState.Outdated;
+        if (m.Files.ContainsKey(CdMusicFile.Name)) return InstallState.Outdated;      // replaced by 2.0.4
         return InstallState.Installed;
     }
 
@@ -104,20 +104,7 @@ public sealed class Installer
             WriteWithRetry(target, data);
             m.Files[f] = Sha(data);
         }
-        if (CdMusicFile.FixedIn(GameDir) is { } music)
-        {
-            var target = Path.Combine(GameDir, CdMusicFile.Name);
-            File.Copy(target, Path.Combine(BackupDir, CdMusicFile.Name), true);
-            if (!m.BackedUp.Contains(CdMusicFile.Name)) m.BackedUp.Add(CdMusicFile.Name);
-            SaveManifest(m);
-            WriteWithRetry(target, music);
-            m.Files[CdMusicFile.Name] = Sha(music);
-            LauncherLog.Write("replaced GOG's old win32.dll, which can stop the game while it loads; the original is in SWGBModern\\backup");
-        }
-        else if (m.Files.TryGetValue(CdMusicFile.Name, out var was) && ShaFile(Path.Combine(GameDir, CdMusicFile.Name)) != was)
-        {
-            m.Files.Remove(CdMusicFile.Name); m.BackedUp.Remove(CdMusicFile.Name);     // the player has a newer one now: it stays
-        }
+        GiveBackMusicFile(m);
         var ini = Path.Combine(GameDir, IniName);
         if (!File.Exists(ini) && Payload(IniName) is { } defIni) File.WriteAllBytes(ini, defIni);
         m.Version = Version;
@@ -159,29 +146,74 @@ public sealed class Installer
         catch { }
     }
 
-    /// <summary>
-    /// Creates "&lt;exe&gt;.4gb.exe": an identical copy with the Large Address Aware
-    /// header flag, so the 32-bit game can use 4 GB instead of 2 GB on 64-bit
-    /// Windows. The original executable is never modified.
-    /// </summary>
-    public string LargeAddressAwareCopy(string exePath)
+    /// <summary>2.0.4 replaced GOG's old win32.dll. The original comes back, unless the player has a newer one by now.</summary>
+    private void GiveBackMusicFile(Manifest m)
     {
-        string copy = Path.Combine(Path.GetDirectoryName(exePath)!, Path.GetFileNameWithoutExtension(exePath) + ".4gb.exe");
-        bool stale = !File.Exists(copy) || File.GetLastWriteTimeUtc(copy) < File.GetLastWriteTimeUtc(exePath);
-        if (stale)
+        if (!m.Files.TryGetValue(CdMusicFile.Name, out var ours)) return;
+        string file = Path.Combine(GameDir, CdMusicFile.Name), original = Path.Combine(BackupDir, CdMusicFile.Name);
+        if (File.Exists(original))
         {
-            var data = File.ReadAllBytes(exePath);
-            int pe = BitConverter.ToInt32(data, 0x3c);
-            ushort ch = BitConverter.ToUInt16(data, pe + 22);
-            ch |= 0x20; // IMAGE_FILE_LARGE_ADDRESS_AWARE
-            BitConverter.GetBytes(ch).CopyTo(data, pe + 22);
-            WriteWithRetry(copy, data);
+            if (!File.Exists(file) || ShaFile(file) == ours)
+            {
+                WriteWithRetry(file, File.ReadAllBytes(original));
+                LauncherLog.Write("put GOG's original win32.dll back; the game now loads a corrected copy with another name");
+            }
+            File.Delete(original);
         }
-        var m = LoadManifest() ?? new Manifest();
-        var name = Path.GetFileName(copy);
-        if (!m.Generated.Contains(name)) { m.Generated.Add(name); SaveManifest(m); }
-        return copy;
+        m.Files.Remove(CdMusicFile.Name); m.BackedUp.Remove(CdMusicFile.Name);
+        SaveManifest(m);
     }
+
+    /// <summary>A program of the Steam version: its last section restores the code when it starts.</summary>
+    public static bool IsSteam(string exePath)
+    {
+        try
+        {
+            using var r = new BinaryReader(File.OpenRead(exePath));
+            r.BaseStream.Position = 0x3C; int pe = r.ReadInt32();
+            r.BaseStream.Position = pe + 6; int sections = r.ReadUInt16();
+            r.BaseStream.Position = pe + 20; int optional = r.ReadUInt16();
+            r.BaseStream.Position = pe + 24 + optional + 40 * (sections - 1);
+            return r.ReadBytes(6).AsSpan().SequenceEqual(".bind\0"u8);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>
+    /// The program to start: the game's own, or a copy beside it if something has to be
+    /// different. The original is never changed.
+    /// - fourGb: may use 4 GB of memory instead of 2 GB (a flag in the header).
+    /// - GOG's old win32.dll: the copy loads a corrected one, see CdMusicFile.
+    /// - Steam: its setup makes Windows ask for administrator rights for programs with the
+    ///   original names, and Windows then does not let the launcher start them. The copy is
+    ///   exact: with the 4 GB flag, Steam's protection ends the program.
+    /// </summary>
+    public string Program(string exePath, bool fourGb, bool otherName = false)
+    {
+        var data = File.ReadAllBytes(exePath);
+        var m = LoadManifest() ?? new Manifest();
+        void Add(string name, byte[] content)
+        {
+            var path = Path.Combine(GameDir, name);
+            if (!m.Generated.Contains(name)) { m.Generated.Add(name); SaveManifest(m); }
+            if (ShaFile(path) != Sha(content)) WriteWithRetry(path, content);
+        }
+        bool steam = IsSteam(exePath), copy = fourGb || otherName || steam;
+        fourGb &= !steam;
+        if (!steam && CdMusicFile.FixedIn(GameDir) is { } music && CdMusicFile.Rename(data)) { Add(CdMusicFile.OwnName, music); copy = true; }
+        if (!copy) return exePath;
+        if (fourGb)
+        {
+            int flags = BitConverter.ToInt32(data, 0x3C) + 22;
+            BitConverter.GetBytes((ushort)(BitConverter.ToUInt16(data, flags) | 0x20)).CopyTo(data, flags);     // IMAGE_FILE_LARGE_ADDRESS_AWARE
+        }
+        var made = Path.ChangeExtension(exePath, fourGb ? Copies[0] : Copies[1]);
+        Add(Path.GetFileName(made), data);
+        return made;
+    }
+
+    /// <summary>The endings of the copies.</summary>
+    public static readonly string[] Copies = { ".4gb.exe", ".swgbm.exe" };
 
     private static void WriteWithRetry(string path, byte[] data)
     {

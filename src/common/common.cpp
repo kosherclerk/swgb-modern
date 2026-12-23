@@ -122,6 +122,13 @@ GameExe DetectExe() {
         DWORD ep = nt->OptionalHeader.AddressOfEntryPoint;
         if (ts == 0x3cf57142 && soi == 0x3b1000 && ep == 0x236601) return GameExe::CloneCampaigns;
         if (ts == 0x3c03fd69 && soi == 0x3af000 && ep == 0x232881) return GameExe::BaseGame;
+        // Steam: the same programs with one more section, which starts where they end
+        // and restores their code when the program starts.
+        auto last = IMAGE_FIRST_SECTION(nt) + nt->FileHeader.NumberOfSections - 1;
+        if (memcmp(last->Name, ".bind", 6) == 0) {
+            if (ts == 0x3cf57142 && last->VirtualAddress == 0x3b1000) return GameExe::CloneCampaigns;
+            if (ts == 0x3c03fd69 && last->VirtualAddress == 0x3af000) return GameExe::BaseGame;
+        }
         // Expanding Fronts: battlegrounds_x2.exe is the CC 1.1 image (same link
         // timestamp) with an extra ".patch" section that loads efpatch.dll.
         // GameRanger users rename it to battlegrounds_x1.exe, so don't rely on

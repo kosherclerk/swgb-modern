@@ -111,13 +111,13 @@ MCIERROR WINAPI H_mciSendCommandA(MCIDEVICEID dev, UINT msg, DWORD_PTR flags, DW
 
 void AudioFix::Install() {
     if (LogEnabled())
-        for (const char* dll : {"WIN32.dll", "WINMM.dll"})
+        for (const char* dll : {"SWGBM.dll", "WIN32.dll", "WINMM.dll"})
             if (void* o = HookIAT(nullptr, dll, "mciSendCommandA", (void*)H_mciSendCommandA)) {
                 oMci = (decltype(oMci))o; LOG("CD music: commands timed (%s)", dll); break;
             }
     if (!CfgBool("Fixes", "IsolateVolume", true)) return;
     // Clone Campaigns (GOG) imports winmm through GOG's "WIN32.dll" proxy.
-    for (const char* dll : {"WIN32.dll", "WINMM.dll"}) {
+    for (const char* dll : {"SWGBM.dll", "WIN32.dll", "WINMM.dll"}) {
         struct { const char* n; void* f; } hk[] = {
             {"mixerGetNumDevs", (void*)H_mixerGetNumDevs}, {"mixerOpen", (void*)H_mixerOpen},
             {"mixerClose", (void*)H_mixerClose}, {"mixerGetLineInfoA", (void*)H_mixerGetLineInfoA},

@@ -56,12 +56,12 @@
               <Button Content="Uninstall..." Click="Uninstall_Click" IsEnabled="{Binding CanUninstall}"/>
               <Button Content="Open game folder" Click="OpenFolder_Click"/>
             </StackPanel>
-            <TextBlock Style="{StaticResource Hint}" Text="Install / Repair copies the mod's files into the game folder again. You only need it to fix a problem, because Play installs and updates the mod by itself. Uninstall removes the mod and restores any files it replaced."/>
+            <TextBlock Style="{StaticResource Hint}" Text="Install / Repair copies the mod's files into the game folder again. You only need it to fix a problem, because Play installs and updates the mod by itself. Uninstall removes the mod. The game's own files are never changed."/>
             <TextBlock Style="{StaticResource Section}" Text="LAUNCH OPTIONS"/>
             <CheckBox Content="Play the intro videos" IsChecked="{Binding PlayIntro}"/>
             <CheckBox Content="Close the launcher when the game starts" IsChecked="{Binding CloseOnPlay}"/>
             <CheckBox Content="Let the game use up to 4 GB of memory" IsChecked="{Binding LargeAddressAware}"/>
-            <TextBlock Style="{StaticResource Hint}" Text="Creates a copy of the game executable that can use more memory, and launches that instead. The original is not changed. Windows Firewall may ask about the new file once."/>
+            <TextBlock Style="{StaticResource Hint}" Text="Creates a copy of the game executable that can use more memory, and launches that instead. The original is not changed. Windows Firewall may ask about the new file once. Has no effect on the Steam version, whose copy protection does not allow it."/>
           </StackPanel>
         </ScrollViewer>
       </TabItem>

@@ -26,6 +26,8 @@ disassembly. When a comment explains one, keep it: nothing else records it.
   bugs have passed number-only checks before.
 - Every release must be tested with Expanding Fronts too. `all` includes it, and
   fails when there is no copy in `../_test_ef/Game`.
+- The GOG (old and new) and Steam versions are in `../swgb-versions`. They are the
+  user's: read them, never start or change them. `versions.py` covers them.
 - Settings interact (HD text, smooth fog, zoom, renderer, filter). Test a change
   to one with the others on and off.
 - Fonts and fog are judged against the original game, so check how that looks

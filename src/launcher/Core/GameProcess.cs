@@ -31,15 +31,15 @@ public static class GameProcess
         finally { CloseHandle(h); }
     }
 
-    /// <summary>The game if it runs already, also as its 4 GB copy.</summary>
+    /// <summary>The game if it runs already, also as a copy (Installer.Program).</summary>
     public static Process? Running(string exe)
     {
-        var copy = Path.ChangeExtension(exe, ".4gb.exe");
+        var all = Installer.Copies.Select(c => Path.ChangeExtension(exe, c)).Append(exe).ToArray();
         Process? found = null;
         foreach (var p in Process.GetProcesses())
         {
             if (found == null && p.ProcessName.StartsWith(Path.GetFileNameWithoutExtension(exe), StringComparison.OrdinalIgnoreCase) &&
-                PathOf(p.Id) is var path && (path.Equals(exe, StringComparison.OrdinalIgnoreCase) || path.Equals(copy, StringComparison.OrdinalIgnoreCase))) found = p;
+                all.Contains(PathOf(p.Id), StringComparer.OrdinalIgnoreCase)) found = p;
             else p.Dispose();
         }
         return found;

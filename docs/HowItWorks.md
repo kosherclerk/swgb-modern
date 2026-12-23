@@ -54,9 +54,23 @@ The launcher is a self-contained .NET 10 WPF app with both DLLs built in.
 
 Its Hotkeys window changes the same files as the game's own Options > Hotkeys screen: `player1.hki`, or `player1.hk2` for Expanding Fronts, with one file per player. The names come from the game's language files.
 
+## Game versions
+
+The GOG and Steam versions have the same data and the same game code. The mod treats them the same, apart from this:
+
+| Version | What is different | What the launcher does |
+|---|---|---|
+| GOG, current | Nothing | Starts the game's own program |
+| GOG, from around 2014 | Its `win32.dll`, which plays the music, can stop Windows 10 and 11 while they load Clone Campaigns | Adds a corrected file, `swgbm.dll`, and starts a copy of the program that loads it |
+| Steam | The programs are encrypted until they start, and need Steam. Steam's setup makes Windows ask for administrator rights for them. | Starts Steam if needed, then an exact copy of the program with another name. The mod applies its changes once the program has unlocked itself. |
+
+- The copies are named `*.swgbm.exe`, or `*.4gb.exe` with the 4 GB option. *Uninstall* removes them.
+- The 4 GB option has no effect on the Steam version, because its copy protection doesn't accept a changed program.
+- With GOG's old version, Clone Campaigns only starts from the launcher.
+
 ## Safety
 
-- **Game files.** The mod never writes to the original files. If it has to replace something, such as another `ddraw.dll`, it makes a backup and *Uninstall* restores it.
+- **Game files.** The mod only adds files and never changes the game's own. If another `ddraw.dll` or `dsound.dll` is there, it makes a backup and *Uninstall* restores it.
 - **Power loss.** Settings and DLLs are written to a temporary file first and then swapped in, so an interruption can't leave you with a half-written file.
 - **Updates.** The launcher only downloads updates from this project's GitHub releases over HTTPS and checks their SHA-256 hash. If a new launcher fails to start, the old one is restored.
 - **Renderers.** A renderer that keeps crashing or failing is disabled temporarily. See [Rendering](Rendering.md#when-a-renderer-fails).
