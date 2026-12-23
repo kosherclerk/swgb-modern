@@ -53,6 +53,8 @@ Your original game files are never modified. To remove the mod, click *Uninstall
 - **HD text** that is redrawn at your screen's resolution.
 - **Smooth fog of war** instead of the original checkerboard pattern.
 - **Mouse wheel zoom** from 200% down to 60%. The interface stays the same size.
+- **Large interface on 1440p and 4K.** Scale up only the panel and keep the wide view of the map.
+- **Smooth scrolling** at 60 fps, or up to 165 fps on faster monitors.
 - **Five upscaling filters**, from pixel-perfect to smooth.
 - **Six renderers:** Direct3D 10.1, 11 and 12, Vulkan, OpenGL and software. If one doesn't work on your PC, the mod switches to another.
 
@@ -70,6 +72,9 @@ Prefer the original look? Choose the *Faithful* profile to get only the compatib
 - New audio engine with better sound quality. It follows your default Windows audio device.
 - The mouse stays inside the game while you play, but not in menus or when the game is paused.
 - Intro videos work again. If Windows lacks the old codec, the launcher can convert them for you.
+- Autosave for single-player games.
+- Hotkey editor in the launcher.
+- Multiplayer check that finds different game files before they cause an out-of-sync error.
 - Optional 4 GB memory mode.
 - Built-in mod manager, with support for Expanding Fronts.
 
