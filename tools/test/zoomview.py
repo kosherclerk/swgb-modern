@@ -52,9 +52,17 @@ def run(like=None, **more):
         return out
 
 
-part = run()
-whole = next(filter(None, (run(part[0][1], Debug__DrawAll=1) for _ in range(4))), None)
-if not whole: sys.exit('FAIL  the still picture differs in 4 of 4 games')
+def pair():
+    """two games paused at the same moment. On a busy PC the first can be the odd one, so it is taken anew too"""
+    for _ in range(3):
+        part = run()
+        for _ in range(3):
+            whole = run(part[0][1], Debug__DrawAll=1)
+            if whole: return part, whole
+    sys.exit('FAIL  the still picture differs in 9 of 9 games')
+
+
+part, whole = pair()
 bad = 0
 for (name, a), (_, b) in zip(part, whole):
     n = differing(a, b)
