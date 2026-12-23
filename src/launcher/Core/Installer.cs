@@ -221,8 +221,9 @@ public sealed class Installer
     /// - Steam: its setup makes Windows ask for administrator rights for its programs under
     ///   their original names, so the launcher cannot start those. The copy is
     ///   exact: with the 4 GB flag, Steam's protection ends the program.
+    /// - otherName: Windows does not let the launcher start the original, see GameStart.
     /// </summary>
-    public string Program(string exePath, bool fourGb)
+    public string Program(string exePath, bool fourGb, bool otherName = false)
     {
         var data = File.ReadAllBytes(exePath);
         var m = LoadManifest() ?? new Manifest();
@@ -232,7 +233,7 @@ public sealed class Installer
             if (!m.Generated.Contains(name)) { m.Generated.Add(name); SaveManifest(m); }
             if (ShaFile(path) != Sha(content)) WriteWithRetry(path, content);
         }
-        bool steam = IsSteam(exePath), copy = fourGb || steam;
+        bool steam = IsSteam(exePath), copy = fourGb || steam || otherName;
         fourGb &= !steam;
         if (!steam && CdMusicFile.FixedIn(GameDir) is { } music && CdMusicFile.Rename(data)) { Add(CdMusicFile.OwnName, music); copy = true; }
         if (!copy) return exePath;

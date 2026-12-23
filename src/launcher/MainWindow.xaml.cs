@@ -135,8 +135,8 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog(this) != true) return;
         var dir = GameLocator.Normalize(dlg.FolderName);
         if (dir == null) { MessageBox.Show(this, "The game wasn't found in this folder. Select the folder that contains battlegrounds_x1.exe or Battlegrounds.exe.", "SWGB Modern"); return; }
-        _vm.GameDir = dir;
-        Save();
+        try { _vm.SwitchTo(System.IO.Path.TrimEndingDirectorySeparator(dir)); }
+        catch (Exception ex) { FileError("Could not save settings", ex); }
     }
 
     private void OpenFolder_Click(object sender, RoutedEventArgs e) { if (_vm.GameDir != null) Shell(_vm.GameDir); }

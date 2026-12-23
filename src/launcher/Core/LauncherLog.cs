@@ -6,8 +6,8 @@ namespace SWGBModern.Core;
 /// <summary>What the launcher did, for bug reports. Stays on this PC; the Windows user name is left out.</summary>
 public static class LauncherLog
 {
-    /// <summary>Until a game is found, and if its folder can't be written to.</summary>
-    public static string Home { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SWGBModern");
+    /// <summary>The launcher's own settings. Its log too until a game is found, and if the game's folder can't be written to. SWGBM_SETTINGS: another folder, for tests.</summary>
+    public static string Home { get; set; } = Environment.GetEnvironmentVariable("SWGBM_SETTINGS") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SWGBModern");
     public static string Folder { get; set; } = Home;
     public static string FilePath => Path.Combine(Folder, "launcher.log");
     private const long Limit = 1 << 20;

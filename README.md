@@ -20,7 +20,7 @@
 <img src="docs/img/original.jpg" alt="The same mission at the original 800x600" width="900">
 </details>
 
-SWGB Modern works with the base game and Clone Campaigns, from GOG or Steam. Disc versions haven't been tested. You need your own copy of the game.
+SWGB Modern works with the base game and Clone Campaigns, from GOG or Steam. You need your own copy of the game.
 
 ## Install
 
@@ -28,7 +28,7 @@ SWGB Modern works with the base game and Clone Campaigns, from GOG or Steam. Dis
 2. Run it. It finds your game automatically, or you can select the folder yourself.
 3. Choose your settings and click **PLAY**.
 
-You need 64-bit Windows 10 or 11. The mod installs itself the first time you click Play. After that, you can also start the game from GOG Galaxy or Steam, but the launcher is the better way: it [works around problems](docs/HowItWorks.md#game-versions) of some versions.
+You need 64-bit Windows 10 or 11. The mod installs itself the first time you click Play. Always start the game from the launcher: it [works around problems](docs/HowItWorks.md#game-versions) of some versions. If you have both the GOG and the Steam version, choose one in the *Game folder* list. Each keeps its own settings.
 
 The mod only adds files and never changes the game's own. If you already use another `ddraw.dll` or `dsound.dll`, it is kept as a backup. To remove the mod, click *Uninstall* in the launcher.
 

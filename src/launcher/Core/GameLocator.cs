@@ -18,17 +18,38 @@ public sealed record GameExecutable(GameVariant Variant, string Name, string Exe
     public override string ToString() => Name;
 }
 
-/// <summary>Finds a Galactic Battlegrounds installation (GOG, Steam, retail CD).</summary>
+/// <summary>One installation of the game on this PC.</summary>
+public sealed record GameInstall(string Dir)
+{
+    public string Kind => GameLocator.KindOf(Dir);
+    /// <summary>In the launcher's list.</summary>
+    public override string ToString() => Kind + ": " + Dir;
+}
+
+/// <summary>Finds the Galactic Battlegrounds installations (GOG, Steam, retail CD).</summary>
 public static class GameLocator
 {
-    /// <summary>Returns the "Game" folder (the one holding battlegrounds_x1.exe / Battlegrounds.exe).</summary>
-    public static string? Find(string? preferred)
+    /// <summary>All installations, the preferred one first. known: folders the player chose before.</summary>
+    public static List<GameInstall> FindAll(string? preferred, IEnumerable<string> known) =>
+        Installs(Candidates(preferred).Concat(known));
+
+    /// <summary>Those of the folders that hold the game, each once.</summary>
+    public static List<GameInstall> Installs(IEnumerable<string?> folders) =>
+        folders.Select(Normalize).OfType<string>().Select(Path.TrimEndingDirectorySeparator).Distinct(StringComparer.OrdinalIgnoreCase).Select(d => new GameInstall(d)).ToList();
+
+    public static string KindOf(string gameDir)
     {
-        foreach (var candidate in Candidates(preferred))
-        {
-            var game = Normalize(candidate);
-            if (game != null) return game;
-        }
+        if (new[] { "battlegrounds_x1.exe", "Battlegrounds.exe" }.Any(f => Installer.IsSteam(Path.Combine(gameDir, f)))) return "Steam";
+        try { if (new[] { gameDir, Path.GetDirectoryName(gameDir) }.Any(d => d != null && Directory.EnumerateFiles(d, "goggame-*").Any())) return "GOG"; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return "Other";
+    }
+
+    /// <summary>Steam can start the launcher in place of the game (launch options "...SWGBModern.exe" %command%): the installation it means.</summary>
+    public static string? FromArguments(IEnumerable<string> args)
+    {
+        foreach (var a in args)
+            if (a.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && Path.IsPathFullyQualified(a) && Normalize(Path.GetDirectoryName(a)) is { } dir) return dir;
         return null;
     }
 
@@ -79,7 +100,7 @@ public static class GameLocator
     /// <summary>Where the game is in each of Steam's libraries, whether it is there or not.</summary>
     public static List<string> SteamFolders(string steam)
     {
-        var libs = new List<string> { steam };
+        var libs = new List<string>();
         var vdf = Path.Combine(steam, "steamapps", "libraryfolders.vdf");
         string[] lines = [];
         try { if (File.Exists(vdf)) lines = File.ReadAllLines(vdf); }
@@ -91,7 +112,8 @@ public static class GameLocator
             var parts = t.Split('"', StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length >= 3) libs.Add(parts[^1].Replace(@"\\", @"\"));
         }
-        return libs.Select(lib => Path.Combine(lib, "steamapps", "common", "STAR WARS - Galactic Battlegrounds Saga")).ToList();
+        libs.Add(steam);        // usually in the list already, there with its proper spelling
+        return libs.Select(lib => Path.Combine(lib, "steamapps", "common", "STAR WARS - Galactic Battlegrounds Saga")).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     private static string? Read(RegistryKey root, string key, string value)

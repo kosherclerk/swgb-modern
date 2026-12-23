@@ -13,6 +13,10 @@ var quiet = new Progress<double>();
 
 if (args.Length == 2 && args[0] == "install") { new Installer(args[1]).Install(); return 0; }
 if (args.Length == 2 && args[0] == "uninstall") { new Installer(args[1]).Uninstall(true); return 0; }
+if (args.Length == 2 && args[0] == "start")      // which program really runs
+{
+    using var started = GameStart.Start(args[1], false); started.Kill(); Console.WriteLine(Path.GetFileName(started.StartInfo.FileName)); return 0;
+}
 if (args.Length == 2 && args[0] == "play")       // what Play does after its questions; ends the game again
 {
     if (Installer.IsSteam(args[1])) Console.WriteLine($"Steam ready: {Steam.Ready()}");
@@ -252,7 +256,15 @@ try
     // the folder Steam uses, in its own and in another library
     var steam = P("Steam"); Text(P("Steam", "steamapps", "libraryfolders.vdf"), "\"libraryfolders\"\n{\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"" + P("Lib two").Replace(@"\", @"\\") + "\"\n\t}\n}\n");
     const string saga = "STAR WARS - Galactic Battlegrounds Saga";
-    Check("Steam's libraries", GameLocator.SteamFolders(steam).SequenceEqual([Path.Combine(steam, "steamapps", "common", saga), P("Lib two", "steamapps", "common", saga)]));
+    string own1 = Path.Combine(steam, "steamapps", "common", saga), own2 = P("Lib two", "steamapps", "common", saga);
+    Check("Steam's libraries", GameLocator.SteamFolders(steam).SequenceEqual([own2, own1]));
+
+    // several installations on one PC
+    Put(Path.Combine(own2, "Game", "battlegrounds_x1.exe"), Exe(".bind")); Put(P("Gog two", "Game", "battlegrounds_x1.exe"), Exe(".text")); Text(P("Gog two", "goggame-1421404646.info"), "x"); Put(P("Copy", "Battlegrounds.exe"), Exe(".text"));
+    var installs = GameLocator.Installs([null, P("Gog two"), own1, own2, P("Gog two", "Game").ToUpperInvariant() + @"\", P("Copy"), P("nowhere")]);
+    Check("each installation once, in order", installs.Select(x => x.Dir).SequenceEqual([P("Gog two", "Game"), Path.Combine(own2, "Game"), P("Copy")]));
+    Check("... and where it comes from", installs.Select(x => x.Kind).SequenceEqual(["GOG", "Steam", "Other"]));
+    Check("started by Steam: its installation", GameLocator.FromArguments(["--updated", Path.Combine(own2, "swgbg.exe")]) == Path.Combine(own2, "Game") && GameLocator.FromArguments(["swgbg.exe", P("nowhere", "a.exe")]) == null);
 
     // 2.0.4 replaced the old file
     void As204() { gog.Install(); var m = gog.LoadManifest()!; m.Files["win32.dll"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(good!)); m.BackedUp.Add("win32.dll"); Put(P("Gog", "SWGBModern", "backup", "win32.dll"), oldGog); Put(music, good!); Text(P("Gog", "SWGBModern", "manifest.json"), System.Text.Json.JsonSerializer.Serialize(m)); }

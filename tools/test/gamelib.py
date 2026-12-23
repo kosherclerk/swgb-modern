@@ -297,20 +297,23 @@ def launched(exe, *more):
     return os.path.basename(launcher('program', os.path.abspath(os.path.join(GAME, exe)), *more).splitlines()[-1])
 
 
+STEAM = os.path.join(ROOT, '..', 'swgb-versions', 'steam', 'Game')
 OLD_MUSIC = os.path.join(ROOT, '..', 'swgb-versions', 'gog-old', 'Game', 'win32.dll')
 
 
 def as_version(exe):
-    """SWGB_VERSION=steam or gog-old (run.py --version): the program that version starts instead; for Expanding Fronts the same"""
+    """SWGB_VERSION=steam, gog-old or steam-real (run.py --version): the program that version starts instead; for Expanding Fronts the same"""
     version = os.environ.get('SWGB_VERSION')
     if not version or exe not in ('battlegrounds_x1.exe', 'Battlegrounds.exe'): return exe
     if '_test_slots' not in os.path.abspath(GAME): raise RuntimeError('only in the folders of the workers')
     made = exe[:-4] + ('.steam.exe' if version == 'steam' else '.swgbm.exe')
+    if version == 'steam-real': os.environ.update(SteamAppId='356500', SteamGameId='356500')      # as the launcher does
     if not os.path.exists(os.path.join(GAME, made)):
         if version == 'steam': standin(os.path.join(GAME, exe), os.path.join(GAME, made))
         elif version == 'gog-old':
             put(OLD_MUSIC, 'win32.dll')
             return launched(exe)
+        elif version == 'steam-real': shutil.copy(os.path.join(STEAM, exe), os.path.join(GAME, made))
         else: raise ValueError(version)
     return made
 

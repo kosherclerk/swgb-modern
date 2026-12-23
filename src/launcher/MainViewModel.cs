@@ -21,6 +21,7 @@ public sealed record ProgramChoice(GameVariant Value)
 public sealed class LauncherPrefs
 {
     public string? GameDir { get; set; }
+    public List<string> KnownDirs { get; set; } = new();    // game folders chosen by hand
     public string LastGame { get; set; } = "CloneCampaigns";
     public bool LargeAddressAware { get; set; }
     public bool SkipIntro { get; set; } = true;
@@ -34,8 +35,7 @@ public sealed class LauncherPrefs
     public Dictionary<string, int?>? EfBefore { get; set; } // Expanding Fronts' own settings before a preset changed them
     public string? Profile { get; set; }                    // faithful | enhanced | custom (null = first run)
 
-    private static string PathOf => System.IO.Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SWGBModern", "launcher.json");
+    private static string PathOf => System.IO.Path.Combine(LauncherLog.Home, "launcher.json");
 
     public static LauncherPrefs Load()
     {
@@ -140,8 +140,31 @@ public sealed class MainViewModel : INotifyPropertyChanged
     // ---------------------------------------------------------------- state
     private string? _gameDir;
     public string? GameDir { get => _gameDir; set { if (Set(ref _gameDir, value)) { LogHere(); Reload(); } } }
+    public ObservableCollection<GameInstall> Installs { get; } = new();
+    /// <summary>The installation shown on the Play tab. Each has the mod and settings of its own.</summary>
+    public GameInstall? SelectedInstall
+    {
+        get => Installs.FirstOrDefault(i => i.Dir == GameDir);
+        set { if (value != null && value.Dir != GameDir) SwitchTo(value.Dir); }
+    }
+    /// <summary>Keeps what was set for the current installation, and shows the other one's settings. One that has none yet takes over the current ones.</summary>
+    public void SwitchTo(string dir)
+    {
+        SaveAll(closing: true);
+        dir = Installs.FirstOrDefault(i => i.Dir.Equals(dir, StringComparison.OrdinalIgnoreCase))?.Dir ?? dir;
+        bool first = !File.Exists(Path.Combine(dir, Installer.IniName)) && GameDir != null && File.Exists(IniPath);
+        var current = first ? new IniFile(IniPath) : null;
+        if (Installs.All(i => i.Dir != dir)) Installs.Add(new GameInstall(dir));
+        if (!Prefs.KnownDirs.Contains(dir, StringComparer.OrdinalIgnoreCase)) Prefs.KnownDirs.Add(dir);
+        GameDir = dir;
+        if (current != null) Load(current);
+        Prefs.GameDir = dir; Prefs.Save();
+        On(nameof(SelectedInstall));
+        Status = $"Selected the game in {dir}.";
+    }
     private GameExecutable? _selectedGame;
-    public GameExecutable? SelectedGame { get => _selectedGame; set { if (Set(ref _selectedGame, value)) { On(nameof(IsExpandingFronts)); On(nameof(IsMod)); if (value?.Mod is { } m) _modProgram = m.Runs; On(nameof(ModProgram)); _ = ShowRulesCode(); } } }
+    public GameExecutable? SelectedGame { get => _selectedGame; set { if (Set(ref _selectedGame, value)) { On(nameof(IsExpandingFronts)); On(nameof(IsMod)); On(nameof(CanUse4Gb)); if (value?.Mod is { } m) _modProgram = m.Runs; On(nameof(ModProgram)); _ = ShowRulesCode(); } } }
+    public bool CanUse4Gb => SelectedGame is not { } g || !Installer.IsSteam(g.ExePath);
     public bool IsMod => SelectedGame?.Mod != null;
     /// <summary>Where the selected version runs: the game's folder or the mod's own copy.</summary>
     /// <summary>The launcher's log goes to the game's logs folder, but not into a game without the mod.</summary>
@@ -362,7 +385,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public MainViewModel()
     {
-        GameDir = GameLocator.Find(Prefs.GameDir);
+        foreach (var i in GameLocator.FindAll(GameLocator.FromArguments(Environment.GetCommandLineArgs().Skip(1)) ?? Prefs.GameDir, Prefs.KnownDirs)) Installs.Add(i);
+        GameDir = Installs.FirstOrDefault()?.Dir;
         RebuildNativeModes();
         ResolutionMode = Prefs.ResolutionMode;
         var (cw, ch, _) = SystemInfo.PrimaryMonitor();

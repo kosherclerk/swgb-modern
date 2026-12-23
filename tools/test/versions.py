@@ -50,6 +50,15 @@ try:
                     os.utime(exe, ns=(when.st_atime_ns, when.st_mtime_ns)); launcher('uninstall', os.path.abspath(GAME))
                 check('old GOG: win32.dll untouched', open(music, 'rb').read() == open(OLD_MUSIC, 'rb').read())
             finally: os.replace(kept, music)
+        # "Run as administrator" set for the program: a manifest beside it asks for the same
+        exe = os.path.join(GAME, 'battlegrounds_x1.exe'); asks = exe + '.manifest'; when = os.stat(exe)
+        try:
+            put(exe, 'battlegrounds_x1.exe'); os.utime(exe)
+            open(asks, 'w').write('<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0"><trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges>'
+                                  '<requestedExecutionLevel level="requireAdministrator" uiAccess="false"/></requestedPrivileges></security></trustInfo></assembly>')
+            made.append('battlegrounds_x1.swgbm.exe')
+            check('a program that wants administrator rights: a copy is started', launcher('start', os.path.abspath(exe)).splitlines()[-1] == 'battlegrounds_x1.swgbm.exe')
+        finally: os.remove(asks); os.utime(exe, ns=(when.st_atime_ns, when.st_mtime_ns))
     if 'steam' in parts:
         for source, exe, mm in (('battlegrounds_x1.exe', 'steam_x1.exe', 'WIN32.dll'), ('Battlegrounds.exe', 'steam_base.exe', 'WINMM.dll')):
             standin(os.path.join(GAME, source), os.path.join(GAME, exe)); made.append(exe)

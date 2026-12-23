@@ -7,8 +7,9 @@
   name...  those with one of the words in their name or command: run.py fog tooltip
 --list shows the choice without running it, --free leaves out the tests that need
 the mouse and the screen, --single runs one test after another on the screen.
---version=steam or gog-old: the game tests with the program of that version of the game
-(gamelib.as_version), without those for the screen and for Expanding Fronts.
+--version=steam, gog-old or steam-real: the game tests with the program of that version of
+the game (gamelib.as_version). Expanding Fronts brings its own programs and is left out.
+steam-real uses Steam's own programs, one at a time: Steam must be running (about 20 minutes).
 Several games run at once, most of them beside the visible screen (agent.cpp), each
 worker in a light copy of the game folders in ../_test_slots."""
 import os
@@ -120,10 +121,10 @@ on_screen = lambda t: os.path.splitext(os.path.basename(t[1][1]))[0] in SCREEN o
 games = [t for t in chosen if t in ingame + eftests]
 version = next((a.split('=')[1] for a in sys.argv if a.startswith('--version=')), None)
 if version:
-    if version not in ('steam', 'gog-old'): sys.exit('no version ' + version)
+    if version not in ('steam', 'gog-old', 'steam-real'): sys.exit('no version ' + version)
     if '--single' in sys.argv: sys.exit('--version needs the workers, without --single')
     subprocess.run(['dotnet', 'build', '-v', 'q', os.path.join(here, 'mods')], stdout=subprocess.DEVNULL, check=True)
-    os.environ['SWGB_VERSION'] = version; sys.argv.append('--free')
+    os.environ['SWGB_VERSION'] = version
     chosen = games = [t for t in games if t not in eftests and 'versions.py' not in t[1][1]]
 if '--free' in sys.argv:
     left = [t for t in games if on_screen(t)]; games = [t for t in games if t not in left]
@@ -174,13 +175,14 @@ lock, count = threading.Lock(), len(games)
 
 def play(tests, n):
     """one worker: a slot of its own, or (n = 0) the test copies themselves on the screen"""
-    top = slot(n) if n else None
+    top = slot(n) if n else slot('screen') if version else None
     while True:
         with lock:
             if not tests: break
             name, c = tests.pop(0)
         env = dict(os.environ, SWGB_BESIDE='1', SWGB_EF_HELD='1')
-        if top: env.update(SWGB_BACKGROUND='1', SWGBM_AWAY=str(-4000 - 4000 * n), SWGB_GAME=os.path.join(top, 'EF' if (name, c) in eftests else 'Game'))
+        if n: env.update(SWGB_BACKGROUND='1', SWGBM_AWAY=str(-4000 - 4000 * n))
+        if top: env.update(SWGB_GAME=os.path.join(top, 'EF' if (name, c) in eftests else 'Game'))
         t = time.time(); r = subprocess.run(c, capture_output=True, text=True, env=env)
         with lock: report(name, r.returncode, r.stdout + r.stderr, time.time() - t)
     if top: shutil.rmtree(top)
@@ -203,6 +205,10 @@ elif games:
             if with_ef: gamelib.EfRegistry.set(values)
             back, front = [t for t in part if not on_screen(t)], [t for t in part if on_screen(t)]
             workers = [threading.Thread(target=play, args=(back, n + 1)) for n in range(min(WORKERS, len(back)))] + ([threading.Thread(target=play, args=(front, 0))] if front else [])
+            if version == 'steam-real':                 # its programs allow one game at a time
+                if back: play(back, 1)
+                if front: play(front, 0)
+                continue
             for w in workers: w.start()
             for w in workers: w.join()
     finally:
