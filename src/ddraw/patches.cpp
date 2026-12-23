@@ -785,6 +785,10 @@ void TrackScreen() {
     else if (strcmp(name, "One Button Tech Tree Screen") == 0 || strcmp(name, "Status Screen") == 0) Zoom::SetWhole(true);
 }
 } // namespace Patches
+bool Patches::ShownPart(RECT& part) {
+    RECT all, need;
+    return g_view && Zoom::On() && OnBattlefield() && ViewPlace(g_view, all, part, need) && !EqualRect(&part, &all);
+}
 void Patches::BeforePicture() { PaintUnderDialog(); }
 void Patches::PictureCopied() {
     if (g_wholeDrawn) Zoom::Drawn({0, 0, 0, 0});

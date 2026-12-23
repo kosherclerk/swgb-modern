@@ -47,6 +47,8 @@ All GPU renderers share the same code for Bicubic and Lanczos, found in [`upscal
 
 When you zoom, the battlefield and the command panel are drawn separately so that the panel stays the same size. The game draws its menus and windows as part of the battlefield, so the view goes to 100% while one is open.
 
+With zoom on, the game renders a picture large enough for the furthest zoom-out. While the zoom is moving, the game draws all of it. About 1.5 seconds after the zoom stops, the mod shrinks the game's map view to the part you can see. The game then stops drawing the hidden border, and the mod stops copying it.
+
 ## HD text
 
 HD text is drawn on a transparent overlay at your screen's full resolution, so it stays sharp no matter what resolution the game runs at. [How it works](HowItWorks.md#hd-text) explains how the mod finds the text and handles things that cover it. Intro videos use the same overlay.

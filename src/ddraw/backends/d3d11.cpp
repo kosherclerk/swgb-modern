@@ -82,9 +82,9 @@ public:
         }
         // upload only the rows that changed
         D3D11_MAPPED_SUBRESOURCE ms;
-        f.DirtyRows(false, f.height, [&](int y0, int y1) {
-            D3D11_BOX box = {0, (UINT)y0, 0, (UINT)f.width, (UINT)y1, 1};
-            ctx_->UpdateSubresource(idxTex_, 0, &box, f.pixels.data() + (size_t)y0 * f.width, f.width, 0);
+        f.DirtyParts([&](int x0, int y0, int x1, int y1) {
+            D3D11_BOX box = {(UINT)x0, (UINT)y0, 0, (UINT)x1, (UINT)y1, 1};
+            ctx_->UpdateSubresource(idxTex_, 0, &box, f.pixels.data() + (size_t)y0 * f.width + x0, f.width, 0);
         });
         if (f.paletteChanged && SUCCEEDED(ctx_->Map(palTex_, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) {
             memcpy(ms.pData, f.palette, 1024);

@@ -73,9 +73,13 @@ __attribute__((target("sse2"))) static bool CopyRowIfChanged(uint8_t* d, const u
 }
 
 // Rows of the screen surface that a blit changed (exactly known).
-static void MarkPrimaryRows(const std::vector<int>& rows, int h) {
+// Above row part.bottom only the columns of part, if it is not empty.
+static void MarkPrimaryRows(const std::vector<int>& rows, int h, const RECT& part) {
     auto& st = State();
     EnterCriticalSection(&st.lock);
+    if (st.changedY1 <= st.changedY0 && st.dirtyY1 <= st.dirtyY0) { st.partY = part.bottom; st.partX0 = part.left; st.partX1 = part.right; }   // the first since the last snapshot
+    else if (!part.bottom) st.partY = 0;
+    else { st.partY = std::min<int>(st.partY, part.bottom); st.partX0 = std::min<int>(st.partX0, part.left); st.partX1 = std::max<int>(st.partX1, part.right); }
     if ((int)st.rowsChanged.size() != h) st.rowsChanged.assign(h, 0);
     for (int y : rows) { st.rowsChanged[y] = 1; st.changedY0 = std::min(st.changedY0, y); st.changedY1 = std::max(st.changedY1, y + 1); }
     InterlockedIncrement(&st.version);
@@ -85,7 +89,7 @@ static void MarkPrimaryRows(const std::vector<int>& rows, int h) {
 void MarkPrimaryDirty(int y0, int y1, bool palette) {
     auto& st = State(); // caller may or may not hold the (recursive) lock
     EnterCriticalSection(&st.lock);
-    if (y1 > y0) { st.dirtyY0 = std::min(st.dirtyY0, y0); st.dirtyY1 = std::max(st.dirtyY1, y1); }
+    if (y1 > y0) { st.partY = 0; st.dirtyY0 = std::min(st.dirtyY0, y0); st.dirtyY1 = std::max(st.dirtyY1, y1); }
     if (palette) st.paletteDirty = true;
     InterlockedIncrement(&st.version);
     LeaveCriticalSection(&st.lock);
@@ -373,16 +377,13 @@ bool DDSurface::JoinShift(const RECT& d, const RECT& s) {
 // the changed rows (see CopyRowIfChanged).
 // With the text layer, rows holding visible texts are copied with the texts
 // replaced by their background (TextOverlay::Patch).
-static std::vector<int>& CopyToScreen(uint8_t* db, int dp, const RECT& d, const uint8_t* sb, int sp, const RECT& s, bool patched) {
-    static std::vector<int> rows;
-    rows.clear();
+static void CopyToScreen(std::vector<int>& rows, uint8_t* db, int dp, const RECT& d, const uint8_t* sb, int sp, const RECT& s, bool patched) {
     const int dw = d.right - d.left, dh = d.bottom - d.top;
     for (int y = 0; y < dh; y++) {
         const uint8_t* sr = sb + (size_t)(s.top + y) * sp + s.left;
         if (patched) sr = TextOverlay::Patch(d.top + y, sr, d.left, dw);
         if (CopyRowIfChanged(db + (size_t)(d.top + y) * dp + d.left, sr, dw)) rows.push_back(d.top + y);
     }
-    return rows;
 }
 
 // Colour-keyed, stretched and/or mirrored copy. The source column of every
@@ -427,6 +428,7 @@ HRESULT DDSurface::Blt(LPRECT dstRect, LPDIRECTDRAWSURFACE srcI, LPRECT srcRect,
     auto* src = (DDSurface*)srcI;
     RECT d = dstRect ? *dstRect : RECT{0, 0, w_, h_};
     const std::vector<int>* exactRows = nullptr;   // screen blits: the rows that changed
+    RECT part = {};                                // ... above part.bottom only its columns
     // Genie does not page-flip: it composes into an offscreen surface and blits
     // it to the primary. A blit covering most of the primary is a frame
     // boundary, treated like Flip() for pacing.
@@ -462,7 +464,16 @@ HRESULT DDSurface::Blt(LPRECT dstRect, LPDIRECTDRAWSURFACE srcI, LPRECT srcRect,
             if (plain && IsPrimary() && src != this) {
                 // texts go to the text layer instead (HD text, zoom)
                 bool patched = TextOverlay::Prepare(src, d, s, w_, h_);
-                exactRows = &CopyToScreen(bits_, pitch_, d, src->bits_, src->pitch_, s, patched);
+                static std::vector<int> rows;
+                rows.clear();
+                exactRows = &rows;
+                // Zoom: around the part that is shown, the game draws nothing. The first
+                // whole copy after that finds what is different there.
+                if (frame && EqualRect(&d, &s) && !d.left && !d.top && Patches::ShownPart(part) && d.right >= part.right && d.bottom >= part.bottom) {
+                    CopyToScreen(rows, bits_, pitch_, part, src->bits_, src->pitch_, part, patched);
+                    d.top = s.top = part.bottom = Zoom::InternalH() - Zoom::PanelH();
+                } else part = {};
+                CopyToScreen(rows, bits_, pitch_, d, src->bits_, src->pitch_, s, patched);
                 if (frame) Patches::PictureCopied();   // under the lock: SnapshotPrimary takes both together
             }
             else {
@@ -478,7 +489,7 @@ HRESULT DDSurface::Blt(LPRECT dstRect, LPDIRECTDRAWSURFACE srcI, LPRECT srcRect,
     }
     if (IsPrimary()) {
         if (frame) Patches::TraceCamera();
-        if (exactRows) { if (!exactRows->empty()) MarkPrimaryRows(*exactRows, h_); }
+        if (exactRows) { if (!exactRows->empty()) MarkPrimaryRows(*exactRows, h_, part); }
         else MarkPrimaryDirty(d.top, d.bottom, false);
         NotifyPrimaryChanged(frame);   // also for unchanged frames: paces the game loop
     }
@@ -704,11 +715,14 @@ bool SnapshotPrimary(Frame& out) {
         bool known = exact && y >= e0 && y < e1 && st.rowsChanged[y];
         if (known) st.rowsChanged[y] = 0;
         else if (y < y0 || y >= y1 || (!resized && memcmp(dst, src, p->w_) == 0)) continue;
-        memcpy(dst, src, p->w_);
+        if (y < st.partY && !resized) memcpy(dst + st.partX0, src + st.partX0, st.partX1 - st.partX0);
+        else memcpy(dst, src, p->w_);
         if (!spans.empty() && (y - spans.back().second < 24 || spans.size() == 8)) spans.back().second = y + 1;
         else spans.push_back({y, y + 1});
     }
     st.changedY0 = 1 << 30; st.changedY1 = 0;
+    out.partY = resized ? 0 : st.partY; out.partX0 = st.partX0; out.partX1 = st.partX1;
+    st.partY = 0;
     out.dirtyY0 = spans.empty() ? 0 : spans.front().first;
     out.dirtyY1 = spans.empty() ? 0 : spans.back().second;
     out.paletteChanged = st.paletteDirty || resized;
@@ -770,7 +784,7 @@ HRESULT DDraw::CreateSurface(LPDDSURFACEDESC d, LPDIRECTDRAWSURFACE* out, IUnkno
         {
             Lock_ l;
             st.primary = prim;
-            st.dirtyY0 = 0; st.dirtyY1 = 1 << 30; st.paletteDirty = true;
+            st.dirtyY0 = 0; st.dirtyY1 = 1 << 30; st.partY = 0; st.paletteDirty = true;
         }
         for (auto* s : prim->chain_) if (!s->bits_) { prim->Release(); return DDERR_OUTOFMEMORY; }
         LOG("CreateSurface primary %dx%d backbuffers=%d caps=%08lx", st.modeW, st.modeH, backs, caps);

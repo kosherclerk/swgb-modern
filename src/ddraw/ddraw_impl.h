@@ -158,6 +158,7 @@ struct DDState {
     int dirtyY0 = 0, dirtyY1 = 1 << 30;      // rows to compare with the last snapshot
     std::vector<uint8_t> rowsChanged;        // rows known to have changed (no compare needed)
     int changedY0 = 1 << 30, changedY1 = 0;  // range of rowsChanged that may be set
+    int partY = 0, partX0 = 0, partX1 = 0;   // above this row only these columns can have changed (0: all)
     bool paletteDirty = true;
     volatile LONG version = 0;
 };
