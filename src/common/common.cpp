@@ -56,6 +56,20 @@ bool CfgBool(const char* section, const char* key, bool def) {
     return c == '1' || c == 't' || c == 'T' || c == 'y' || c == 'Y' || (s.size() > 1 && (s[1] == 'n' || s[1] == 'N'));
 }
 
+const std::wstring& LogDir() {
+    static std::wstring dir = [] {
+        const std::wstring own = GameDir() + L"\\SWGBModern";
+        std::wstring d = Widen(CfgStr("Debug", "LogFolder", "").c_str());     // a copy of the game logs beside the original
+        if (d.empty() || GetFileAttributesW(d.c_str()) == INVALID_FILE_ATTRIBUTES) {
+            CreateDirectoryW(own.c_str(), nullptr);
+            d = own + L"\\logs";
+            CreateDirectoryW(d.c_str(), nullptr);
+        }
+        return d;
+    }();
+    return dir;
+}
+
 static CRITICAL_SECTION g_logLock;
 static FILE* g_log = nullptr;
 static int g_logState = -1; // -1 unknown, 0 off, 1 on
@@ -65,7 +79,7 @@ bool LogEnabled() {
         g_logState = CfgBool("Debug", "Log", false) ? 1 : 0;
         if (g_logState) {
             InitializeCriticalSection(&g_logLock);
-            std::wstring p = GameDir() + L"\\SWGBModern.log";
+            std::wstring p = LogDir() + L"\\SWGBModern.log";
             // ddraw.dll starts a fresh log; dsound.dll appends. Shared append-mode
             // handles keep both DLLs' lines intact.
             wchar_t self[MAX_PATH] = L"";
@@ -75,7 +89,7 @@ bool LogEnabled() {
             GetModuleFileNameW(hm, self, MAX_PATH);
             if (wcsstr(_wcslwr(self), L"ddraw.dll")) {
                 // the log before stays: often the next start is what replaces the interesting one
-                MoveFileExW(p.c_str(), (GameDir() + L"\\SWGBModern.previous.log").c_str(), MOVEFILE_REPLACE_EXISTING);
+                MoveFileExW(p.c_str(), (LogDir() + L"\\SWGBModern.previous.log").c_str(), MOVEFILE_REPLACE_EXISTING);
                 FILE* t = _wfopen(p.c_str(), L"w"); if (t) fclose(t);
             }
             g_log = _wfsopen(p.c_str(), L"a", _SH_DENYNO);

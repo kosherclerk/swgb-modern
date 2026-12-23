@@ -72,6 +72,17 @@ def _send(i):
     user.SendInput(1, C.byref(i), C.sizeof(_Input))
 
 
+def logged(name):
+    """a file of the logs folder; versions before 2.0.4 wrote to the game's folder"""
+    new, old = os.path.join(GAME, 'SWGBModern', 'logs', name), os.path.join(GAME, name)
+    return new if os.path.exists(new) or not os.path.exists(old) else old
+
+
+def no_log():
+    for f in (os.path.join(GAME, 'SWGBModern', 'logs', 'SWGBModern.log'), os.path.join(GAME, 'SWGBModern.log')):
+        if os.path.exists(f): os.remove(f)
+
+
 class Agent:
     """the other side of agent.cpp: input for a game in the background, pictures of it"""
     DIR = os.path.join(ROOT, 'build', 'agent')
@@ -357,8 +368,7 @@ class Session:
             if not self.wrapper:
                 base = open(os.path.join(ROOT, 'config', 'SWGBModern.ini'), encoding='utf-8').read()
                 open(os.path.join(GAME, 'SWGBModern.ini'), 'w', encoding='utf-8').write(ini_with(base, self.settings))
-            log = os.path.join(GAME, 'SWGBModern.log')      # not the last run's
-            if os.path.exists(log): os.remove(log)
+            no_log()                                        # not the last run's
             move(SW // 2, SH - 4)
             self.start()
             if 'x2' in self.exe and not BESIDE: self.choose_ef()
@@ -418,7 +428,7 @@ class Session:
         user.SetForegroundWindow(C.c_void_p(found[0]))
 
     def log(self):
-        return open(os.path.join(GAME, 'SWGBModern.log'), encoding='utf-8', errors='replace').read()
+        return open(logged('SWGBModern.log'), encoding='utf-8', errors='replace').read()
 
     def wait_log(self, pattern, seconds):
         if self.wrapper:                        # writes no log: long enough for any step

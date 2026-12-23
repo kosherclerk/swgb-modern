@@ -26,7 +26,12 @@ struct Nothing : IUnknown {
 static Nothing g_nothing;
 
 static HRESULT WINAPI Create(GUID* type, IUnknown** out, IUnknown* outer) {
-    if (g_listing != GetCurrentThreadId() || !type || !out) return g_create(type, out, outer);
+    if (g_listing != GetCurrentThreadId() || !type || !out) {
+        const DWORD t = GetTickCount();
+        const HRESULT hr = g_create(type, out, outer);
+        LOG("network: a connection opened in %lu ms: %08lx", GetTickCount() - t, hr);
+        return hr;
+    }
     static const GUID tcp = {0x36E95EE0, 0x8577, 0x11CF, {0x96, 0x0C, 0x00, 0x80, 0xC7, 0x53, 0x4E, 0x82}};
     static struct { GUID type; HRESULT result; } known[16] = {{tcp, S_OK}};
     static int count = 1;

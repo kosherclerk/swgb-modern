@@ -1,5 +1,5 @@
 // Local crash dumps: on an unhandled exception write a minidump to
-// <Game>\CrashDumps\ and a line to the log. Nothing is uploaded anywhere.
+// the folder "crash dumps" beside the log and a line to the log. Nothing is uploaded anywhere.
 // Not installed under Expanding Fronts, which ships its own crash reporter.
 #include "crash.h"
 #include <dbghelp.h>
@@ -29,6 +29,8 @@ void DeleteOldDumps(const std::wstring& dir, size_t keep) {
     for (size_t i = 0; i + keep < names.size(); i++) DeleteFileW((dir + L"\\" + names[i]).c_str());
 }
 
+std::wstring g_dumpDir;
+
 // Without this a failed allocation ends the game silently: no log line, no dump.
 void OutOfMemory() {
     LOG("out of memory");
@@ -37,7 +39,7 @@ void OutOfMemory() {
 
 LONG WINAPI Filter(EXCEPTION_POINTERS* ep) {
     if (InterlockedExchange(&g_inCrash, 1) == 0) {
-        std::wstring dir = GameDir() + L"\\CrashDumps";
+        std::wstring dir = g_dumpDir;
         CreateDirectoryW(dir.c_str(), nullptr);
         wchar_t name[64];
         time_t t = time(nullptr);
@@ -56,7 +58,7 @@ LONG WINAPI Filter(EXCEPTION_POINTERS* ep) {
         }
         if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
         LOG("CRASH: exception %08lx at %p - minidump %s", ep->ExceptionRecord->ExceptionCode,
-            ep->ExceptionRecord->ExceptionAddress, ok ? "written to CrashDumps" : "could not be written");
+            ep->ExceptionRecord->ExceptionAddress, ok ? "written to the folder crash dumps" : "could not be written");
     }
     return g_prev ? g_prev(ep) : EXCEPTION_CONTINUE_SEARCH;
 }
@@ -109,7 +111,8 @@ LONG CALLBACK FirstChance(EXCEPTION_POINTERS* ep) {
 void Crash::Install() {
     if (CfgBool("Debug", "FirstChanceLog", false)) AddVectoredExceptionHandler(1, FirstChance);
     if (!CfgBool("Debug", "CrashDumps", true) || DetectExe() == GameExe::ExpandingFronts) return;
-    DeleteOldDumps(GameDir() + L"\\CrashDumps", 10);
+    g_dumpDir = LogDir() + L"\\crash dumps";       // now: in a crash as little as possible
+    DeleteOldDumps(g_dumpDir, 10);
     std::set_new_handler(OutOfMemory);
     g_prev = SetUnhandledExceptionFilter(Filter);
 }

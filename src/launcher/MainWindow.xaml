@@ -307,14 +307,10 @@
             <TextBlock Style="{StaticResource Section}" Text="DIAGNOSTICS"/>
             <CheckBox Content="Turn on diagnostics (detailed log and capture key)" IsChecked="{Binding Diagnostics}"/>
             <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,6" TextWrapping="Wrap" Text="Press Ctrl+Shift+F12 in game to save a video, screenshots and a log of the 3 seconds before and after. Attach them when you report a bug. Uses slightly more CPU while on."/>
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-              <Button Content="Open captures" Click="OpenCaptures_Click"/>
-            </StackPanel>
             <TextBlock Style="{StaticResource Section}" Text="TROUBLESHOOTING"/>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,6" TextWrapping="Wrap" Text="Logs, crash dumps and captures are all in one folder. Attach what is in it when you report a bug."/>
             <StackPanel Orientation="Horizontal">
-              <Button Content="Open game log" Click="OpenLog_Click"/>
-              <Button Content="Open launcher log" Click="OpenLauncherLog_Click"/>
-              <Button Content="Open crash dumps" Click="OpenDumps_Click"/>
+              <Button Content="Open logs folder" Click="OpenLogs_Click"/>
               <Button Content="Reset settings" Click="Reset_Click"/>
             </StackPanel>
             <TextBlock Style="{StaticResource Section}" Text="ABOUT"/>

@@ -6,7 +6,9 @@ namespace SWGBModern.Core;
 /// <summary>What the launcher did, for bug reports. Stays on this PC; the Windows user name is left out.</summary>
 public static class LauncherLog
 {
-    public static string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SWGBModern");
+    /// <summary>Until a game is found, and if its folder can't be written to.</summary>
+    public static string Home { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SWGBModern");
+    public static string Folder { get; set; } = Home;
     public static string FilePath => Path.Combine(Folder, "launcher.log");
     private const long Limit = 1 << 20;
     private static readonly object Lock = new();
@@ -24,6 +26,24 @@ public static class LauncherLog
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Goes on in another folder and takes the lines written so far along.</summary>
+    public static void MoveTo(string folder)
+    {
+        lock (Lock)
+        {
+            if (string.Equals(folder, Folder, StringComparison.OrdinalIgnoreCase)) return;
+            var old = FilePath;
+            try
+            {
+                Directory.CreateDirectory(folder);
+                File.AppendAllText(Path.Combine(folder, "launcher.log"), File.Exists(old) ? File.ReadAllText(old) : "", new UTF8Encoding(false));
+                Folder = folder;
+                File.Delete(old);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     /// <summary>Without the name of the Windows user, which is in most paths.</summary>

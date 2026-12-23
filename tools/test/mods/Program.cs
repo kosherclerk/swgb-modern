@@ -30,6 +30,7 @@ if (args.Length == 3)
 
 var root = Path.Combine(Path.GetTempPath(), "swgbm-mods-" + Guid.NewGuid().ToString("N")[..8]);
 string P(params string[] p) => Path.Combine([root, .. p]);
+LauncherLog.Folder = P("Log0");       // not the user's own log
 void Put(string path, byte[] data) { Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllBytes(path, data); }
 void Text(string path, string s) => Put(path, Encoding.ASCII.GetBytes(s));
 string Read(string path) => File.ReadAllText(path);
@@ -104,11 +105,11 @@ try
         Check("a lost manifest: shown as damaged", inst.State() == InstallState.Damaged);
         inst.Uninstall(true);
         Check("... and uninstalling still removes the mod and restores their DLL", Read(dd) == "another wrapper" && !File.Exists(P("Inst", "dsound.dll")) && inst.State() == InstallState.NotInstalled);
-        var cap = P("Inst", "SWGBModern", "captures", "one", "video.mp4");
+        var cap = P("Inst", "SWGBModern", "logs", "captures", "one", "video.mp4");
         inst.Install(); Text(cap, "x"); Text(P("Inst", Installer.IniName), "x"); inst.Uninstall(true);
         Check("captures are kept with the settings", File.Exists(cap) && Directory.GetFileSystemEntries(P("Inst", "SWGBModern")).Length == 1 && File.Exists(P("Inst", Installer.IniName)));
         inst.Uninstall(false);
-        Check("... or deleted with them", !Directory.Exists(P("Inst", "SWGBModern")) && !File.Exists(P("Inst", Installer.IniName)));
+        Check("... or deleted with them (and the logs)", !Directory.Exists(P("Inst", "SWGBModern")) && !File.Exists(P("Inst", Installer.IniName)));
 
         var ini = P("Inst", "a.ini"); Text(ini, "[A]\r\n#x=1\r\nx=2 ; note\r\nmine=7\r\n");
         var i = new IniFile(ini); i.Set("A", "x", 5); i.Save();
@@ -213,7 +214,18 @@ try
     gog.Install(); gog.Uninstall(true); Check("... and kept", File.ReadAllBytes(music).AsSpan().SequenceEqual(plain));
 
     // the launcher's log
-    LauncherLog.Folder = P("Log");
+    // before 2.0.4 logs, dumps and captures were in three places
+    Text(P("Old", "SWGBModern.log"), "new log"); Text(P("Old", "CrashDumps", "swgb-20260101-000000.dmp"), "d"); Text(P("Old", "CrashDumps", "theirs.txt"), "t");
+    Text(P("Old", "SWGBModern", "captures", "one", "clip.avi"), "c"); Text(P("Old", "SWGBModern", "logs", "SWGBModern.log"), "old log");
+    LogFolder.Collect(P("Old")); LogFolder.Collect(P("Old"));
+    Check("old logs, dumps and captures come to the logs folder", Read(P("Old", "SWGBModern", "logs", "SWGBModern.log")) == "new log" && File.Exists(P("Old", "SWGBModern", "logs", "crash dumps", "swgb-20260101-000000.dmp"))
+        && File.Exists(P("Old", "SWGBModern", "logs", "captures", "one", "clip.avi")) && !Directory.Exists(P("Old", "SWGBModern", "captures")) && !File.Exists(P("Old", "SWGBModern.log")));
+    Check("... and what is not ours stays", Directory.GetFileSystemEntries(P("Old", "CrashDumps")).Length == 1);
+
+    LauncherLog.Folder = P("Log0"); LauncherLog.Write("first"); LauncherLog.MoveTo(P("Log"));
+    Check("the log moves with its lines", Read(LauncherLog.FilePath).Contains("first") && !File.Exists(P("Log0", "launcher.log")));
+    Text(P("aFile"), "x"); LauncherLog.MoveTo(P("aFile", "logs")); LauncherLog.Write("second");
+    Check("... but not to a place it can't write to", Read(P("Log", "launcher.log")).Contains("second"));
     LauncherLog.Write("at " + Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "x") + @" and D:\Users\" + Environment.UserName + @"\y");
     var log = Read(LauncherLog.FilePath);
     Check("log without the user's name", log.Contains(@"at %USERPROFILE%\x and D:\Users\%USERNAME%\y") && !log.Contains("\\" + Environment.UserName + "\\"));

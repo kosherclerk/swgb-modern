@@ -9,7 +9,7 @@ namespace swgbm {
 // a recorder that keeps the last seconds in memory (XOR delta against the
 // previous frame, XPRESS-compressed, a full keyframe every second). The
 // capture hotkey (CaptureKey, default ctrl+shift+f12) saves, CaptureSeconds before
-// and after the key press, into Game\SWGBModern\captures\<date_time>\:
+// and after the key press, into Game\SWGBModern\logs\captures\<date_time>\:
 //   screenshot.png   the frame shown when the key was pressed
 //   clip.avi         Motion-JPEG video (plays in VLC, browsers, editors)
 //   frames\*.png     4 stills per second

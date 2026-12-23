@@ -11,6 +11,7 @@ namespace swgbm {
 
 // Directory of the game (where the exe lives); config file lives here.
 const std::wstring& GameDir();
+const std::wstring& LogDir();     // logs, crash dumps and captures: <game>\SWGBModern\logs, or [Debug] LogFolder
 std::wstring ConfigPath();     // <GameDir>\SWGBModern.ini
 
 int         CfgInt(const char* section, const char* key, int def);

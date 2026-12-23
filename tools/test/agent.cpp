@@ -297,9 +297,37 @@ static void Several() {
         }
 }
 
+// SWGBM_FIRST_START: the game finds no saved processor speed or detail level and cannot save them,
+// as on a PC where it is started for the first time or never may write it.
+static decltype(&RegQueryValueExA) oRegQueryValueExA;
+static decltype(&RegSetValueExA) oRegSetValueExA;
+static bool IsSpeed(LPCSTR n) { return n && (!lstrcmpA(n, "Processor Speed") || !lstrcmpA(n, "Graphics Detail Level")); }
+static LSTATUS WINAPI hRegQueryValueExA(HKEY k, LPCSTR n, LPDWORD r, LPDWORD t, LPBYTE d, LPDWORD s) { return IsSpeed(n) ? ERROR_FILE_NOT_FOUND : oRegQueryValueExA(k, n, r, t, d, s); }
+static LSTATUS WINAPI hRegSetValueExA(HKEY k, LPCSTR n, DWORD r, DWORD t, const BYTE* d, DWORD s) { return IsSpeed(n) ? ERROR_ACCESS_DENIED : oRegSetValueExA(k, n, r, t, d, s); }
+static void FirstStart() {
+    HMODULE lib = LoadLibraryW(L"advapi32.dll");
+    oRegQueryValueExA = (decltype(oRegQueryValueExA))(void*)GetProcAddress(lib, "RegQueryValueExA");
+    oRegSetValueExA = (decltype(oRegSetValueExA))(void*)GetProcAddress(lib, "RegSetValueExA");
+    uint8_t* b = (uint8_t*)GetModuleHandleW(nullptr);
+    auto nt = (IMAGE_NT_HEADERS*)(b + ((IMAGE_DOS_HEADER*)b)->e_lfanew);
+    auto d = (IMAGE_IMPORT_DESCRIPTOR*)(b + nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress);
+    for (; d->Name; d++) {
+        if (lstrcmpiA((char*)b + d->Name, "advapi32.dll")) continue;
+        auto names = (IMAGE_THUNK_DATA*)(b + d->OriginalFirstThunk), at = (IMAGE_THUNK_DATA*)(b + d->FirstThunk);
+        for (; names->u1.AddressOfData; names++, at++) {
+            if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal)) continue;
+            const char* n = (char*)((IMAGE_IMPORT_BY_NAME*)(b + names->u1.AddressOfData))->Name;
+            void* to = !lstrcmpA(n, "RegQueryValueExA") ? (void*)hRegQueryValueExA : !lstrcmpA(n, "RegSetValueExA") ? (void*)hRegSetValueExA : nullptr;
+            DWORD old;
+            if (to && VirtualProtect(at, 4, PAGE_READWRITE, &old)) { at->u1.Function = (DWORD)(uintptr_t)to; VirtualProtect(at, 4, old, &old); }
+        }
+    }
+}
+
 BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID) {
     if (reason != DLL_PROCESS_ATTACH) return TRUE;
     Several();
+    if (GetEnvironmentVariableW(L"SWGBM_FIRST_START", nullptr, 0)) FirstStart();
     if (GetEnvironmentVariableW(L"SWGBM_AGENT", nullptr, 0)) return TRUE;
     wchar_t name[64];
     wsprintfW(name, L"Local\\swgbm-agent-%u", GetCurrentProcessId());

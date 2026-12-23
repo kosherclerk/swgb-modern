@@ -64,7 +64,7 @@ public partial class MainWindow
             if (r == StartResult.Ended)
             {
                 _vm.Status = $"{selected.Name} closed before its window opened.";
-                Show($"{selected.Name} closed before its window opened (code {game.ExitCode:x8}).\n\nTo report this, click Open launcher log on the Updates tab.");
+                Show($"{selected.Name} closed before its window opened (code {game.ExitCode:x8}).\n\nTo report this, click Open logs folder on the Updates tab.");
                 return false;
             }
             _vm.Status = $"{selected.Name} hasn't opened its window yet.";
@@ -109,10 +109,10 @@ public partial class MainWindow
         var text = await Task.Run(() =>
         {
             var s = GameProcess.Report(game);
-            if (dump && GameProcess.Dump(game, selected.Dir) is { } file) s += "\ndump: " + file;
+            if (dump && GameProcess.Dump(game, LogFolder.Of(_vm.GameDir ?? selected.Dir)) is { } file) s += "\ndump: " + file;
             try
             {
-                var log = Path.Combine(selected.Dir, "SWGBModern.log");
+                var log = Path.Combine(LogFolder.Of(_vm.GameDir ?? selected.Dir), "SWGBModern.log");
                 if (File.Exists(log) && File.GetLastWriteTime(log) >= game.StartTime.AddSeconds(-1))
                 {
                     using var r = new StreamReader(new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
@@ -174,9 +174,12 @@ public partial class MainWindow
 
     private async void DirectPlay_Click(object sender, RoutedEventArgs e) => await InstallDirectPlay();
 
-    private void OpenLauncherLog_Click(object sender, RoutedEventArgs e)
+    private void OpenLogs_Click(object sender, RoutedEventArgs e)
     {
-        if (File.Exists(LauncherLog.FilePath)) Shell(LauncherLog.FilePath); else Show("There is no launcher log yet.");
+        var d = _vm.GameDir != null ? LogFolder.Of(_vm.GameDir) : LauncherLog.Folder;
+        if (!Directory.Exists(d)) d = LauncherLog.Folder;
+        Directory.CreateDirectory(d);
+        Shell(d);
     }
 
     private void Show(string text) { LauncherLog.Write("message: " + text); MessageBox.Show(this, text, "SWGB Modern"); }

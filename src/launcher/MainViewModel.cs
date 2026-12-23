@@ -139,11 +139,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     // ---------------------------------------------------------------- state
     private string? _gameDir;
-    public string? GameDir { get => _gameDir; set { if (Set(ref _gameDir, value)) Reload(); } }
+    public string? GameDir { get => _gameDir; set { if (Set(ref _gameDir, value)) { LogHere(); Reload(); } } }
     private GameExecutable? _selectedGame;
     public GameExecutable? SelectedGame { get => _selectedGame; set { if (Set(ref _selectedGame, value)) { On(nameof(IsExpandingFronts)); On(nameof(IsMod)); if (value?.Mod is { } m) _modProgram = m.Runs; On(nameof(ModProgram)); _ = ShowRulesCode(); } } }
     public bool IsMod => SelectedGame?.Mod != null;
     /// <summary>Where the selected version runs: the game's folder or the mod's own copy.</summary>
+    /// <summary>The launcher's log goes to the game's logs folder, but not into a game without the mod.</summary>
+    public void LogHere() { if (GameDir != null && Directory.Exists(Path.Combine(GameDir, "SWGBModern"))) LauncherLog.MoveTo(LogFolder.Of(GameDir)); }
+
     public string? ActiveDir => SelectedGame?.Dir ?? GameDir;
 
     // mods
@@ -199,7 +202,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     /// <summary>A mod plays with the same settings as the game: they are kept once, in the game folder.</summary>
     public void CopySettingsTo(string dir)
     {
-        if (GameDir != null && File.Exists(IniPath)) File.Copy(IniPath, Path.Combine(dir, Installer.IniName), true);
+        if (GameDir == null || !File.Exists(IniPath)) return;
+        var copy = Path.Combine(dir, Installer.IniName);
+        File.Copy(IniPath, copy, true);
+        var ini = new IniFile(copy); Directory.CreateDirectory(LogFolder.Of(GameDir)); ini.Set("Debug", "LogFolder", LogFolder.Of(GameDir)); ini.Save();     // one folder for all logs
     }
     public bool IsExpandingFronts => SelectedGame?.Variant == GameVariant.ExpandingFronts;
     private string _status = "";

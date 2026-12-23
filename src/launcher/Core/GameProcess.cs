@@ -155,10 +155,10 @@ public static class GameProcess
         finally { if (thread != IntPtr.Zero) CloseHandle(thread); if (process != IntPtr.Zero) CloseHandle(process); }
     }
 
-    /// <summary>Saves a dump beside the crash dumps and returns its name; the ten newest are kept, as the game does.</summary>
-    public static string? Dump(Process game, string gameDir)
+    /// <summary>Saves a dump beside the crash dumps and returns its path; the ten newest are kept, as the game does.</summary>
+    public static string? Dump(Process game, string logDir)
     {
-        var dir = Path.Combine(gameDir, "CrashDumps");
+        var dir = Path.Combine(logDir, LogFolder.Dumps);
         var file = Path.Combine(dir, $"swgb-{DateTime.Now:yyyyMMdd-HHmmss}-stuck.dmp");
         try
         {

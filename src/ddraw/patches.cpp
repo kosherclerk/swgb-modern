@@ -333,13 +333,45 @@ void ApplySmoothScroll(const ExeLayout& L) {
 // fade and does nothing else meanwhile. Leaving a mission runs four of them,
 // two on a screen that is already empty: a quarter of a second in which
 // nothing visible happens. With one colour on the whole screen the fade goes
-// straight to its last step.
+// straight to its last step. So do the fades of the loading screen: the battle
+// does not load meanwhile.
 typedef void(__fastcall* FadeFn)(void* self, int direction, int colour, float seconds, const void* target, int first, int last);
 FadeFn g_fade = nullptr;
+bool g_loadingScreen = false;   // "Status Screen": from TrackScreen, since the engine has already left it when it fades out
 void __fastcall FadeHook(void* self, int direction, int colour, float seconds, const void* target, int first, int last) {
     const bool blank = PrimaryIsBlank();
-    LOG("fade %s, %d ms%s", (direction & 255) == 1 ? "out" : "in", (int)(seconds * 1000), blank ? ": empty screen, skipped" : "");
-    g_fade(self, direction, colour, blank ? 0.0f : seconds, target, first, last);
+    const bool loading = g_loadingScreen;
+    LOG("fade %s, %d ms%s", (direction & 255) == 1 ? "out" : "in", (int)(seconds * 1000), blank ? ": empty screen, skipped" : loading ? ": loading screen, skipped" : "");
+    g_fade(self, direction, colour, blank || loading ? 0.0f : seconds, target, first, last);
+}
+
+// Before its window opens, the game chooses its graphics detail level by the speed
+// of the processor. With neither of them saved it measures: 5 s of waiting with
+// the highest priority. That is every program's first start on a PC, and each
+// start if saving fails (the speed goes to HKEY_LOCAL_MACHINE). The function
+// returns the last result at once if there is one: here it gets one from Windows.
+void KnowProcessorSpeed() {
+    // push ebp; mov ebp,esp; sub esp,20h; mov al,[known]; test al,al; je; fld [speed]; fcomp
+    static const uint8_t code[] = {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x20, 0xA0, 0, 0, 0, 0, 0x84, 0xC0, 0x74, 0x1D, 0xDD, 0x05, 0, 0, 0, 0, 0xDC, 0x1D};
+    auto base = (uint8_t*)GetModuleHandleW(nullptr);
+    auto nt = (IMAGE_NT_HEADERS*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew);
+    const IMAGE_SECTION_HEADER* s = IMAGE_FIRST_SECTION(nt);
+    const uint8_t *at = base + s->VirtualAddress, *end = at + s->Misc.VirtualSize - sizeof(code);
+    for (; at < end; at++) {
+        if (memcmp(at, code, 7) || memcmp(at + 11, code + 11, 6) || memcmp(at + 21, code + 21, 2)) continue;
+        uint8_t* known;
+        double *speed, mhz = 0;
+        memcpy(&known, at + 7, 4);
+        memcpy(&speed, at + 17, 4);
+        DWORD v = 0, size = sizeof(v);
+        if (RegGetValueW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"~MHz", RRF_RT_REG_DWORD, nullptr, &v, &size) == ERROR_SUCCESS) mhz = v;
+        if (mhz < 1000) mhz = 1000;       // the highest level begins at 310
+        *speed = mhz;
+        *known = 1;
+        LOG("processor speed: %.0f MHz, not measured", mhz);
+        return;
+    }
+    LOG("processor speed: not recognised");
 }
 
 // The engine's panel system: the screen shown (+10h) and the dialog over it
@@ -756,6 +788,7 @@ void SetDisplayRate(int hz) {
     LOG("frame rate: %.0f per second at %d Hz", 1000 / period, hz);
 }
 void Apply(GameExe exe) {
+    if (exe != GameExe::Unknown) KnowProcessorSpeed();
     if (exe == GameExe::CloneCampaigns) ApplyEngine(kCloneCampaigns);
     else if (exe == GameExe::BaseGame) ApplyEngine(kBaseGame);
     else if (exe == GameExe::ExpandingFronts) ApplyExpandingFronts(kCloneCampaigns);
@@ -780,6 +813,7 @@ void TrackScreen() {
     snprintf(last, sizeof(last), "%s", name);
     snprintf(lastDialog, sizeof(lastDialog), "%s", dialog);
     LOG("screen: %s%s%s", last, *dialog ? " / " : "", lastDialog);
+    g_loadingScreen = strcmp(name, "Status Screen") == 0;
     Zoom::SetMenu(!OnBattlefield(), strcmp(lastDialog, "Send Quick Message Dialog") == 0);
     if (strcmp(name, "Game Screen") == 0) Zoom::SetWhole(false);
     else if (strcmp(name, "One Button Tech Tree Screen") == 0 || strcmp(name, "Status Screen") == 0) Zoom::SetWhole(true);

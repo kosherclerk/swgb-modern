@@ -60,5 +60,5 @@ Its Hotkeys window changes the same files as the game's own Options > Hotkeys sc
 - **Power loss.** Settings and DLLs are written to a temporary file first and then swapped in, so an interruption can't leave you with a half-written file.
 - **Updates.** The launcher only downloads updates from this project's GitHub releases over HTTPS and checks their SHA-256 hash. If a new launcher fails to start, the old one is restored.
 - **Renderers.** A renderer that keeps crashing or failing is disabled temporarily. See [Rendering](Rendering.md#when-a-renderer-fails).
-- **Crash dumps.** If the game crashes or runs out of memory, the mod saves a dump to `CrashDumps`. It keeps the 10 newest and never uploads them.
+- **Crash dumps.** If the game crashes or runs out of memory, the mod saves a dump to `SWGBModern\logs\crash dumps`. It keeps the 10 newest and never uploads them.
 - **Testing.** Both DLLs are fuzz tested with AddressSanitizer and UndefinedBehaviorSanitizer, using random API calls in all six renderers. See [Building and testing](Development.md#testing).

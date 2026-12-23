@@ -87,6 +87,7 @@ public sealed class Installer
 
     public void Install()
     {
+        LogFolder.Collect(GameDir);
         var m = LoadManifest() ?? new Manifest();
         Directory.CreateDirectory(BackupDir);
         foreach (var f in PayloadFiles)
@@ -126,6 +127,7 @@ public sealed class Installer
 
     public void Uninstall(bool keepSettings)
     {
+        LogFolder.Collect(GameDir);
         // The manifest can be lost: our own DLLs are recognised without it, and
         // whatever is in the backup folder is the player's.
         var m = LoadManifest() ?? new Manifest();
@@ -142,7 +144,7 @@ public sealed class Installer
             var to = Path.Combine(GameDir, Path.GetFileName(b));
             if (File.Exists(src) && !IsOurs(src) && !File.Exists(to)) File.Copy(src, to);
         }
-        foreach (var f in new[] { "SWGBModern.log", "SWGBModern.previous.log", "SWGBModern_frame.bmp", "SWGBModern.start" }) TryDelete(Path.Combine(GameDir, f));
+        TryDelete(Path.Combine(GameDir, "SWGBModern.start"));
         if (!keepSettings) TryDelete(Path.Combine(GameDir, IniName));
         try
         {
@@ -150,12 +152,11 @@ public sealed class Installer
             {
                 foreach (var f in Directory.GetFiles(ModDir)) File.Delete(f);
                 foreach (var d in Directory.GetDirectories(ModDir))
-                    if (!keepSettings || !Path.GetFileName(d).Equals("captures", StringComparison.OrdinalIgnoreCase)) Directory.Delete(d, true);
+                    if (!keepSettings || Path.GetFileName(d).ToLowerInvariant() is not ("logs" or LogFolder.Captures)) Directory.Delete(d, true);
                 if (!Directory.EnumerateFileSystemEntries(ModDir).Any()) Directory.Delete(ModDir);
             }
         }
         catch { }
-        try { var cd = Path.Combine(GameDir, "CrashDumps"); if (Directory.Exists(cd) && !keepSettings) Directory.Delete(cd, true); } catch { }
     }
 
     /// <summary>

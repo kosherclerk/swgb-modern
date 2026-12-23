@@ -5,9 +5,9 @@ import os
 import sys
 import time
 
-from gamelib import GAME, Session, ini_with
+from gamelib import GAME, Session, ini_with, logged, no_log
 
-START, LOG, INI = (os.path.join(GAME, f) for f in ('SWGBModern.start', 'SWGBModern.log', 'SWGBModern.ini'))
+START, INI = (os.path.join(GAME, f) for f in ('SWGBModern.start', 'SWGBModern.ini'))
 bad = []
 
 
@@ -15,12 +15,12 @@ def start(s, crash):
     """starts the game again; returns the renderer it uses"""
     if s.p.poll() is None: s.p.kill()
     s.p.wait(); time.sleep(.3)
-    if os.path.exists(LOG): os.remove(LOG)
+    no_log()
     s.start()
     s.wait_log('Renderer: using', 15) if not crash else None
     end = time.time() + 15
     while time.time() < end:
-        text = open(LOG, encoding='utf-8', errors='replace').read() if os.path.exists(LOG) else ''
+        text = open(logged('SWGBModern.log'), encoding='utf-8', errors='replace').read() if os.path.exists(logged('SWGBModern.log')) else ''
         if 'Renderer: using' in text: break
         time.sleep(.005)
     if crash: s.p.kill()

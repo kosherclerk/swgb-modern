@@ -153,7 +153,7 @@ std::unique_ptr<Renderer> Presenter::CreateBackend(RendererGuard& guard) {
 }
 
 static void DumpFrameBMP(const Frame& f) {
-    std::wstring path = GameDir() + L"\\SWGBModern_frame.bmp";
+    std::wstring path = LogDir() + L"\\SWGBModern_frame.bmp";
     FILE* fp = _wfopen(path.c_str(), L"wb");
     if (!fp) return;
     // 8-bit indexed: the exact palette indices the engine drew, plus its palette

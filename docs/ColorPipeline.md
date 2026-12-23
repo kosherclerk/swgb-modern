@@ -2,7 +2,7 @@
 
 These are reverse engineering notes on how Galactic Battlegrounds (Genie engine) draws its graphics. They are based on the Clone Campaigns 1.1 executable, its data files and dumps of the game's 8-bit frames.
 
-To make your own dumps, set `DumpFrameSeconds=1` in the `[Debug]` section. This saves the exact 8-bit frame and palette to `Game\SWGBModern_frame.bmp`.
+To make your own dumps, set `DumpFrameSeconds=1` in the `[Debug]` section. This saves the exact 8-bit frame and palette to `Game\SWGBModern\logs\SWGBModern_frame.bmp`.
 
 ## Sprites and palettes
 

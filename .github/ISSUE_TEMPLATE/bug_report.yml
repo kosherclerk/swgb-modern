@@ -58,5 +58,5 @@ body:
     attributes:
       label: Log file
       description: |
-        In the launcher, turn on *Write a log file* on the Fixes tab, repeat the problem, then click *Open log* and drag the file here.
+        In the launcher, turn on *Write a log file* on the Fixes tab, repeat the problem, then click *Open logs folder* on the Updates tab and drag `SWGBModern.log` here.
         Reports are public. The log contains folder names, so check it for your name first.

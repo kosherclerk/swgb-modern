@@ -76,6 +76,7 @@ public partial class MainWindow : Window
         {
             var inst = new Installer(_vm.GameDir);
             if (repair || inst.State() != InstallState.Installed) inst.Install();
+            _vm.LogHere();
             _vm.SaveAll();
             if (_vm.SelectedGame?.Mod is { } mod)
             {
@@ -113,12 +114,13 @@ public partial class MainWindow : Window
         var r = MessageBox.Show(this,
             "This removes the mod from the game folder and restores any files it replaced. The game, your saved games" +
             (_vm.Games.Any(g => g.Mod != null) ? " and the versions on the Mods tab" : "") + " are not affected.\n\n" +
-            "Do you also want to delete the mod's settings, crash dumps and captures?\n\n" +
+            "Do you also want to delete the mod's settings, logs, crash dumps and captures?\n\n" +
             "Yes: uninstall and delete them\nNo: uninstall, but keep them\nCancel: don't uninstall",
             "Uninstall SWGB Modern", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         if (r == MessageBoxResult.Cancel) return;
         try
         {
+            if (r == MessageBoxResult.Yes) LauncherLog.MoveTo(LauncherLog.Home);     // its folder is deleted
             new Installer(_vm.GameDir).Uninstall(keepSettings: r == MessageBoxResult.No);
             if (r == MessageBoxResult.Yes) _vm.ResetSettings();
             _vm.Status = "SWGB Modern was uninstalled. Clicking Play installs it again.";
@@ -138,26 +140,6 @@ public partial class MainWindow : Window
     }
 
     private void OpenFolder_Click(object sender, RoutedEventArgs e) { if (_vm.GameDir != null) Shell(_vm.GameDir); }
-    private void OpenLog_Click(object sender, RoutedEventArgs e)
-    {
-        if (_vm.ActiveDir == null) return;
-        var log = Path.Combine(_vm.ActiveDir, "SWGBModern.log");
-        if (File.Exists(log)) Shell(log);
-        else MessageBox.Show(this, "There is no log yet. Turn on 'Write a log file' on the Fixes tab and start the game.", "SWGB Modern");
-    }
-    private void OpenDumps_Click(object sender, RoutedEventArgs e)
-    {
-        if (_vm.ActiveDir == null) return;
-        var d = Path.Combine(_vm.ActiveDir, "CrashDumps");
-        if (Directory.Exists(d)) Shell(d); else MessageBox.Show(this, "There are no crash dumps.", "SWGB Modern");
-    }
-    private void OpenCaptures_Click(object sender, RoutedEventArgs e)
-    {
-        if (_vm.ActiveDir == null) return;
-        var d = Path.Combine(_vm.ActiveDir, "SWGBModern", "captures");
-        if (Directory.Exists(d)) Shell(d);
-        else MessageBox.Show(this, "There are no captures yet. Turn on diagnostics and press Ctrl+Shift+F12 while playing.", "SWGB Modern");
-    }
     private void Reset_Click(object sender, RoutedEventArgs e)
     {
         if (_vm.GameDir == null) return;

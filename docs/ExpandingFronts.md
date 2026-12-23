@@ -118,7 +118,7 @@ SWGB Modern changes all three limits when `GameFPS=60`. With a walking unit, thi
 
 **Automatic resolution.** The launcher suggests a game resolution based on your monitor and the selected scale.
 
-**Crash reports.** SWGB Modern saves them locally in `Game\CrashDumps` instead of uploading them.
+**Crash reports.** SWGB Modern saves them locally in `Game\SWGBModern\logs\crash dumps` instead of uploading them.
 
 **Separate volume.** A virtual mixer routes the CD music slider to the ogg player and the sound slider to the audio engine.
 

@@ -30,7 +30,7 @@ def differ(a, b, limit):
 
 
 def dumps():
-    d = os.path.join(GAME, 'CrashDumps')
+    d = os.path.join(GAME, 'SWGBModern', 'logs', 'crash dumps')
     return set(os.listdir(d)) if os.path.isdir(d) else set()
 
 

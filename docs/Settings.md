@@ -90,21 +90,24 @@ Zoom only works while you play. When you open a menu or a window such as the obj
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Log` | `0` | Write a log to `SWGBModern.log`. The previous one is kept as `SWGBModern.previous.log`. |
+| `Log` | `0` | Write a log to `SWGBModern.log` in the logs folder. The previous one is kept as `SWGBModern.previous.log`. |
 | `Diagnostics` | `0` | Turn on detailed logging and the capture key (see below) |
 | `CaptureKey` | `ctrl+shift+f12` | Capture key, such as `f12`, `ctrl+shift+f12` or `scrolllock`. Avoid `ctrl+f12`, which the game uses to save a picture of the full map. |
 | `CaptureSeconds` | `3` | Seconds to save before and after the key press, from 1 to 10 |
 | `CaptureFps` | `30` | Frame rate of the captured video, from 5 to 60 |
-| `CrashDumps` | `1` | Save a dump to `CrashDumps` if the game crashes. Never uploaded. |
-| `DumpFrameSeconds` | `0` | Save the game's 8-bit frame to `SWGBModern_frame.bmp` every N seconds. `0` turns it off. |
+| `CrashDumps` | `1` | Save a dump to `crash dumps` in the logs folder if the game crashes. Never uploaded. |
+| `DumpFrameSeconds` | `0` | Save the game's 8-bit frame to `SWGBModern_frame.bmp` in the logs folder every N seconds. `0` turns it off. |
+| `LogFolder` | empty | Another folder for logs, crash dumps and captures. The launcher sets it for versions on the Mods tab, so that everything ends up in one place. Empty means `SWGBModern\logs` in the game folder. |
 
 ## Diagnostics
+
+Logs, crash dumps and captures are all in `Game\SWGBModern\logs`. Click **Open logs folder** on the launcher's Updates tab to open it.
 
 Turn on **Diagnostics** on the launcher's Updates tab to help track down a problem.
 
 **Log.** Once per second, the mod writes the game and display frame rates, the longest gap between frames, and CPU and memory usage to `SWGBModern.log`. It also adds a `stutter` line whenever the game stalls. With *Write a log file* alone, the log lists every time the game was busy for 100 ms or more, in menus too.
 
-**Captures.** Press **Ctrl+Shift+F12** while playing to save the 3 seconds before and after the key press. Click **Open captures** in the launcher to find them. Each capture is a folder in `Game\SWGBModern\captures` containing:
+**Captures.** Press **Ctrl+Shift+F12** while playing to save the 3 seconds before and after the key press. Each capture is a folder in `captures` containing:
 
 | File | Contents |
 |---|---|

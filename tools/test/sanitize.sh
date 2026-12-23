@@ -20,9 +20,9 @@ run() {   # name, renderer, program and arguments
   (cd $T; timeout $((SEC * 3 + 60)) ./"$@" > out.txt 2>&1); local code=$?
   local bad=$(grep -c "runtime error\|ERROR: AddressSanitizer" $T/out.txt)
   # a late graphics card is waited for; "present failed" means that its memory was used too early
-  [ $n = late-d3d12 ] && grep -q "present failed" $T/SWGBModern.log && bad=1
+  [ $n = late-d3d12 ] && grep -q "present failed" $T/SWGBModern/logs/SWGBModern.log && bad=1
   if [ $code = 0 ] && [ $bad = 0 ]; then echo "ok    $n: $(tail -1 $T/out.txt)"; return 0; fi
-  echo "FAIL  $n (exit $code), $*"; grep -m3 -A9 "runtime error\|ERROR: AddressSanitizer" $T/out.txt | cut -c1-170; tail -4 $T/SWGBModern.log; return 1
+  echo "FAIL  $n (exit $code), $*"; grep -m3 -A9 "runtime error\|ERROR: AddressSanitizer" $T/out.txt | cut -c1-170; tail -4 $T/SWGBModern/logs/SWGBModern.log; return 1
 }
 pids=(); i=0; fail=0
 for r in software d3d11 d3d12 vulkan d3d10 opengl; do run fuzz-$r $r apifuzz.exe $SEC $((SEED + i)) & pids+=($!); i=$((i + 1)); done

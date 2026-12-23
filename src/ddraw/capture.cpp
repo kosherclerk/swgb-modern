@@ -269,9 +269,8 @@ DWORD WINAPI SaveThread(LPVOID p) {
     GetLocalTime(&st);
     wchar_t name[64];
     swprintf(name, 64, L"%04d-%02d-%02d_%02d-%02d-%02d", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
-    std::wstring dir = GameDir() + L"\\SWGBModern\\captures\\" + name;
-    CreateDirectoryW((GameDir() + L"\\SWGBModern").c_str(), nullptr);
-    CreateDirectoryW((GameDir() + L"\\SWGBModern\\captures").c_str(), nullptr);
+    std::wstring dir = LogDir() + L"\\captures\\" + name;
+    CreateDirectoryW((LogDir() + L"\\captures").c_str(), nullptr);
     CreateDirectoryW(dir.c_str(), nullptr);
     CreateDirectoryW((dir + L"\\frames").c_str(), nullptr);
     double t0 = job->t0;
@@ -323,7 +322,7 @@ DWORD WINAPI SaveThread(LPVOID p) {
         s += "\r\n---- settings (SWGBModern.ini)\r\n";
         s += ReadTail(ConfigPath(), 64 * 1024);
         s += "\r\n---- log (end)\r\n";
-        s += ReadTail(GameDir() + L"\\SWGBModern.log", 48 * 1024);
+        s += ReadTail(LogDir() + L"\\SWGBModern.log", 48 * 1024);
         WriteFileBytes(dir + L"\\summary.txt", std::vector<uint8_t>(s.begin(), s.end()));
         char d8[512];
         WideCharToMultiByte(CP_UTF8, 0, dir.c_str(), -1, d8, sizeof(d8), nullptr, nullptr);
