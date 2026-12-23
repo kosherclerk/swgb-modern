@@ -72,6 +72,56 @@ struct Guard {
     ~Guard() { LeaveCriticalSection(&State().lock); }
 };
 
+// Pixel rows. Texts are copied and compared in every frame, so these have no
+// branches: the compiler makes 16 pixels at a time of them.
+// (Written with ?: the compiler loads only one of the two, and does one at a time.)
+inline uint8_t Pick(bool first, uint8_t a, uint8_t b) { return first ? a : b; }
+void PutWhere(const uint8_t* __restrict m, uint8_t* __restrict d, const uint8_t* __restrict s, int n) {
+    for (int i = 0; i < n; i++) d[i] = Pick(m[i], s[i], d[i]);
+}
+// A new text (mask m) over an earlier one. keep: 1 where that is still there.
+// What is under the new letters is what was under the earlier text's (l, ob):
+void Uncover(const uint8_t* __restrict m, const uint8_t* __restrict keep, const uint8_t* __restrict l, uint8_t* __restrict inherited,
+             uint8_t* __restrict bg, const uint8_t* __restrict ob, int n) {
+    for (int i = 0; i < n; i++) {
+        const uint8_t take = (m[i] != 0) & keep[i] & l[i] & (inherited[i] ^ 1);
+        bg[i] = Pick(take, ob[i], bg[i]);
+        inherited[i] |= take;
+    }
+}
+void Clear(const uint8_t* __restrict m, uint8_t* __restrict l, int n) {
+    for (int i = 0; i < n; i++) l[i] &= m[i] == 0;
+}
+// ...the earlier text's expected content is the new pixels there (over: in another colour)...
+void Follow(const uint8_t* __restrict m, const uint8_t* __restrict keep, const uint8_t* __restrict after, uint8_t* __restrict expect,
+            uint8_t* __restrict over, uint8_t ink, int n) {
+    for (int i = 0; i < n; i++) {
+        const uint8_t hit = (m[i] != 0) & keep[i];
+        expect[i] = Pick(hit, after[i], expect[i]);
+        over[i] = Pick(hit, after[i] != ink, over[i]);
+    }
+}
+// ...and where it was no longer there, it is lost for good.
+void Lose(const uint8_t* __restrict m, const uint8_t* __restrict keep, uint8_t* __restrict lost, int n) {
+    for (int i = 0; i < n; i++) lost[i] |= (m[i] != 0) & (keep[i] ^ 1);
+}
+// The picture under copied letters (m: 2 = b has it, 1 = it was there before).
+void Under(const uint8_t* __restrict m, uint8_t* __restrict d, const uint8_t* __restrict b, const uint8_t* __restrict before, int n) {
+    for (int i = 0; i < n; i++) d[i] = Pick(m[i] == 2, b[i], Pick(m[i], before[i], d[i]));
+}
+void Known(const uint8_t* __restrict m, uint8_t* __restrict bg, uint8_t* __restrict inherited, const uint8_t* __restrict known, int n) {
+    for (int i = 0; i < n; i++) { bg[i] = Pick(m[i] == 2, known[i], bg[i]); inherited[i] = m[i] == 2; }
+}
+// A copied text's letters: 2, or 1 where the picture under them is transparent.
+void CopyMask(const uint8_t* __restrict l, const uint8_t* __restrict b, uint8_t* __restrict m, uint8_t keyed, uint8_t lo, uint8_t hi, int n) {
+    for (int i = 0; i < n; i++) m[i] = Pick(l[i], 2 - (keyed & (b[i] >= lo) & (b[i] <= hi)), 0);
+}
+int Count(const uint8_t* m, size_t n) {   // of a mask of ones
+    int c = 0;
+    for (size_t i = 0; i < n; i++) c += m[i];
+    return c;
+}
+
 bool IsZoomScreen(const DDSurface* s) {
     return s && !s->IsPrimary() && Zoom::Splits(s->w_, s->h_);
 }
@@ -545,7 +595,7 @@ static void Insert(Item&& it, const uint8_t* before, const uint8_t* after, const
     it.bg.assign(before, before + n);
     static std::vector<uint8_t> inherited;
     inherited.assign(n, 0);
-    if (known) for (size_t i = 0; i < n; i++) if (mask[i] == 2) { it.bg[i] = known[i]; inherited[i] = 1; }
+    if (known) Known(mask, it.bg.data(), inherited.data(), known, (int)n);
     // Letters drawn over an earlier text that is still there: what is under
     // them is what was under that text. Then the earlier text's expected
     // content follows the new pixels, and the letters it lost are the new
@@ -570,24 +620,25 @@ static void Insert(Item&& it, const uint8_t* before, const uint8_t* after, const
         // While the camera moves, a text leaves such a record in every frame: the
         // picture took it along, then the game drew over it and drew the text again.
         if (still == Still::None && o.moved) { o.letters = 0; continue; }
-        for (int yy = y0; yy < y1; yy++)
-            for (int xx = x0; xx < x1; xx++) {
-                const size_t i = (size_t)(yy - y) * w + (xx - x), j = (size_t)(yy - o.y) * o.w + (xx - o.x);
-                if (!mask[i]) continue;                           // not touched by the new text
-                const bool there = still == Still::All || still == Still::Unseen || (still == Still::Part && keep[j]);
-                if (o.letter[j]) {
-                    if (there && !inherited[i]) { it.bg[i] = o.bg[j]; inherited[i] = 1; }
-                    o.letter[j] = 0; o.letters--;
-                }
-                if (there) {
-                    o.expect[j] = after[i];
-                    if (o.over.empty()) o.over.assign((size_t)o.w * o.h, 0);
-                    o.over[j] = after[i] != (uint8_t)o.look->d.ink;
-                }
-                else { if (o.lost.empty()) o.lost.assign((size_t)o.w * o.h, 0); o.lost[j] = 1; }
-            }
+        if (still != Still::Part) keep.assign((size_t)o.w * o.h, still != Still::None);
+        if (still != Still::None && o.over.empty()) o.over.assign((size_t)o.w * o.h, 0);
+        const bool whole = o.lost.empty();
+        if (whole && (still == Still::None || still == Still::Part)) o.lost.assign((size_t)o.w * o.h, 0);
+        const uint8_t ink = (uint8_t)o.look->d.ink;
+        const int across = x1 - x0;
+        for (int yy = y0; yy < y1; yy++) {
+            const size_t i = (size_t)(yy - y) * w + (x0 - x), j = (size_t)(yy - o.y) * o.w + (x0 - o.x);
+            Uncover(mask + i, &keep[j], &o.letter[j], &inherited[i], &it.bg[i], &o.bg[j], across);
+            o.letters -= Count(&o.letter[j], across);
+            Clear(mask + i, &o.letter[j], across);
+            o.letters += Count(&o.letter[j], across);
+            if (still != Still::None) Follow(mask + i, &keep[j], after + i, &o.expect[j], &o.over[j], ink, across);
+            if (!o.lost.empty()) Lose(mask + i, &keep[j], &o.lost[j], across);
+        }
+        if (whole && !o.lost.empty() && !memchr(o.lost.data(), 1, o.lost.size())) o.lost.clear();
     }
-    for (size_t i = 0; i < n; i++) if (mask[i]) { it.letter[i] = 1; it.letters++; }
+    { uint8_t* __restrict l = it.letter.data(); for (size_t i = 0; i < n; i++) l[i] = mask[i] != 0; }
+    it.letters = Count(it.letter.data(), n);
     if (!it.letters) return;
     it.expect.assign(after, after + n);
     it.seen = GetTickCount();
@@ -638,6 +689,7 @@ bool TextOverlay::TransferBegin(const DDSurface* src, DDSurface* dst, const RECT
     g_moving.clear();
     if (g_items.empty() || src == dst || !Wanted(dst)) return false;
     const int dx = d.left - s.left, dy = d.top - s.top;
+    const uint8_t lo = (uint8_t)keyLo, hi = (uint8_t)keyHi;
     bool own = false;
     for (const Item& o : g_items) own = own || o.surf == src;
     for (const Item& o : g_items) {
@@ -649,8 +701,9 @@ bool TextOverlay::TransferBegin(const DDSurface* src, DDSurface* dst, const RECT
         static std::vector<uint8_t> keep;
         const Still still = Kept(o, o.surf->bits_ + (size_t)o.y * o.surf->pitch_ + o.x, o.surf->pitch_, keep);
         if (still <= Still::Unseen || (fade && still != Still::All)) continue;
-        Moving m = {o, o.look, o.look->d.blend, o.look->d.ink, {}, {}};
-        m.it.look.reset();
+        Moving m = {{}, o.look, o.look->d.blend, o.look->d.ink, {}, {}};
+        m.it.x = o.x; m.it.y = o.y; m.it.w = o.w; m.it.h = o.h;
+        m.it.letter = o.letter; m.it.letters = o.letters; m.it.lost = o.lost; m.it.bg = o.bg;   // all that TransferEnd needs
         if (still == Still::Part) Reduce(m.it, keep);
         const uint8_t* cur = src->bits_ + (size_t)o.y * src->pitch_ + o.x;
         if (fade) {
@@ -671,22 +724,24 @@ bool TextOverlay::TransferBegin(const DDSurface* src, DDSurface* dst, const RECT
             m.ink = most;
             m.blend = 0xFF000000u | (r / o.letters) << 16 | (g / o.letters) << 8 | (b / o.letters);
         } else if (keyed) {   // transparent pixels are not copied
-            for (size_t i = 0; i < o.expect.size(); i++)
-                if (o.expect[i] >= keyLo && o.expect[i] <= keyHi && m.it.letter[i]) { m.it.letter[i] = 0; m.it.letters--; }
+            const uint8_t* __restrict e = o.expect.data();
+            uint8_t* __restrict l = m.it.letter.data();
+            for (size_t i = 0, n = o.expect.size(); i < n; i++) l[i] &= (e[i] < lo) | (e[i] > hi);
+            m.it.letters = Count(l, m.it.letter.size());
         }
         if (m.it.letters <= 0) continue;
         const RECT r = Letters(m.it);
         m.cut = o.x + r.left < s.left || o.y + r.top < s.top || o.x + r.right > s.right || o.y + r.bottom > s.bottom;   // only a part is copied
         Crop(m.it, std::max<int>(0, s.left - o.x), std::max<int>(0, s.top - o.y), std::min<int>(o.w, s.right - o.x), std::min<int>(o.h, s.bottom - o.y));
         Item& it = m.it;
-        if (m.cut) { it.letters = 0; for (uint8_t l : it.letter) it.letters += l; if (!it.letters) continue; }
+        if (m.cut && !(it.letters = Count(it.letter.data(), it.letter.size()))) continue;
         // lines are relative to the look's box; the text may have moved since (Shift)
         m.srcX = it.x - (o.x - o.look->x); m.srcY = it.y - (o.y - o.look->y);
         it.surf = dst; it.x += dx; it.y += dy;
         if (it.x < 0 || it.y < 0 || it.x + it.w > dst->w_ || it.y + it.h > dst->h_) continue;
         m.mask.resize(it.letter.size());
         m.before.resize(it.letter.size());
-        for (size_t i = 0; i < m.mask.size(); i++) m.mask[i] = !it.letter[i] ? 0 : keyed && it.bg[i] >= keyLo && it.bg[i] <= keyHi ? 1 : 2;   // 1: over the destination's picture
+        CopyMask(it.letter.data(), it.bg.data(), m.mask.data(), keyed, lo, hi, (int)m.mask.size());
         for (int y = 0; y < it.h; y++) memcpy(&m.before[(size_t)y * it.w], dst->bits_ + (size_t)(it.y + y) * dst->pitch_ + it.x, it.w);
         g_moving.push_back(std::move(m));
     }
@@ -708,12 +763,15 @@ static bool PutBack(const Moving& m, const DDSurface* dst) {
         bool same = true;
         for (size_t i = 0; i < a.size() && same; i++)
             same = a[i].text == b[i].text && a[i].x + it.x - m.srcX == b[i].x + o.x - o.look->x && a[i].y + it.y - m.srcY == b[i].y + o.y - o.look->y;
-        for (int y = 0; y < it.h && same; y++)
-            for (int x = 0; x < it.w && same; x++) {
-                const size_t i = (size_t)y * it.w + x, j = (size_t)(it.y + y - o.y) * o.w + (it.x + x - o.x);
-                if (!o.lost.empty() && o.lost[j]) same = false;
-                else if (it.letter[i]) same = m.mask[i] == 2 && o.letter[j] && o.bg[j] == it.bg[i] && o.expect[j] == dst->bits_[(size_t)(it.y + y) * dst->pitch_ + it.x + x];
-            }
+        for (int y = 0; y < it.h && same; y++) {
+            const size_t i = (size_t)y * it.w, j = (size_t)(it.y + y - o.y) * o.w + (it.x - o.x);
+            if (!o.lost.empty() && memchr(&o.lost[j], 1, it.w)) { same = false; break; }
+            const uint8_t *l = &it.letter[i], *k = &m.mask[i], *b = &it.bg[i], *ol = &o.letter[j], *ob = &o.bg[j], *oe = &o.expect[j];
+            const uint8_t* now = dst->bits_ + (size_t)(it.y + y) * dst->pitch_ + it.x;
+            uint8_t other = 0;
+            for (int x = 0; x < it.w; x++) other |= l[x] & ((k[x] != 2) | (ol[x] ^ 1) | (ob[x] != b[x]) | (oe[x] != now[x]));
+            same = !other;
+        }
         if (same) return true;
     }
     return false;
@@ -723,8 +781,9 @@ void TextOverlay::TransferEnd(DDSurface* dst) {
     g_moving.erase(std::remove_if(g_moving.begin(), g_moving.end(), [&](const Moving& m) { return PutBack(m, dst); }), g_moving.end());
     // The copy brought all texts at once. They are recorded one after another,
     // as if drawn in that order: first the picture without them...
-    std::vector<uint8_t> before, after, known;
-    std::vector<std::vector<uint8_t>> final(g_moving.size());
+    static std::vector<uint8_t> before, after, known;
+    static std::vector<std::vector<uint8_t>> final;
+    if (final.size() < g_moving.size()) final.resize(g_moving.size());
     auto row = [&](const Item& it, int y) { return dst->bits_ + (size_t)(it.y + y) * dst->pitch_ + it.x; };
     for (size_t k = 0; k < g_moving.size(); k++) {
         const Item& it = g_moving[k].it;
@@ -732,11 +791,10 @@ void TextOverlay::TransferEnd(DDSurface* dst) {
         for (int y = 0; y < it.h; y++) memcpy(&final[k][(size_t)y * it.w], row(it, y), it.w);
     }
     for (const Moving& m : g_moving)
-        for (int y = 0; y < m.it.h; y++)
-            for (int x = 0; x < m.it.w; x++) {
-                const size_t i = (size_t)y * m.it.w + x;
-                if (m.mask[i]) row(m.it, y)[x] = m.mask[i] == 2 ? m.it.bg[i] : m.before[i];
-            }
+        for (int y = 0; y < m.it.h; y++) {
+            const size_t i = (size_t)y * m.it.w;
+            Under(&m.mask[i], row(m.it, y), &m.it.bg[i], &m.before[i], m.it.w);
+        }
     for (size_t k = 0; k < g_moving.size(); k++) {   // ...then the letters of each
         Moving& m = g_moving[k];
         Item& it = m.it;
@@ -749,7 +807,7 @@ void TextOverlay::TransferEnd(DDSurface* dst) {
         before.resize(it.letter.size());
         for (int y = 0; y < it.h; y++) memcpy(&before[(size_t)y * it.w], row(it, y), it.w);
         after = before;
-        for (size_t i = 0; i < after.size(); i++) if (m.mask[i]) after[i] = final[k][i];
+        PutWhere(m.mask.data(), after.data(), final[k].data(), (int)after.size());
         for (int y = 0; y < it.h; y++) memcpy(row(it, y), &after[(size_t)y * it.w], it.w);
         known.swap(it.bg);
         Item fresh;
@@ -860,8 +918,11 @@ const uint8_t* TextOverlay::Patch(int dy, const uint8_t* row, int dx0, int w) {
         const size_t base = (size_t)(dy - it.offY - it.y) * it.w;
         const int left = it.x + it.offX - dx0;
         const uint8_t* gone = it.gone ? it.gone->data() + base : nullptr;
-        for (int x = std::max(0, -left); x < std::min(it.w, w - left); x++)
-            if (it.letter[base + x] && !(gone && gone[x])) g_rowBuf[left + x] = it.bg[base + x];
+        const int x0 = std::max(0, -left), x1 = std::min(it.w, w - left);
+        if (x1 <= x0) continue;
+        if (!gone) { PutWhere(&it.letter[base + x0], &g_rowBuf[left + x0], &it.bg[base + x0], x1 - x0); continue; }
+        for (int x = x0; x < x1; x++)
+            if (it.letter[base + x] && !gone[x]) g_rowBuf[left + x] = it.bg[base + x];
     }
     return g_rowBuf.data();
 }
