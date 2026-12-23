@@ -28,7 +28,7 @@ def screens(s): return re.findall(r'screen: (.*)', s.log())
 
 def step(s, name, do, to):
     """do() must lead to the screen `to`, with no longer freeze than LIMIT"""
-    n = len(screens(s)); p = Pulse(user.GetForegroundWindow()); do()
+    n = len(screens(s)); p = Pulse(Agent.main() if BACKGROUND else user.GetForegroundWindow()); do()
     end = time.time() + 6
     while to not in screens(s)[n:] and time.time() < end: time.sleep(.05)
     time.sleep(.5); p.end = True; p.thread.join()
