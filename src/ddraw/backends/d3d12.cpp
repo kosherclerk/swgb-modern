@@ -22,7 +22,7 @@ class D3D12Renderer : public Renderer {
 public:
     const char* Name() const override { return "Direct3D 12"; }
     ~D3D12Renderer() override {
-        WaitIdle();
+        if (!WaitIdle()) { dxgi_.swap = nullptr; return; }   // still in use: better never freed than freed too early
         ReleaseBackBuffers();
         ReleaseFrame();
         SafeRelease(palTex_); SafeRelease(psoPal_); SafeRelease(psoScale_); SafeRelease(psoOverlay_); SafeRelease(rootSig_);
@@ -78,18 +78,15 @@ public:
 
     bool Present(const Frame& f, const Viewport& vp, int cw, int ch, const PresentOptions& opt) override {
         if (cw <= 0 || ch <= 0) return true;
-        if (f.width != fw_ || f.height != fh_) { WaitIdle(); if (!CreateFrame(f.width, f.height)) return false; }
+        if (f.width != fw_ || f.height != fh_) { if (!WaitIdle()) return Lost(); if (!CreateFrame(f.width, f.height)) return false; }
         if (dxgi_.NeedsResize(cw, ch)) {
-            WaitIdle();
+            if (!WaitIdle()) return Lost();
             ReleaseBackBuffers();
             if (!dxgi_.Resize(cw, ch) || !AcquireBackBuffers()) return false;
         }
         // two frames in flight: wait only for the frame that used this slot
         cur_ = (cur_ + 1) % kInFlight;
-        if (slotFence_[cur_] && fence_->GetCompletedValue() < slotFence_[cur_]) {
-            fence_->SetEventOnCompletion(slotFence_[cur_], fenceEvent_);
-            WaitForSingleObject(fenceEvent_, 2000);
-        }
+        if (!WaitFor(slotFence_[cur_])) return Lost();
         const bool rows = allDirty_ || f.dirtyY1 > f.dirtyY0;
         bool pal = allDirty_ || f.paletteChanged;
         uint8_t* up = uploadPtr_[cur_];
@@ -165,6 +162,9 @@ public:
         list_->ResourceBarrier(1, &b4);
         if (FAILED(list_->Close())) return Lost();
         ID3D12CommandList* lists[] = {list_};
+#ifdef SWGBM_TEST_LATE_GPU
+        LateForTest();
+#endif
         queue_->ExecuteCommandLists(1, lists);
         bool ok = dxgi_.Present(opt.vsync);
         slotFence_[cur_] = ++fenceValue_;
@@ -190,7 +190,7 @@ private:
         if (!o || !o->visible || o->width <= 0 || o->height <= 0) return;
         bool full = false;
         if (o->width != ovW_ || o->height != ovH_) {
-            WaitIdle();
+            if (!WaitIdle()) return;
             ovW_ = ovH_ = 0;
             SafeRelease(ovTex_);
             for (int i = 0; i < kInFlight; i++) { if (ovUpload_[i]) ovUpload_[i]->Unmap(0, nullptr); SafeRelease(ovUpload_[i]); ovPtr_[i] = nullptr; }
@@ -238,14 +238,35 @@ private:
         list_->DrawInstanced(3, 1, 0, 0);
     }
 
-    void WaitIdle() {
-        if (!queue_ || !fence_) return;
-        UINT64 v = ++fenceValue_;
-        queue_->Signal(fence_, v);
-        if (fence_->GetCompletedValue() < v) {
-            fence_->SetEventOnCompletion(v, fenceEvent_);
-            WaitForSingleObject(fenceEvent_, 2000);
+    // Waits until the graphics card is done with a frame. Memory it still uses must not be
+    // freed or written, so false (not done after 10 s) means: touch nothing. The loop also
+    // skips an event that an earlier wait left behind. A lost device uses nothing any more.
+    bool WaitFor(UINT64 v) {
+        const ULONGLONG start = GetTickCount64();
+        while (fence_->GetCompletedValue() < v) {
+            if (FAILED(dev_->GetDeviceRemovedReason())) return true;
+            if (GetTickCount64() - start > 10000) { LOG("D3D12: the graphics card does not finish"); return false; }
+            if (SUCCEEDED(fence_->SetEventOnCompletion(v, fenceEvent_))) WaitForSingleObject(fenceEvent_, 500);
+            else Sleep(1);
         }
+        return true;
+    }
+#ifdef SWGBM_TEST_LATE_GPU
+    // sanitize.sh: some frames start 2.5 s late, as on an overloaded PC
+    void LateForTest() {
+        static int frames = 0;
+        ID3D12Fence* late = nullptr;
+        if (!GetEnvironmentVariableA("SWGBM_LATE_GPU", nullptr, 0) || ++frames % 25) return;
+        if (FAILED(dev_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_ID3D12Fence, (void**)&late))) return;
+        queue_->Wait(late, 1);
+        CloseHandle(CreateThread(nullptr, 0, [](void* f) WINAPI -> DWORD { Sleep(2500); ((ID3D12Fence*)f)->Signal(1); return 0; }, late, 0, nullptr));   // never freed
+    }
+#endif
+    bool WaitIdle() {
+        if (!queue_ || !fence_ || !fenceEvent_) return true;
+        const UINT64 v = ++fenceValue_;
+        queue_->Signal(fence_, v);
+        return WaitFor(v);
     }
     D3D12_CPU_DESCRIPTOR_HANDLE Rtv(UINT i) {
         D3D12_CPU_DESCRIPTOR_HANDLE h = rtvHeap_->GetCPUDescriptorHandleForHeapStart();
