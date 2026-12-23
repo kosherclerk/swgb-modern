@@ -146,6 +146,7 @@
             <CheckBox Content="Widescreen (choose the resolution on the Display tab)" IsChecked="{Binding EnhWidescreen}"/>
             <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,6" Text="In multiplayer, a wider screen lets you see more of the battlefield than players using the original resolutions."/>
             <CheckBox Content="60 fps (the original runs at 20 fps; game speed stays the same)" IsChecked="{Binding EnhSmooth}"/>
+            <CheckBox Content="Smoother scrolling on 120 Hz and faster monitors (uses more CPU)" IsChecked="{Binding EnhFast}" IsEnabled="{Binding EnhSmooth}" Margin="22,4,0,2"/>
             <CheckBox Content="HD text: sharp text at your screen's resolution" IsChecked="{Binding HdText}"/>
             <CheckBox Content="Smooth fog of war instead of the checkerboard pattern" IsChecked="{Binding SmoothFog}"/>
           </StackPanel>
@@ -275,7 +276,7 @@
               <TextBlock Style="{StaticResource Label}" Text="Game frame rate (fps)" Width="200"/>
               <TextBox Width="70" Text="{Binding GameFps, UpdateSourceTrigger=PropertyChanged}"/>
             </StackPanel>
-            <TextBlock Style="{StaticResource Hint}" Text="The original game runs at 20 fps. A higher frame rate makes it smoother without changing the game speed."/>
+            <TextBlock Style="{StaticResource Hint}" Text="The original game runs at 20 fps. A higher frame rate makes it smoother without changing the game speed. Values above 60 only help on monitors faster than 60 Hz."/>
             <StackPanel Orientation="Horizontal">
               <TextBlock Style="{StaticResource Label}" Text="Minimap refresh (ms)" Width="200"/>
               <TextBox Width="70" Text="{Binding MinimapMs, UpdateSourceTrigger=PropertyChanged}"/>

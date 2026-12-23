@@ -121,20 +121,25 @@ const ExeLayout kBaseGame = {
 //  - the game screen redraws its main view at most every 100 ms and the
 //    minimap every 333 ms;
 //  - the 50 ms WM_TIMER that drives redraws (shortened in window.cpp).
+// Only the main view goes above 60 per second (see SetDisplayRate): more world
+// updates would cost time and show nothing new, as units move slowly.
+uint32_t* g_viewInterval = nullptr;    // the engine's own number, in its code
 void ApplyFrameRate(const ExeLayout& L) {
     int fps = CfgInt("Fixes", "GameFPS", 60);
     if (fps <= 20 || fps > 240) return;
     uint32_t view = (uint32_t)(1000 / fps);
+    const uint32_t world = std::max<uint32_t>(16, view);
     uint32_t map = (uint32_t)std::max(50, std::min(333, CfgInt("Fixes", "MinimapRefreshMs", 100)));
+    for (int i = 1; i <= 8 && !g_viewInterval; i++) { uint32_t v; memcpy(&v, (void*)(L.viewInterval + i), 4); if (v == 0x64) g_viewInterval = (uint32_t*)(L.viewInterval + i); }
     bool a = PatchImm(L.viewInterval, 0x64, view), b = PatchImm(L.mapInterval, 0x14d, map);
     bool c = false;
     const uint8_t cmp50[] = {0x83, 0xF8, 0x32, 0x73};
     if (PatchCheck(L.worldStep, cmp50, sizeof(cmp50))) {
-        uint8_t step = (uint8_t)std::max<uint32_t>(10, view);
+        uint8_t step = (uint8_t)world;
         c = PatchBytes((void*)(L.worldStep + 2), &step, 1);
     }
     LOG("frame rate: world update 50 -> %u ms (%s), main view redraw 100 -> %u ms (%s), minimap 333 -> %u ms (%s)",
-        std::max<uint32_t>(10, view), c ? "ok" : "skipped", view, a ? "ok" : "skipped", map, b ? "ok" : "skipped");
+        world, c ? "ok" : "skipped", view, a ? "ok" : "skipped", map, b ? "ok" : "skipped");
 }
 
 // Smooth camera. The scroll routines (mouse at the screen edge, arrow keys)
@@ -150,13 +155,13 @@ void ApplyFrameRate(const ExeLayout& L) {
 //    aligned. The pattern repeats every 2 px, so steps of 2 px do; smooth fog
 //    has no pattern (1 px).
 float g_scrollStart = 0.1f, g_scrollScale = 0.80f;
-double g_framePeriod = 1000.0 / 60;   // ms between displayed game frames
+volatile float g_framePeriod = 1000.0f / 60;   // ms between displayed game frames
 int g_viewStep = 1;                   // px
 
 extern "C" float __cdecl SwgbmScrollDistance(float ratio, int intervalMs) {
     const double elapsed = (double)ratio * intervalMs;
     if (intervalMs <= 0 || elapsed < g_framePeriod * 0.6) return 0;   // once per frame: not moved, the time keeps counting
-    const double frames = std::max(1.0, std::min(4.0, floor(elapsed / g_framePeriod + 0.5)));
+    const double frames = std::max(1.0, std::min(floor(70.0 / g_framePeriod), floor(elapsed / g_framePeriod + 0.5)));
     const double px = 96.0 * g_scrollScale * g_framePeriod / intervalMs;
     const double step = std::max(1.0, floor(px / g_viewStep + 0.5)) * g_viewStep;
     g_scrollStart = (float)(step / 96.0);   // the first frame of a scroll moves the same
@@ -270,11 +275,6 @@ void ApplyViewRounding(const ExeLayout& L) {
 
 void ApplySmoothScroll(const ExeLayout& L) {
     if (!CfgBool("Fixes", "SmoothScroll", true)) return;
-    DEVMODEW dm = {};
-    dm.dmSize = sizeof(dm);
-    double hz = std::max(20, std::min(100, CfgInt("Fixes", "GameFPS", 60)));
-    if (EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency >= 30 && dm.dmDisplayFrequency < hz) hz = dm.dmDisplayFrequency;
-    g_framePeriod = 1000.0 / hz;
     g_scrollScale = std::max(0.25f, std::min(4.0f, CfgInt("Fixes", "ScrollSpeedPct", 80) / 100.0f));
     // Each site: the distance calculation ("fildll elapsed; fidivl interval;
     // fld st0; call ftol" then rounding to half tiles), the "fld [1.0]" of the
@@ -508,6 +508,22 @@ void ApplyExpandingFronts(const ExeLayout& L) {
 } // namespace
 
 namespace Patches {
+// The presenter shows hz pictures per second. The view is redrawn for each of
+// them, or for every second, third... one, so that all are shown equally long:
+// [Fixes] GameFPS=60 gives 60 at 60, 120 and 240 Hz, 72 at 144 Hz; 165 gives
+// the monitor's rate up to 165 Hz and 120 at 240 Hz.
+void SetDisplayRate(int hz) {
+    const int fps = CfgInt("Fixes", "GameFPS", 60);
+    if (!g_viewInterval || hz < 30 || fps <= 20 || fps > 240) return;
+    int every = std::max(1, (int)(hz / (fps * 0.95)));
+    while (hz / every > 165) every++;
+    const float period = 1000.0f * every / hz;
+    if (period == g_framePeriod) return;
+    g_framePeriod = period;
+    const uint32_t ms = (uint32_t)period;
+    PatchBytes(g_viewInterval, &ms, 4);
+    LOG("frame rate: %.0f per second at %d Hz", 1000 / period, hz);
+}
 void Apply(GameExe exe) {
     if (exe == GameExe::CloneCampaigns) ApplyEngine(kCloneCampaigns);
     else if (exe == GameExe::BaseGame) ApplyEngine(kBaseGame);

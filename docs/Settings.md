@@ -33,7 +33,7 @@ Changes to the filter, scaling, window mode, VSync and frame rate limit apply as
 | Key | Default | Meaning |
 |---|---|---|
 | `Widescreen` | `1` | Use `GameWidth` × `GameHeight` in game. Works in Clone Campaigns and the base game, and in Expanding Fronts [if its own resolution patch is off](ExpandingFronts.md#widescreen-and-zoom). |
-| `GameFPS` | `60` | Battlefield frame rate. The original is 20. Doesn't affect game speed. |
+| `GameFPS` | `60` | Battlefield frame rate. The original is 20. Doesn't affect game speed. Set it to `165` to match a faster monitor, up to 165 Hz. The rate is always the monitor's refresh rate divided by a whole number, so `60` gives 72 fps at 144 Hz. |
 | `MinimapRefreshMs` | `100` | How often the minimap updates, in milliseconds. The original is 333. |
 | `SmoothScroll` | `1` | Scroll smoothly every frame instead of jumping half a tile at a time |
 | `ScrollSpeedPct` | `80` | Scroll speed with `SmoothScroll`, as a percentage of the in-game setting |

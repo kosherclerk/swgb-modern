@@ -61,7 +61,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         field = value;
         On(n);
         if (n is nameof(ResolutionMode)) On(nameof(EnhWidescreen));
-        if (n is nameof(GameFps)) On(nameof(EnhSmooth));
+        if (n is nameof(GameFps)) { On(nameof(EnhSmooth)); On(nameof(EnhFast)); }
         if (n is nameof(ResolutionMode) or nameof(GameFps) or nameof(HdText) or nameof(SmoothFog)) On(nameof(ProfileText));
         if (n is nameof(ResolutionMode) or nameof(SelectedScale) or nameof(CustomWidth) or nameof(CustomHeight)) On(nameof(ResolutionSummary));
         return true;
@@ -299,6 +299,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         set { ResolutionMode = value ? (ResolutionMode == "classic" ? "auto" : ResolutionMode) : "classic"; On(); }
     }
     public bool EnhSmooth { get => GameFps > 20; set { GameFps = value ? 60 : 20; MinimapMs = value ? 100 : 333; On(); } }
+    public bool EnhFast { get => GameFps > 60; set { GameFps = value ? 165 : 60; On(); } }
     private bool _hdText, _playIntro = true, _smoothFog;
     public bool SmoothFog { get => _smoothFog; set => Set(ref _smoothFog, value); }
     public bool HdText { get => _hdText; set => Set(ref _hdText, value); }

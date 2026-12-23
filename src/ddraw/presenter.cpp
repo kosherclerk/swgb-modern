@@ -1,4 +1,5 @@
 #include "presenter.h"
+#include "patches.h"
 #include "ddraw_impl.h"
 #include "window.h"
 #include "capture.h"
@@ -180,17 +181,17 @@ void Presenter::LoadOptions(PresentOptions& opt, int& maxFps) {
     scaleMode_ = (LONG)ParseScale(CfgStr("Display", "ScaleMode", "aspect"));
     rendererName_ = CfgStr("Display", "Renderer", "auto");
     maxFps = CfgInt("Display", "MaxFPS", 0);
-    if (maxFps <= 0 && opt.vsync) {
-        // Drivers can force VSync off ("Wait for vertical refresh: off"); cap
-        // at the refresh rate of the monitor the window is on regardless.
-        MONITORINFOEXW mi = {};
-        mi.cbSize = sizeof(mi);
-        GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTOPRIMARY), &mi);
-        DEVMODEW dm = {};
-        dm.dmSize = sizeof(dm);
-        if (EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency > 1)
-            maxFps = (int)dm.dmDisplayFrequency;
-    }
+    MONITORINFOEXW mi = {};
+    mi.cbSize = sizeof(mi);
+    GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTOPRIMARY), &mi);
+    DEVMODEW dm = {};
+    dm.dmSize = sizeof(dm);
+    int hz = 60;
+    if (EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency > 1) hz = (int)dm.dmDisplayFrequency;
+    // Drivers can force VSync off ("Wait for vertical refresh: off"); cap at the
+    // refresh rate of the monitor the window is on regardless.
+    if (maxFps <= 0 && opt.vsync) maxFps = hz;
+    Patches::SetDisplayRate(maxFps > 0 && (!opt.vsync || maxFps < hz) ? maxFps : hz);
 }
 
 DWORD WINAPI Presenter::ThreadMain(void* p) { ((Presenter*)p)->Run(); return 0; }

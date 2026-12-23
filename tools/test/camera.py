@@ -1,7 +1,8 @@
 """Camera movement test in the real game: every displayed frame of a scroll must
 move the picture by the same number of pixels, and only in the scroll direction.
 Uses the exact view positions the DLL records ([Debug] CameraTrace), so it needs
-no guessing from screenshots.   usage: camera.py [smoothfog 0|1] [renderer]"""
+no guessing from screenshots.   usage: camera.py [smoothfog 0|1] [renderer] [hz]
+hz: as on a monitor that fast (VSync off, limited to that many pictures)"""
 import os
 import sys
 import time
@@ -11,6 +12,8 @@ from gamelib import GAME, SH, SW, Session, key, move
 
 fog = int(sys.argv[1]) if len(sys.argv) > 1 else 0
 renderer = sys.argv[2] if len(sys.argv) > 2 else 'auto'
+hz = int(sys.argv[3]) if len(sys.argv) > 3 else 0
+fast = dict(Display__VSync=0, Display__MaxFPS=hz, Fixes__GameFPS=int(os.environ.get("FPS", 165))) if hz else {}
 RUNS = [('mouse right', (SW - 1, SH // 2 - 100)), ('mouse left', (0, SH // 2 - 100)), ('mouse down', (SW // 2, SH - 1)), ('mouse up', (SW // 2, 0)),
         ('mouse up-right', (SW - 1, 0)), ('mouse down-left', (0, SH - 1)),
         ('keys right', (0x27,)), ('keys left', (0x25,)), ('keys down', (0x28,)), ('keys up', (0x26,)), ('keys down-right', (0x28, 0x27, 1)), ('keys up-left', (0x26, 0x25, 1))]
@@ -26,7 +29,7 @@ def rows():
 
 
 failed = 0
-with Session(Enhancements__SmoothFog=fog, Display__Renderer=renderer, Debug__CameraTrace=1) as s:
+with Session(Enhancements__SmoothFog=fog, Display__Renderer=renderer, Debug__CameraTrace=1, **fast) as s:
     s.campaign()
     mid = (SW // 2, SH // 2 - 200)
     move(*mid); time.sleep(.5)
@@ -54,11 +57,12 @@ with Session(Enhancements__SmoothFog=fog, Display__Renderer=renderer, Debug__Cam
         late, odd = [], []
         for d, g in zip(body, gaps):
             if d == common[0]: continue
-            n = next((n for n in (2, 3, 4) if d == (common[0][0] * n, common[0][1] * n)), 0)
+            n = next((n for n in range(2, 9) if d == (common[0][0] * n, common[0][1] * n)), 0)
             (late if n and g > usual * (n - .5) else odd).append((d, round(g)))
-        ok = len(body) >= 20 and len(odd) <= len(body) // 25 and len(late) <= len(body) // 10
+        ok = len(body) >= 20 and len(odd) <= len(body) // (20 if hz else 25) and len(late) <= len(body) // 10
+        if hz and body and abs(sum(gaps) / len(gaps) - 1000 / hz) > 1000 / hz * .1: ok = False   # fewer pictures than wanted
         failed += not ok
-        print('%-5s %-16s %2d frames, step %s, different: %d %s late: %d %s' % ('ok' if ok else 'FAIL', name, len(body), common[0], len(odd), dict(Counter(odd).most_common(4)) if odd else '', len(late), dict(Counter(late).most_common(4)) if late else ''))
+        print('%-5s %-16s %2d frames, %.1f ms, step %s, different: %d %s late: %d %s' % ('ok' if ok else 'FAIL', name, len(body), sum(gaps) / max(1, len(gaps)), common[0], len(odd), dict(Counter(odd).most_common(4)) if odd else '', len(late), dict(Counter(late).most_common(4)) if late else ''))
     if not s.alive():
         failed += 1
         print('FAIL the game crashed')
