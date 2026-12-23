@@ -35,10 +35,10 @@ Measured at 1920×1080 and 60 fps, in Mcycles/s:
 |---|---:|---:|
 | Widescreen at 60 fps only | 275 | 614 |
 | Plus HD text | 305 | 648 |
-| Plus HD text, smooth fog and zoom | 399 | 930 |
+| Plus HD text, smooth fog and zoom | 402 | 835 |
 | The same, with *Scale only the interface* on a 4K screen | 566 | 1400 |
 
-These options barely affect the GPU, which stays at about 3%. Zoom costs the most, because the game has to draw a larger area even while you are at 100%. HD text and smooth fog cost very little.
+These options barely affect the GPU, which stays at about 3%. Zoom costs the most. While the zoom rests, the game draws only what you can see, but the picture it works on is still as large as the furthest zoom-out needs. HD text and smooth fog cost very little.
 
 ## Renderers
 
