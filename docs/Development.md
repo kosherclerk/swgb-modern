@@ -11,7 +11,7 @@ You need:
 
 ```bash
 ./build.sh            # builds ddraw.dll and dsound.dll into build/out
-./package.sh 2.0.1    # builds the launcher with both DLLs embedded: dist/SWGBModern.exe
+./package.sh 2.0.2    # builds the launcher with both DLLs embedded: dist/SWGBModern.exe
 ```
 
 ## Testing
