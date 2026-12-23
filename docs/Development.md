@@ -60,9 +60,11 @@ This builds both DLLs with AddressSanitizer and UndefinedBehaviorSanitizer. It t
 
 ## Checks on GitHub
 
-- **Checks** builds everything and runs `quick` and `sanitize.sh` for every push to `main` and every pull request.
+- **Checks** runs for every push to `main` and every pull request, on Windows Server 2025 and 2022. It builds everything, runs `quick` and `sanitize.sh`, and opens every tab of the launcher (`tools/test/launcher.ps1`). Screenshots of the tabs are attached to the run.
+- **Weekly** does the same with 15 minutes of random calls and a new seed each time. If it fails, the log shows the seed that repeats the problem.
 - **CodeQL** looks for security mistakes in the code and the workflows.
 - **Release** runs when a version tag is pushed. It builds and tests that version, signs a record of where the file was built, and prepares a draft release. Drafts are published by hand.
+- **Published release** downloads a new release the way a player does. It compares the checksum, checks where the file was built and starts the launcher.
 
 To check that a downloaded `SWGBModern.exe` was built from this repository, use the [GitHub CLI](https://cli.github.com/):
 

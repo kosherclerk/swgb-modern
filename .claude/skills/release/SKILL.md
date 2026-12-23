@@ -28,6 +28,7 @@ from the user's own request. If they gave no version number, propose one.
 6. Publish: `gh release edit v<version> --draft=false --latest --notes-file <notes>`
 7. Compare the asset's `digest` from `gh release view v<version> --json assets`
    with the `sha256sum` of the file checked in step 5.
+8. Wait for the Published release workflow, which downloads and starts the file.
 
 Releases are locked on GitHub: once published, the file and the tag of a version
 can't be changed, so check the draft before step 6. A mistake gets a new version.
