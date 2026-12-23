@@ -31,7 +31,7 @@ offline = [('text layer, screens like the game', script('textlayer.sh', 500, 2, 
 # no game either, but only when a part of the DLLs is tested: small windows, and all cores for half a minute
 nogame = [('random calls with sanitizers', script('sanitize.sh')), ('Vulkan validation', script('vkcheck.sh'))]
 ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', game('camera.py', 1)), ('zoom', game('zoom.py', 0)), ('zoom with HD text', game('zoom.py', 1)),
-          ('smooth fog while scrolling', game('fog.py')), ('HD text: databank, cards, scores', game('hdtext.py')), ('zoom and menus', game('dialog.py')),
+          ('smooth fog while scrolling', game('fog.py')), ('smooth fog while scrolling, base game', game('fog.py', 'Battlegrounds.exe')), ('HD text: databank, cards, scores', game('hdtext.py')), ('zoom and menus', game('dialog.py')),
           ('tooltip while zoomed', game('tooltip.py')), ('tooltip while zoomed, base game', game('tooltip.py', 'Battlegrounds.exe', 0)),
           ('technology tree, 1440 lines', game('techtree.py', 1, 1440)),
           ('technology tree', game('techtree.py', 0)), ('technology tree, HD text', game('techtree.py', 1)),

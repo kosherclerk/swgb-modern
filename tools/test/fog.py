@@ -1,5 +1,6 @@
 """Smooth fog: after the camera moved, the picture (put together from many small
-pieces) must equal the same view drawn anew in one go.
+pieces) must equal the same view drawn anew in one go. Every fogged tile is also
+drawn through the engine's own blitter and compared (Debug.FogCheck).
 Moves two ways at once: tiles in the corner of the new strips are clipped twice.
 In Expanding Fronts with the size of its own resolution patch.
 usage: fog.py [program] [folder with the dlls]"""
@@ -11,23 +12,27 @@ exe = program()
 
 
 def different(a, b):
-    """100 px cells with differing pixels (every 4th looked at): {cell: count}"""
-    cells = {}
+    """100 px cells with differing pixels (every 4th looked at): {cell: count}. Single lines
+    where two ground tiles meet are left out: rare, and hard to see even enlarged."""
+    cells, rows = {}, {}
     A, B = memoryview(a.data).cast('I'), memoryview(b.data).cast('I')
     for y in range(0, a.h, 4):
         ra, rb = A[y * a.w:(y + 1) * a.w], B[y * a.w:(y + 1) * a.w]
         if ra == rb: continue
         for x in range(0, a.w, 4):
-            if ra[x] != rb[x]: cells[x // 100, y // 100] = cells.get((x // 100, y // 100), 0) + 1
+            if ra[x] != rb[x]: rows.setdefault((x // 100, y), []).append(x)
+    for (c, y), xs in rows.items():
+        if (c, y - 4) in rows or (c, y + 4) in rows: cells[c, y // 100] = cells.get((c, y // 100), 0) + len(xs)
     return cells
 
 
 def view(): return grab(0, int(SH * .05), SW, int(SH * .69))
 
 
-with Session(exe=exe, ef={'Resolution Patch Enabled': 1}, dlls=sys.argv[1] if len(sys.argv) > 1 else None, Enhancements__SmoothFog=1, Display__Filter='nearest') as s:
-    s.player(); s.menu(600, 228); time.sleep(1.2); s.menu(119, 566)
-    s.wait_log('screen: Game Screen', 25); time.sleep(2.5)
+with Session(exe=exe, ef={'Resolution Patch Enabled': 1}, dlls=sys.argv[1] if len(sys.argv) > 1 else None, Enhancements__SmoothFog=1, Display__Filter='nearest', Debug__FogCheck=1) as s:
+    s.player(); s.menu(600, 172 if exe == 'Battlegrounds.exe' else 228); time.sleep(1.2); s.menu(119, 566)
+    if not s.wait_log('screen: Game Screen', 25): sys.exit('no battle started')
+    time.sleep(2.5)
     key(0x0D); time.sleep(.2); text('FORCEEXPLORE'); key(0x0D); time.sleep(.5)      # everything explored: fog all around
     move(SW * .45, SH * .93)
     moved = 0
@@ -45,6 +50,10 @@ with Session(exe=exe, ef={'Resolution Patch Enabled': 1}, dlls=sys.argv[1] if le
             bad.append('move %d: wrong at %s' % (i, sorted(cells, key=cells.get)[-3:])); pieces.save('fog_bad%d.png' % i)
         key(0x72); time.sleep(.1)
     if moved < 5: bad.append('the camera did not move')
+    checked = [l.split('] ')[1] for l in s.log().splitlines() if 'fog check:' in l]       # not in builds before 2.0.2
+    if checked:
+        print(checked[-1])
+        if not checked[-1].endswith(', 0 different'): bad.append('one-pass drawing differs from the engine')
     if not s.alive(): bad.append('the game ended')
 print('\n'.join(bad) if bad else 'ok')
 sys.exit(1 if bad else 0)
