@@ -40,6 +40,7 @@
                        Text="To use widescreen, zoom and 60 fps, click 'EF settings...' and choose 'Widescreen and zoom at 60 fps'. SWGB Modern also checks for conflicting settings before each launch."/>
             <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
               <Button Content="Hotkeys..." Click="Hotkeys_Click" IsEnabled="{Binding CanInstall}"/>
+              <Button Content="Multiplayer check..." Click="PlayCheck_Click" IsEnabled="{Binding CanInstall}"/>
               <Button Content="EF settings..." Click="EfSettings_Click" Visibility="{Binding IsExpandingFronts, Converter={StaticResource Vis}}"/>
             </StackPanel>
             <Grid Margin="0,6,0,0">
@@ -99,7 +100,7 @@
             </StackPanel>
             <TextBlock Style="{StaticResource Section}" Text="MULTIPLAYER"/>
             <TextBlock><Run Text="Rules code for the selected version: "/><Run Text="{Binding RulesCode, Mode=OneWay}" Foreground="{StaticResource Accent}"/></TextBlock>
-            <TextBlock Style="{StaticResource Hint}" Text="All players need the same code. If the codes differ, the game will go out of sync."/>
+            <TextBlock Style="{StaticResource Hint}" Text="All players need the same code. If the codes differ, the game will go out of sync. To see what is different, use 'Multiplayer check...' on the Play tab."/>
             <TextBlock Style="{StaticResource Section}" Text="MODS FOLDER"/>
             <Grid IsEnabled="{Binding ModIdle}">
               <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

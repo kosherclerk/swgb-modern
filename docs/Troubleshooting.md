@@ -30,7 +30,7 @@ Windows protects `Program Files`. Run the launcher once as administrator, or mov
 ## Multiplayer
 
 - LAN and direct IP games need DirectPlay, an optional Windows feature. You can enable it on the Fixes tab.
-- All players need the same *rules code*, shown on the Mods tab. If the codes differ, the game will go out of sync.
+- If a game goes out of sync, the players' files are different. Click *Multiplayer check...* on the Play tab and compare codes with the other player. It tells you which files don't match.
 - The mod doesn't change the multiplayer simulation, so it is designed to work even if other players don't use it.
 
 ## Reporting a bug

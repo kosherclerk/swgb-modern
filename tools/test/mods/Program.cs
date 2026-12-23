@@ -40,6 +40,34 @@ byte[] AoeDrs() { var b = new byte[200]; Encoding.ASCII.GetBytes("1.00tribe").Co
 
 try
 {
+    // ---- comparing with another player
+    {
+        void Game(string name, string rules, string code) { Put(P(name, "Data", "genie_x1.dat"), Dat(rules)); Put(P(name, "Data", "gamedata.drs"), Drs(50)); Put(P(name, "battlegrounds_x1.exe"), Encoding.ASCII.GetBytes(code)); }
+        Game("Me", "VER 5.9", "code"); Game("Same", "VER 5.9", "code"); Game("Other", "VER 5.9x", "code");
+        Put(P("Same", "Data", "genie_x1.dat"), Dat("VER 5.9", CompressionLevel.NoCompression));
+        PlayCheck Of(string name) => PlayCheck.Of(P(name), GameVariant.CloneCampaigns);
+        var me = Of("Me"); var line = me.ToString();
+        Check("same game, packed differently: match", me.Differences(PlayCheck.Read("hi, mine is\n" + Of("Same") + " ok?", out _)!).Count == 0);
+        var d = me.Differences(PlayCheck.Read(Of("Other").ToString().ToLowerInvariant(), out _)!);
+        Check("other rules are named", d.Count == 1 && d[0].Contains("genie_x1.dat"));
+        Check("a cut or mistyped code is noticed", PlayCheck.Read(line[..^3], out var p1) == null && p1 != null && PlayCheck.Read(line[..12] + (line[12] == '0' ? '1' : '0') + line[13..], out var p2) == null && p2 != null);
+        Check("another program is named", me.Differences(new PlayCheck(GameVariant.BaseGame, ["1", "2", "3"])) is [var v] && v.Contains("Galactic Battlegrounds"));
+    }
+    // ---- hotkeys
+    {
+        foreach (var v in Enum.GetValues<GameVariant>())
+        {
+            var file = P("keys", v + ".hki"); Directory.CreateDirectory(P("keys"));
+            var k = Hotkeys.Default(v); k.Groups[1][43].Take(new Hotkey { Key = 89, Shift = true }); k.Save(file);
+            var r = Hotkeys.Load(file, v);
+            Check($"hotkeys of {v}: written and read", r.Groups.Count == k.Groups.Count && r.Groups.SelectMany(g => g).Zip(k.Groups.SelectMany(g => g)).All(p => p.First.Name == p.Second.Name && p.First.Rest == p.Second.Rest && (p.First.SameKey(p.Second) || p.Second.Key == 0)));
+            var cut = File.ReadAllBytes(file)[..200]; File.WriteAllBytes(file, cut); bool said = false;
+            try { Hotkeys.Load(file, v); } catch (InvalidDataException) { said = true; }
+            Check($"hotkeys of {v}: a damaged file is refused", said);
+        }
+        File.WriteAllBytes(P("keys", "old.hki"), []); Hotkeys.Default(GameVariant.BaseGame).Save(P("keys", "old.hki"));
+        Check("hotkeys of an older version: new groups are added", Hotkeys.Load(P("keys", "old.hki"), GameVariant.CloneCampaigns).Groups.Count == 19);
+    }
     // ---- installing into a game folder and leaving it
     {
         var g = P("Inst"); var inst = new Installer(g); string dd = P("Inst", "ddraw.dll"), man = P("Inst", "SWGBModern", "manifest.json");

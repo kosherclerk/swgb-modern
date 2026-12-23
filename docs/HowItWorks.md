@@ -29,6 +29,8 @@ All patches are applied **in memory**. The mod checks the original bytes first a
 
 In a multiplayer game, every PC runs the same simulation, so the mod must not change it. The faster update rate set by `GameFPS` only applies in single player. In network games, the engine's communication layer controls each step, and the 50 ms limit that the mod changes is never reached (`0x61e906` in Clone Campaigns).
 
+The launcher's *Multiplayer check* turns the program and the data files that affect the simulation into a short code. Two players can compare their codes to see which files are different. Nothing is sent over the network.
+
 ## HD text
 
 The mod hooks the Windows functions that the game uses to draw text (`TextOutA`, `DrawTextA` and `DrawTextExA`). The game still draws its text as usual, but the mod records:
@@ -50,11 +52,12 @@ Scores, chat and messages are first drawn to small off-screen surfaces and then 
 
 The launcher is a self-contained .NET 10 WPF app with both DLLs built in.
 
+Its Hotkeys window changes the same files as the game's own Options > Hotkeys screen: `player1.hki`, or `player1.hk2` for Expanding Fronts, with one file per player. The names come from the game's language files.
+
 ## Safety
 
 - **Game files.** The mod never writes to the original files. If it has to replace something, such as another `ddraw.dll`, it makes a backup and *Uninstall* restores it.
 - **Power loss.** Settings and DLLs are written to a temporary file first and then swapped in, so an interruption can't leave you with a half-written file.
-- **Hotkeys.** The Hotkeys window changes the same files as the game's own Options > Hotkeys screen: `player1.hki`, or `player1.hk2` for Expanding Fronts, with one file per player. The names come from the game's language files.
 - **Updates.** The launcher only downloads updates from this project's GitHub releases over HTTPS and checks their SHA-256 hash. If a new launcher fails to start, the old one is restored.
 - **Renderers.** A renderer that keeps crashing or failing is disabled temporarily. See [Rendering](Rendering.md#when-a-renderer-fails).
 - **Crash dumps.** If the game crashes or runs out of memory, the mod saves a dump to `CrashDumps`. It keeps the 10 newest and never uploads them.
