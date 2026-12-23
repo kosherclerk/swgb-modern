@@ -143,15 +143,18 @@ static std::vector<DWORD> windowPicture(HWND hwnd, int& w, int& h) {
 }
 // The presenter thread shows a picture some time later, on a busy PC much later:
 // waits until colour index c is beside all twelve lines and nothing changes any more.
+// Windows of other tests may cover this one: on Windows Server 2022 that part was
+// missing until Windows asked for it again, about 0.1 s after they were gone.
 static std::vector<DWORD> shownPicture(HWND hwnd, int& w, int& h, int c) {
     const DWORD want = (DWORD)(BYTE)(c * 37) << 16 | (DWORD)(BYTE)(c * 91) << 8 | (BYTE)(c * 53);
     std::vector<DWORD> last, now;
-    for (int tries = 0; tries < 200; tries++, Sleep(25)) {
+    for (int tries = 0, same = 0; tries < 200; tries++, Sleep(25)) {
         last.swap(now); now = windowPicture(hwnd, w, h);
         const int left = std::max(0, (w - W * h / H) / 2);                      // black bars at the sides
         bool there = now == last;
         for (int i = 0; i < 12 && there; i++) there = (now[(size_t)((10 + i * 38 + 20) * h / H) * w + left + 8] & 0xFFFFFF) == want;
-        if (there) return now;
+        same = there ? same + 1 : 0;
+        if (same == 6) return now;
     }
     printf("the window did not show the picture within 5 s\n");
     return now;
@@ -160,14 +163,15 @@ static int cutTest(HWND hwnd) {
     const char* lines[] = {"Unique Units: Dark Trooper (Trooper), Probot (Scout), Tall Building", "Strong Units: Troopers and Mechs, Heavy Weapons; Fortress Bonus: Build",
                            "Airbase Units cost 5% less in Tech Level 3, 15% less in Level 4; Units", "Civilization Bonus: Ore miners work 10% faster, Power Droids, Kitts."};
     int wrong = 0, letters = 0, w, h;
-    // Windows loses a part of the window's picture and asks for it again
-    { Pix b(back); for (int y = 0; y < H; y++) memset(&b.at(0, y), 60, W); }
+    // Windows loses a part of the window's picture and asks for it again (colour 30, not
+    // the 60 of the texts below: a part that is still missing then shows)
+    { Pix b(back); for (int y = 0; y < H; y++) memset(&b.at(0, y), 30, W); }
     prim->Blt(nullptr, back, nullptr, DDBLT_WAIT, nullptr);
-    const auto whole = shownPicture(hwnd, w, h, 60);
+    const auto whole = shownPicture(hwnd, w, h, 30);
     { HDC dc = GetDC(hwnd); RECT r = {w / 4, h / 4, w / 2, h / 2}; FillRect(dc, &r, (HBRUSH)GetStockObject(BLACK_BRUSH)); GdiFlush(); ReleaseDC(hwnd, dc);
       // not this program's own call: the mod takes that for the game's
       ((BOOL(WINAPI*)(HWND, const RECT*, BOOL))GetProcAddress(GetModuleHandleA("user32"), "InvalidateRect"))(hwnd, &r, FALSE); }
-    if (shownPicture(hwnd, w, h, 60) != whole) { printf("FAIL a lost part of the window is not drawn again\n"); fflush(stdout); return 1; }
+    if (shownPicture(hwnd, w, h, 30) != whole) { printf("FAIL a lost part of the window is not drawn again\n"); fflush(stdout); return 1; }
     for (int ink : {255, 0})
     for (int cut = 5; cut <= 11; cut++) {     // rows left above the cover (4: one row of the letters, shown in the game's own font)
         { Pix b(back); for (int y = 0; y < H; y++) memset(&b.at(0, y), 60, W); }
