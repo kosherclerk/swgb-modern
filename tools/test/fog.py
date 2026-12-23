@@ -1,6 +1,6 @@
 """Smooth fog: after the camera moved, the picture (put together from many small
 pieces) must equal the same view drawn anew in one go. Every fogged tile is also
-drawn through the engine's own blitter and compared (Debug.FogCheck).
+drawn through the engine's own blitter and compared (Debug.SpriteCheck).
 Moves two ways at once: tiles in the corner of the new strips are clipped twice.
 In Expanding Fronts with the size of its own resolution patch.
 usage: fog.py [program] [folder with the dlls]"""
@@ -29,7 +29,7 @@ def different(a, b):
 def view(): return grab(0, int(SH * .05), SW, int(SH * .69))
 
 
-with Session(exe=exe, ef={'Resolution Patch Enabled': 1}, dlls=sys.argv[1] if len(sys.argv) > 1 else None, Enhancements__SmoothFog=1, Display__Filter='nearest', Debug__FogCheck=1) as s:
+with Session(exe=exe, ef={'Resolution Patch Enabled': 1}, dlls=sys.argv[1] if len(sys.argv) > 1 else None, Enhancements__SmoothFog=1, Display__Filter='nearest', Debug__SpriteCheck=1) as s:
     s.player(); s.menu(600, 172 if exe == 'Battlegrounds.exe' else 228); time.sleep(1.2); s.menu(119, 566)
     if not s.wait_log('screen: Game Screen', 25): sys.exit('no battle started')
     time.sleep(2.5)
@@ -50,7 +50,7 @@ with Session(exe=exe, ef={'Resolution Patch Enabled': 1}, dlls=sys.argv[1] if le
             bad.append('move %d: wrong at %s' % (i, sorted(cells, key=cells.get)[-3:])); pieces.save('fog_bad%d.png' % i)
         key(0x72); time.sleep(.1)
     if moved < 5: bad.append('the camera did not move')
-    checked = [l.split('] ')[1] for l in s.log().splitlines() if 'fog check:' in l]       # not in builds before 2.0.2
+    checked = [l.split('] ')[1] for l in s.log().splitlines() if 'sprite check:' in l]       # not in builds before 2.0.2
     if checked:
         print(checked[-1])
         if not checked[-1].endswith(', 0 different'): bad.append('one-pass drawing differs from the engine')

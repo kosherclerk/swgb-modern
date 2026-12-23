@@ -6,7 +6,7 @@
 // so half of every fogged pixel pair is simply black. The blitter is wrapped;
 // a fogged draw (pattern enabled, black fill) writes the sprite's pixels darkened
 // through a palette table (each colour -> the nearest palette colour to it at the
-// fog brightness), the way later Genie games shade fog. FogBlit reads the sprite
+// fog brightness), the way later Genie games shade fog. Draw reads the sprite
 // and does that in one pass. Sprites with player colours, shadows or outlines,
 // and mirrored ones, take the long way through the engine's own blitter:
 //   * a coverage pass draws the sprite with an all-marker pattern into a
@@ -21,6 +21,7 @@
 #include "hook.h"
 #include "ddraw_impl.h"
 #include <algorithm>
+#include <emmintrin.h>
 
 namespace swgbm {
 namespace {
@@ -34,8 +35,10 @@ uint32_t* g_regs = nullptr;                 // +0x60: masks [0..3], fills [4..7]
 int32_t* g_clip = nullptr;                  // +0x80: ymin, ymax, xmin, xmax
 struct Span { Span* next; uint32_t unused; int32_t min, max; };     // columns to draw in a row, left to right
 Span*** g_spanTable = nullptr;              // +0x04: pointer to every row's first span
-bool g_check = false;                       // Debug.FogCheck: draw both ways and compare
-uint32_t g_fast, g_slow, g_wrong;           // for the check's log line
+uint32_t* g_state = nullptr;                // all of it, for the numbers with no name here
+bool g_fast = false;                        // Fixes.FastSprites: Draw for all sprites. Only 5-8 % faster than the
+                                            // engine's blitter, which mostly waits for memory, so it is off.
+bool g_check = false;                       // Debug.SpriteCheck: draw both ways and compare
 
 typedef void(__cdecl* BlitFn)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
 BlitFn g_blit = nullptr;
@@ -82,15 +85,48 @@ inline void Darken(uint8_t* d, const uint8_t* s, int n) {
     for (int i = 0; i < n; i++) d[i] = g_dark[s[i]];
 }
 
-// The sprite's pixels, darkened. A row is a list of commands: copy, skip, fill,
-// end (0x651bc0). false: a command this doesn't know; what is drawn by then is
-// drawn again by the long way.
-bool FogBlit(const uint8_t* base, int x, int y, int w, int h, uint32_t commands, uint32_t edges, uint32_t flags) {
+// n > 0; the two never overlap.
+inline void Copy(uint8_t* d, const uint8_t* s, int n) {
+    if (n >= 16) {
+        for (int i = 0; i + 16 <= n; i += 16) _mm_storeu_si128((__m128i*)(d + i), _mm_loadu_si128((const __m128i*)(s + i)));
+        _mm_storeu_si128((__m128i*)(d + n - 16), _mm_loadu_si128((const __m128i*)(s + n - 16)));
+    } else if (n >= 8) {
+        const __m128i a = _mm_loadl_epi64((const __m128i*)s), b = _mm_loadl_epi64((const __m128i*)(s + n - 8));
+        _mm_storel_epi64((__m128i*)d, a); _mm_storel_epi64((__m128i*)(d + n - 8), b);
+    } else if (n >= 4) {
+        uint32_t a, b;
+        memcpy(&a, s, 4); memcpy(&b, s + n - 4, 4);
+        memcpy(d, &a, 4); memcpy(d + n - 4, &b, 4);
+    } else for (int i = 0; i < n; i++) d[i] = s[i];
+}
+
+// Reads a sprite and draws it, as the engine's blitter does (0x651bc0). Each row
+// is a list of commands: the low four bits say what, the rest (or the next byte)
+// how many pixels.
+//   Plain:   as it is
+//   Dark:    fogged, darkened
+//   Pattern: fogged, with the engine's checkerboard
+// false: something it does not draw. What it has drawn by then does no harm: the
+// caller draws the whole sprite the engine's way. Shadows (they change the
+// picture under them) would, so Plain never gives up after one.
+enum class How { Plain, Dark, Pattern };
+template <How how>
+bool Draw(const uint8_t* base, int x, int y, int w, int h, uint32_t commands, uint32_t edges, uint32_t flags) {
     if (flags & 2) return false;                                      // mirrored
     int skip = 0;
     if (y < g_clip[0]) {
         if (g_clip[0]) return false;                                  // the engine draws at row 0 then
         skip = -y; y = 0;
+    }
+    enum { kAhead = 6 };
+    const uint32_t player = g_state[0x58 / 4], before = g_state[0x40 / 4];
+    const uint32_t line1 = g_state[0x94 / 4], line2 = g_state[0x98 / 4], lines = g_state[0x9C / 4];
+    const uint8_t* shadow = (const uint8_t*)(uintptr_t)g_state[0x1C / 4];
+    auto even = [](uint32_t v) { return v == (v & 255) * 0x01010101u; };
+    if (how == How::Plain) {
+        if (!even(player) || !even(before) || !even(line1) || !even(line2)) return false;
+        // numbers the engine leaves behind for the next draw
+        g_state[0x30 / 4] = 0; g_state[0x2C / 4] = 0xFFFFFFFFu; g_state[0x34 / 4] = before; g_state[0x48 / 4] = 0;
     }
     const int rowsEnd = std::min(y + h - skip, g_clip[1] + 1);
     uint8_t** rows = *g_rowTable;
@@ -98,34 +134,75 @@ bool FogBlit(const uint8_t* base, int x, int y, int w, int h, uint32_t commands,
     const uint32_t* cmd = (const uint32_t*)(base + commands) + skip;
     const uint16_t* edge = (const uint16_t*)(base + edges) + skip * 2;
     for (; y < rowsEnd; y++, cmd++, edge += 2) {
+        if (y + kAhead < rowsEnd) {                                   // most of the time is waiting for memory
+            _mm_prefetch((const char*)spans[y + kAhead], _MM_HINT_T0);
+            _mm_prefetch((const char*)base + cmd[kAhead], _MM_HINT_T0);
+            _mm_prefetch((const char*)rows[y + kAhead] + x + w / 2, _MM_HINT_T0);
+        }
         const Span* n = spans[y];
-        if (!n || (edge[0] & 0x8000)) continue;                       // nothing to draw in this row, or an empty one
+        if (!n) continue;                                             // nothing to draw in this row
+        g_state[0x40 / 4] = player;                                   // the fill with player colour uses the one of the draw before
+        if (edge[0] & 0x8000) continue;                               // an empty row
         int at = x + edge[0];
         const int right = x + w - 1 - edge[1];
         while (n && right >= n->min && at > n->max) n = n->next;
         if (!n || right < n->min) continue;
         uint8_t* row = rows[y];
+        const uint8_t *mask = (const uint8_t*)&g_regs[y & 3], *black = (const uint8_t*)&g_regs[4 + (y & 3)];
         const uint8_t* p = base + *cmd;
+        // Ground tiles: one run of pixels from edge to edge.
+        if (how != How::Pattern) {
+            const bool wide = (*p & 15) == 2;
+            const int len = wide ? (*p & 0xF0) << 4 | p[1] : *p >> 2;
+            if ((wide || !(*p & 3)) && at + len - 1 == right) {
+                const uint8_t* q = p + 1 + wide - at;
+                do {
+                    const int a = std::max(at, (int)n->min), count = std::min(right, (int)n->max) - a + 1;
+                    if (how == How::Dark) Darken(row + a, q + a, count); else Copy(row + a, q + a, count);
+                    n = n->next;
+                } while (n && n->min <= right);
+                continue;
+            }
+        }
         for (;;) {
             const uint8_t c = *p++;
+            enum { Pixels, Fill, Player, Shadow } what = Fill;
             int len;
             const uint8_t* from = nullptr;
-            uint8_t fill = 0;
+            uint8_t colour = 0;
             switch (c & 15) {
-            case 0: case 4: case 8: case 12: len = c >> 2; from = p; p += len; break;
-            case 2: len = (c & 0xF0) << 4 | *p++; from = p; p += len; break;
+            case 0: case 4: case 8: case 12: len = c >> 2; what = Pixels; from = p; p += len; break;
+            case 2: len = (c & 0xF0) << 4 | *p++; what = Pixels; from = p; p += len; break;
             case 1: case 5: case 9: case 13: at += c >> 2; continue;
             case 3: at += (c & 0xF0) << 4 | *p++; continue;
-            case 7: len = c >> 4 ? c >> 4 : *p++; fill = g_dark[*p++]; break;
+            case 7: len = c >> 4 ? c >> 4 : *p++; colour = *p++; break;
             case 15: goto nextRow;
-            default: return false;
+            default:
+                if (how != How::Plain) return false;
+                switch (c & 15) {
+                case 6: len = c >> 4 ? c >> 4 : *p++; what = Player; from = p; p += len; break;
+                case 10: len = c >> 4 ? c >> 4 : *p++; colour = *p++ | (uint8_t)before; break;
+                case 11: len = c >> 4 ? c >> 4 : *p++; what = Shadow; break;
+                default: {   // 14: outlines (of selected units and buildings)
+                    const int kind = c >> 4;
+                    if (kind < 4 || kind > 7) { if (!kind) continue; return false; }
+                    len = kind & 1 ? *p++ : 1;
+                    if (!(lines & (kind < 6 ? 1 : 2))) { at += len; continue; }
+                    colour = (uint8_t)(kind < 6 ? line1 : line2);
+                } }
             }
             const int last = at + len - 1;
             while (n->max < at) if (!(n = n->next)) goto nextRow;
             for (const Span* s = n; s && s->min <= last; s = s->next) {
-                const int a = std::max(at, (int)s->min), b = std::min(last, (int)s->max);
-                if (from) Darken(row + a, from + (a - at), b - a + 1);
-                else memset(row + a, fill, b - a + 1);
+                const int a = std::max(at, (int)s->min), count = std::min(last, (int)s->max) - a + 1;
+                uint8_t* d = row + a;
+                const uint8_t* q = from + (a - at);
+                if (how == How::Pattern) {
+                    for (int i = 0; i < count; i++) { const size_t k = (size_t)(d + i) & 3; d[i] = ((what == Pixels ? q[i] : colour) & mask[k]) | black[k]; }
+                } else if (what == Pixels) { if (how == How::Dark) Darken(d, q, count); else Copy(d, q, count); }
+                else if (what == Fill) { if (count > 0) memset(d, how == How::Dark ? g_dark[colour] : colour, count); }
+                else if (what == Player) for (int i = 0; i < count; i++) d[i] = q[i] | (uint8_t)player;
+                else for (int i = 0; i < count; i++) d[i] = shadow[d[i]];
             }
             at = last + 1;
         }
@@ -177,53 +254,82 @@ void FogBlitLong(uint32_t a1, uint32_t x, uint32_t y, uint32_t w, uint32_t h, ui
     }
 }
 
-// Both ways on the same picture; they must give the same.
-void Check(uint32_t a1, uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t a6, uint32_t a7, uint32_t flags) {
+// The engine's way: smooth fog through the long one, else its blitter as it is.
+void Original(How how, uint32_t a1, uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t a6, uint32_t a7, uint32_t flags) {
+    if (how == How::Dark) FogBlitLong(a1, x, y, w, h, a6, a7, flags); else g_blit(a1, x, y, w, h, a6, a7, flags);
+}
+
+bool Fast(How how, uint32_t a1, uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t a6, uint32_t a7, uint32_t flags) {
+    auto draw = how == How::Plain ? &Draw<How::Plain> : how == How::Dark ? &Draw<How::Dark> : &Draw<How::Pattern>;
+    return draw((const uint8_t*)(uintptr_t)a1, (int)x, (int)y, (int)w, (int)h, a6, a7, flags);
+}
+
+// Both ways on the same picture; they must give the same, and leave the same
+// numbers behind.
+void Check(How how, uint32_t a1, uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t a6, uint32_t a7, uint32_t flags) {
     static std::vector<uint8_t> before, fast;
     static DWORD last = GetTickCount();
-    const int x0 = std::max<int>((int)x, g_clip[2]), n = std::min<int>((int)x + (int)w - 1, g_clip[3]) - x0 + 1;
-    const int y0 = std::max<int>((int)y, g_clip[0]), y1 = std::min<int>((int)y + (int)h - 1, g_clip[1]);
+    static uint32_t drawn[3], slow[3], wrong[3];
     uint8_t** rows = *g_rowTable;
-    if (n <= 0 || y1 < y0) return;
+    const int k = (int)how, pitch = abs((int)(rows[1] - rows[0]));
+    const int x0 = std::max<int>((int)x, 0), n = std::min<int>((int)x + (int)w, pitch) - x0;
+    const int y0 = std::max<int>((int)y, g_clip[0]), y1 = std::min<int>((int)y + (int)h - 1, g_clip[1]);
+    if (n <= 0 || y1 < y0) { Original(how, a1, x, y, w, h, a6, a7, flags); return; }
     before.resize((size_t)n * (y1 - y0 + 1)); fast.resize(before.size());
+    uint32_t state[64], after[64];
+    memcpy(state, g_state, sizeof(state));
     for (int r = y0; r <= y1; r++) memcpy(&before[(size_t)(r - y0) * n], rows[r] + x0, n);
-    if (FogBlit((const uint8_t*)a1, (int)x, (int)y, (int)w, (int)h, a6, a7, flags)) {
-        g_fast++;
-        for (int r = y0; r <= y1; r++) {
-            memcpy(&fast[(size_t)(r - y0) * n], rows[r] + x0, n);
-            memcpy(rows[r] + x0, &before[(size_t)(r - y0) * n], n);
-        }
-        FogBlitLong(a1, x, y, w, h, a6, a7, flags);
-        for (int r = y0; r <= y1; r++) if (memcmp(&fast[(size_t)(r - y0) * n], rows[r] + x0, n)) { g_wrong++; break; }
-    } else { g_slow++; FogBlitLong(a1, x, y, w, h, a6, a7, flags); }
-    if (GetTickCount() - last > 1000) { last = GetTickCount(); LOG("fog check: %u sprites, %u the long way, %u different", g_fast, g_slow, g_wrong); }
+    const bool ok = Fast(how, a1, x, y, w, h, a6, a7, flags);
+    memcpy(after, g_state, sizeof(after));
+    for (int r = y0; r <= y1; r++) {
+        memcpy(&fast[(size_t)(r - y0) * n], rows[r] + x0, n);
+        memcpy(rows[r] + x0, &before[(size_t)(r - y0) * n], n);
+    }
+    memcpy(g_state, state, sizeof(state));
+    Original(how, a1, x, y, w, h, a6, a7, flags);
+    drawn[k]++; slow[k] += !ok;
+    if (ok) {
+        bool same = after[0x40 / 4] == g_state[0x40 / 4];
+        if (how == How::Plain) for (int i : {0x2C, 0x30, 0x34, 0x48}) same = same && after[i / 4] == g_state[i / 4];
+        for (int r = y0; r <= y1 && same; r++) same = !memcmp(&fast[(size_t)(r - y0) * n], rows[r] + x0, n);
+        wrong[k] += !same;
+    }
+    if (GetTickCount() - last > 1000) {
+        last = GetTickCount();
+        LOG("sprite check: plain %u (%u by the engine), dark %u (%u), pattern %u (%u), %u different", drawn[0], slow[0], drawn[1], slow[1], drawn[2], slow[2], wrong[0] + wrong[1] + wrong[2]);
+    }
 }
 
 void __cdecl BlitHook(uint32_t a1, uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t a6, uint32_t a7, uint32_t flags) {
-    if (!(flags & 1) || !FogPattern()) { g_blit(a1, x, y, w, h, a6, a7, flags); return; }
-    UpdateDarkTable();
-    const int left = (int)x, right = left + (int)w - 1;
-    if (!g_darkValid || !*g_rowTable || right < g_clip[2] || left > g_clip[3]) { g_blit(a1, x, y, w, h, a6, a7, flags); return; }
-    if (g_check) { Check(a1, x, y, w, h, a6, a7, flags); return; }
-    if (!FogBlit((const uint8_t*)a1, left, (int)y, (int)w, (int)h, a6, a7, flags)) FogBlitLong(a1, x, y, w, h, a6, a7, flags);
+    const int right = (int)x + (int)w - 1;
+    if (!*g_rowTable || !*g_spanTable || right < g_clip[2] || (int)x > g_clip[3]) { g_blit(a1, x, y, w, h, a6, a7, flags); return; }   // draws nothing
+    How how = flags & 1 ? How::Pattern : How::Plain;
+    if (g_enabled && (flags & 1) && FogPattern()) {
+        UpdateDarkTable();
+        if (g_darkValid) how = How::Dark;
+    }
+    if (g_check) { Check(how, a1, x, y, w, h, a6, a7, flags); return; }
+    if (!(g_fast || how == How::Dark) || !Fast(how, a1, x, y, w, h, a6, a7, flags)) Original(how, a1, x, y, w, h, a6, a7, flags);
 }
 
 } // namespace
 
 void Effects::InstallEngineHooks(uintptr_t blitter, uintptr_t blitState) {
     g_enabled = CfgBool("Enhancements", "SmoothFog", false);
-    if (!g_enabled) return;
+    g_fast = CfgBool("Fixes", "FastSprites", false);
+    g_check = CfgBool("Debug", "SpriteCheck", false);
+    if (!g_enabled && !g_fast && !g_check) return;
     int pct = std::max(30, std::min(100, CfgInt("Enhancements", "FogBrightness", 73)));
     g_shade = (uint8_t)(pct * 128 / 100);
+    g_state = (uint32_t*)blitState;
     g_rowTable = (uint8_t***)blitState;
     g_spanTable = (Span***)(blitState + 4);
     g_regs = (uint32_t*)(blitState + 0x60);
     g_clip = (int32_t*)(blitState + 0x80);
-    g_check = CfgBool("Debug", "FogCheck", false);
     static const uint8_t prologue[] = {0x55, 0x8B, 0xEC, 0x53, 0x56};   // push ebp; mov ebp,esp; push ebx; push esi
     g_blit = (BlitFn)HookFunction(blitter, prologue, sizeof(prologue), (void*)&BlitHook);
     bool ok = g_blit != nullptr;
-    LOG("smooth fog: %s (brightness %d%%)", ok ? "sprite blitter hooked" : "engine code not recognised - disabled", pct);
+    LOG("sprites: %s, smooth fog %s (brightness %d%%)", ok ? "blitter hooked" : "engine code not recognised - left alone", ok && g_enabled ? "on" : "off", pct);
     if (!ok) g_enabled = false;
 }
 
