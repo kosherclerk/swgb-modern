@@ -22,7 +22,7 @@ body:
     attributes:
       label: SWGB Modern version
       description: Shown in the top right corner of the launcher
-      placeholder: 2.0.2
+      placeholder: 2.0.3
     validations:
       required: true
   - type: dropdown
