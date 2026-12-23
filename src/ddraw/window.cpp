@@ -47,6 +47,7 @@ decltype(&CreateWindowExA) pCreateWindowExA = CreateWindowExA;
 decltype(&SendMessageA) pSendMessageA = SendMessageA;
 decltype(&GetKeyboardState) pGetKeyboardState = GetKeyboardState;
 decltype(&SetTimer) pSetTimer = SetTimer;
+decltype(&InvalidateRect) pInvalidateRect = InvalidateRect;
 
 // Only two bits of a key's state mean something: 0x80 (held) and 0x01 (toggled).
 // The engine takes every value above 1 for a held key, in all three places where
@@ -332,6 +333,17 @@ BOOL WINAPI H_SetWindowPos(HWND h, HWND after, int x, int y, int cx, int cy, UIN
     }
     return pSetWindowPos(h, after, x, y, cx, cy, f);
 }
+// The engine asks for WM_PAINT itself all the time, to run its own drawing. Those
+// do not mean that the window lost anything (redrawing all of it for each
+// doubled the CPU use); one that Windows asks for does.
+bool g_ownPaint = false;
+BOOL WINAPI H_InvalidateRect(HWND h, const RECT* r, BOOL erase) {
+    if (!h || h == g_hwnd) {
+        if (!g_ownPaint && g_hwnd && GetUpdateRect(g_hwnd, nullptr, FALSE)) Presenter::Get().Repaint();   // Windows asked first
+        g_ownPaint = true;
+    }
+    return pInvalidateRect(h, r, erase);
+}
 BOOL WINAPI H_MoveWindow(HWND h, int x, int y, int cx, int cy, BOOL rp) {
     if (h && h == g_hwnd) return TRUE;
     if (IsGameChild(h)) MapChildRect(x, y, cx, cy);
@@ -453,10 +465,18 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_SIZE: case WM_MOVE: case WM_WINDOWPOSCHANGING: case WM_WINDOWPOSCHANGED:
     case WM_GETMINMAXINFO: case WM_NCCALCSIZE: case WM_SIZING:
         // Geometry is ours; don't let the engine react to real window sizes.
-        if (msg == WM_WINDOWPOSCHANGED || msg == WM_SIZE) { Presenter::Get().FrameReady(false); ApplyCursorClip(); }
+        if (msg == WM_WINDOWPOSCHANGED || msg == WM_SIZE) { Presenter::Get().Repaint(); ApplyCursorClip(); }
         return DefWindowProcA(h, msg, wp, lp);
     case WM_ERASEBKGND:
         return 1;
+    case WM_PAINT: {
+        // Something had covered the window. The game's picture is the same, so
+        // nothing else would have it drawn again.
+        if (!g_ownPaint) Presenter::Get().Repaint();
+        const LRESULT r = CallWindowProcA(g_gameProc, h, msg, wp, lp);
+        if (!GetUpdateRect(h, nullptr, FALSE)) g_ownPaint = false;
+        return r;
+    }
     case WM_ENTERSIZEMOVE: case WM_EXITSIZEMOVE:
         g_sizing = msg == WM_ENTERSIZEMOVE;
         if (!g_sizing) { RememberPlace(); Presenter::Get().DisplayChanged(); }   // may be on another monitor now
@@ -526,6 +546,7 @@ void Window::InstallHooks() {
         {"SendMessageA", (void*)H_SendMessageA, (void**)&pSendMessageA},
         {"GetKeyboardState", (void*)H_GetKeyboardState, (void**)&pGetKeyboardState},
         {"SetTimer", (void*)H_SetTimer, (void**)&pSetTimer},
+        {"InvalidateRect", (void*)H_InvalidateRect, (void**)&pInvalidateRect},
     };
     for (auto& hk : hooks) {
         void* o = HookIAT(nullptr, "USER32.dll", hk.name, hk.fn);

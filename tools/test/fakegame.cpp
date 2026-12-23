@@ -160,6 +160,14 @@ static int cutTest(HWND hwnd) {
     const char* lines[] = {"Unique Units: Dark Trooper (Trooper), Probot (Scout), Tall Building", "Strong Units: Troopers and Mechs, Heavy Weapons; Fortress Bonus: Build",
                            "Airbase Units cost 5% less in Tech Level 3, 15% less in Level 4; Units", "Civilization Bonus: Ore miners work 10% faster, Power Droids, Kitts."};
     int wrong = 0, letters = 0, w, h;
+    // Windows loses a part of the window's picture and asks for it again
+    { Pix b(back); for (int y = 0; y < H; y++) memset(&b.at(0, y), 60, W); }
+    prim->Blt(nullptr, back, nullptr, DDBLT_WAIT, nullptr);
+    const auto whole = shownPicture(hwnd, w, h, 60);
+    { HDC dc = GetDC(hwnd); RECT r = {w / 4, h / 4, w / 2, h / 2}; FillRect(dc, &r, (HBRUSH)GetStockObject(BLACK_BRUSH)); GdiFlush(); ReleaseDC(hwnd, dc);
+      // not this program's own call: the mod takes that for the game's
+      ((BOOL(WINAPI*)(HWND, const RECT*, BOOL))GetProcAddress(GetModuleHandleA("user32"), "InvalidateRect"))(hwnd, &r, FALSE); }
+    if (shownPicture(hwnd, w, h, 60) != whole) { printf("FAIL a lost part of the window is not drawn again\n"); fflush(stdout); return 1; }
     for (int ink : {255, 0})
     for (int cut = 5; cut <= 11; cut++) {     // rows left above the cover (4: one row of the letters, shown in the game's own font)
         { Pix b(back); for (int y = 0; y < H; y++) memset(&b.at(0, y), 60, W); }

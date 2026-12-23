@@ -357,6 +357,7 @@ void Presenter::Run() {
     while (running_) {
         WaitForSingleObject(frameEvent_, 200); // periodic wake keeps resizes smooth
         if (!running_) break;
+        if (InterlockedExchange(&repaint_, 0)) redraw = true;
         if (InterlockedExchange(&displayChanged_, 0)) {   // another monitor, resolution or refresh rate
             LoadOptions(opt, maxFps);
             LOG("display changed: frame limiter %d fps", maxFps);

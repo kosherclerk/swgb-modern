@@ -16,6 +16,7 @@ public:
     void Start(HWND hwnd);
     void Stop();
     void FrameReady(bool flip);
+    void Repaint() { InterlockedExchange(&repaint_, 1); FrameReady(false); }   // Windows lost some of the window's picture
     void DisplayChanged() { InterlockedExchange(&displayChanged_, 1); }   // monitor, resolution or refresh rate
     Viewport CurrentViewport();      // client-space rect the game image occupies
     void GameSize(int& w, int& h);
@@ -44,7 +45,7 @@ private:
     HANDLE frameEvent_ = nullptr;     // game -> presenter: new content
     HANDLE consumedEvent_ = nullptr;  // presenter -> game: snapshot taken
     volatile LONG running_ = 0;
-    volatile LONG displayChanged_ = 0;
+    volatile LONG displayChanged_ = 0, repaint_ = 0;
     CRITICAL_SECTION ovLock_;
     Overlay ovShared_;        // written by producers under ovLock_
     bool ovChanged_ = false;
