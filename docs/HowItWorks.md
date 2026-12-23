@@ -23,6 +23,8 @@ All patches are applied **in memory**. The mod checks the original bytes first a
 
 **Smooth fog.** The mod wraps the engine's sprite blitter. Instead of covering fogged sprites and terrain with a black checkerboard, it draws them in full and then darkens them using a palette lookup table.
 
+**Autosave.** The engine contains an unused autosave. The mod turns it on for single-player games, keeps a fixed number of files, and counts only the time you actually play. Recorded games aren't saved while you watch them.
+
 ## Multiplayer
 
 In a multiplayer game, every PC runs the same simulation, so the mod must not change it. The faster update rate set by `GameFPS` only applies in single player. In network games, the engine's communication layer controls each step, and the 50 ms limit that the mod changes is never reached (`0x61e906` in Clone Campaigns).

@@ -270,6 +270,12 @@
               <TextBox Width="70" Text="{Binding MinimapMs, UpdateSourceTrigger=PropertyChanged}"/>
             </StackPanel>
             <TextBlock Style="{StaticResource Hint}" Text="The original is 333 ms."/>
+            <TextBlock Style="{StaticResource Section}" Text="AUTOSAVE"/>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Style="{StaticResource Label}" Text="Save single-player games" Width="200"/>
+              <ComboBox ItemsSource="{Binding AutoSaveChoices}" SelectedValue="{Binding AutoSave}"/>
+            </StackPanel>
+            <TextBlock Style="{StaticResource Hint}" Text="The game keeps the last 5 autosaves. To load one, choose Saved Game in the Single Player menu. Multiplayer games aren't autosaved."/>
             <TextBlock Style="{StaticResource Section}" Text="SYSTEM"/>
             <CheckBox Content="Reduce CPU usage (the original game keeps one core at 100%)" IsChecked="{Binding IdleCpu}"/>
             <CheckBox Content="Save a crash dump if the game crashes (never uploaded)" IsChecked="{Binding CrashDumps}"/>

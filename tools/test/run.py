@@ -40,6 +40,7 @@ ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', 
           ('mouse lock', game('mouse.py')), ('mouse lock, base game, windowed', game('mouse.py', 'Battlegrounds.exe', 'windowed')),
           ('window, closing in the intro, odd settings', game('window.py')),
           ('menus without freezes', game('menus.py')), ('menus without freezes, base game', game('menus.py', 'Battlegrounds.exe')),
+          ('autosave', game('autosave.py')), ('autosave, base game', game('autosave.py', 'Battlegrounds.exe')),
           ('driver that crashes at the start', game('safestart.py')),
           ('partial updates', game('partial.py', 'd3d11')), ('partial updates in the other renderers', game('partial.py', 'd3d12', 'vulkan', 'd3d10', 'opengl', 'software')),
           ('renderers and quitting', game('renderers.py'))]
@@ -48,14 +49,14 @@ has_ef = os.path.exists(os.path.join(os.environ.get('SWGB_GAME') or os.path.join
 eftests = [('Expanding Fronts: ' + n, game(*a)) for n, a in (
     ('smooth fog', ('fog.py', ef)), ('zoom', ('zoom.py', ef, 0)), ('zoom with HD text', ('zoom.py', ef, 1)), ('zoom and menus', ('dialog.py', ef)),
     ('tooltip while zoomed', ('tooltip.py', ef)), ('technology tree', ('techtree.py', ef, 1)), ('HD text', ('hdtext.py', ef)),
-    ('focus and screens', ('screens.py', ef, 1)), ('mouse lock', ('mouse.py', ef)), ('menus without freezes', ('menus.py', ef)))]
+    ('focus and screens', ('screens.py', ef, 1)), ('mouse lock', ('mouse.py', ef)), ('menus without freezes', ('menus.py', ef)), ('autosave', ('autosave.py', ef)))]
 everything = offline + nogame + ingame + eftests
 
 # which tests a source file needs (the first that fits); a file not listed here needs all of them
 NEEDS = [(r'src/launcher/|docs/|\.md$|^\.|package\.sh', ''),
          (r'ddraw/text(layer|overlay)', 'hdtext zoom dialog tooltip techtree'), (r'ddraw/effects', 'fog camera'),
          (r'ddraw/zoom', 'zoom dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'techtree tooltip'),
-         (r'ddraw/patches', 'camera fog zoom dialog tooltip techtree screens mouse'),
+         (r'ddraw/patches', 'camera fog zoom dialog tooltip techtree screens mouse autosave'),
          (r'ddraw/(presenter|backends/)|shaders', 'vkcheck partial renderers safestart'), (r'ddraw/window', 'keys mouse screens window dialog'),
          (r'ddraw/(audiofix|netfix)|src/dsound/', 'sanitize menus'), (r'ddraw/video', 'window'),
          (r'ddraw/(capture|diag|crash)', 'sanitize renderers')]

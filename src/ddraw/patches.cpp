@@ -79,6 +79,7 @@ struct ExeLayout {
     uintptr_t fade;                        // palette fade (blocks for its whole duration)
     uintptr_t panelSystem;                 // "mov ecx, panel system" before asking for the panel on top
     uintptr_t world;                       // -> the world being played (null in the menus); +28h: paused
+    uintptr_t autoSave;                    // game update: "cmp [autosave on],ebx", see ApplyAutoSave
     uintptr_t techTree;                    // technology tree: first "cmp height,768"
     uintptr_t textPanel, textPanelBack;    // text panel: draw(), and the part of it that draws the background
     uint32_t layoutTableId;                // "Resolution Specific Rects" table
@@ -86,7 +87,7 @@ struct ExeLayout {
 };
 
 const ExeLayout kCloneCampaigns = {
-    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x77fdb4, 0x463922, 0x4d2a40, 0x4d2b40, 53290,
+    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x77fdb4, 0x5efa13, 0x463922, 0x4d2a40, 0x4d2b40, 53290,
     {
         {0x45a364, 0x500, 'W'},                          // in-game mode select from config
         {0x45acb9, 0x500, 'W'}, {0x45acbe, 0x400, 'H'},  // options screen apply
@@ -100,7 +101,7 @@ const ExeLayout kCloneCampaigns = {
     }};
 
 const ExeLayout kBaseGame = {
-    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x77d704, 0x462ef2, 0x4d2540, 0x4d2640, 50006,
+    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x77d704, 0x5ebcb3, 0x462ef2, 0x4d2540, 0x4d2640, 50006,
     {
         {0x459a04, 0x500, 'W'},
         {0x45a359, 0x500, 'W'}, {0x45a35e, 0x400, 'H'},
@@ -479,12 +480,107 @@ void ApplyScreenSize(const ExeLayout& L) {
     LOG("widescreen: %d/%d immediate sites patched for %dx%d", ok, (int)L.sites.size(), W, H);
 }
 
+// Autosave. The engine has one that nothing turns on except the command line
+// (AUTOSAVE=seconds). Its update of the game (ebp: the game) does this:
+//   +00  cmp [on],ebx; je end                         ebx is 0
+//   +0C  mov edx,[ebp+420h]; mov ecx,[interval]       the world
+//   +18  mov eax,[edx+10h]; mov edx,[last]            its time in ms
+//   +23  if time - last < interval: end
+//   +2B  mov edi,[number]; number++; "Saving" message
+//   +54  the game's multiplayer flag (+B48h) is 0 while it saves
+//   +6E  push "auto%03d.ga1"; save under that name; last = time
+// That would make a new file each time, count game time, start with a save
+// after loading one, and run in network games too, where the pause disturbs the
+// others. So AutoSaveTick decides instead, and "on" is only set when it is time.
+struct AutoSave { uint32_t *on, *interval, *number; uint32_t every; int files; char mask[24]; } g_autoSave;
+
+// The number of the file to write: one that does not exist, or the oldest.
+int AutoSaveNumber(const char* folder) {
+    int best = 1;
+    ULONGLONG oldest = ~0ull;
+    for (int i = 1; i <= g_autoSave.files; i++) {
+        char name[32], path[MAX_PATH];
+        snprintf(name, sizeof(name), g_autoSave.mask, i);
+        snprintf(path, sizeof(path), "%s%s", folder, name);
+        WIN32_FILE_ATTRIBUTE_DATA a;
+        if (!GetFileAttributesExA(path, GetFileExInfoStandard, &a)) return i;
+        ULONGLONG t = (ULONGLONG)a.ftLastWriteTime.dwHighDateTime << 32 | a.ftLastWriteTime.dwLowDateTime;
+        if (t < oldest) { oldest = t; best = i; }
+    }
+    return best;
+}
+
+void __cdecl AutoSaveTick(const uint8_t* game) {
+    static const uint8_t* world = nullptr;
+    static uint32_t time = 0, tick = 0, played = 0;
+    const uint8_t *w, *options;
+    int network;
+    memcpy(&w, game + 0x420, 4); memcpy(&network, game + 0xB48, 4); memcpy(&options, game + 0x24, 4);
+    *g_autoSave.on = 0;
+    if (network || !w || !options) return;
+    // The world's +0Ch is the network part, its +1614h the recorder: first word 1 while it
+    // records, second one while a recorded game is watched. Nothing to save then.
+    const uint8_t *net, *recorder = nullptr;
+    memcpy(&net, w + 0x0C, 4);
+    if (net) memcpy(&recorder, net + 0x1614, 4);
+    if (recorder && *(const int*)(recorder + 4)) return;
+    uint32_t t, now = GetTickCount();
+    memcpy(&t, w + 0x10, 4);
+    if (w != world || t < time) played = 0;                          // another battle
+    else if (t != time) played += std::min<uint32_t>(now - tick, 1000);  // not while it is paused or in a menu
+    world = w; time = t; tick = now;
+    if (played < g_autoSave.every) return;
+    played = 0;
+    *g_autoSave.number = AutoSaveNumber((const char*)options + 0xB3A) - 1;   // "savegame\"; the engine adds 1
+    *g_autoSave.interval = 0;
+    *g_autoSave.on = 1;
+    LOG("autosave %u, game time %u s", (unsigned)*g_autoSave.number + 1, (unsigned)(t / 1000));
+}
+
+void ApplyAutoSave(const ExeLayout& L) {
+    double minutes = atof(CfgStr("Fixes", "AutoSaveMinutes", "0").c_str());
+    if (!(minutes > 0)) return;
+    const uintptr_t at = L.autoSave;
+    auto is = [&](int offset, std::initializer_list<uint8_t> bytes) { return PatchCheck(at + offset, bytes.begin(), bytes.size()); };
+    auto address = [&](int offset) { uint32_t v; memcpy(&v, (const void*)(at + offset), 4); return v; };
+    int32_t getter;
+    memcpy(&getter, (const void*)(at + 0x55), 4);
+    static const uint8_t multiplayer[] = {0x8B, 0x81, 0x48, 0x0B, 0, 0, 0xC3};     // mov eax,[ecx+B48h]; ret
+    if (!is(0, {0x39, 0x1D}) || !is(0x0C, {0x8B, 0x95, 0x20, 0x04, 0, 0, 0x8B, 0x0D}) || !is(0x18, {0x8B, 0x42, 0x10, 0x8B, 0x15}) ||
+        !is(0x2B, {0x8B, 0x3D}) || !is(0x54, {0xE8}) || !is(0x6D, {0x51, 0x68}) || !PatchCheck(at + 0x59 + getter, multiplayer, sizeof(multiplayer))) {
+        LOG("autosave: not recognised");
+        return;
+    }
+    auto& a = g_autoSave;
+    a.on = (uint32_t*)address(2); a.interval = (uint32_t*)address(0x14); a.number = (uint32_t*)address(0x2D);
+    a.every = (uint32_t)(std::min(std::max(minutes, 0.1), 120.0) * 60000);
+    a.files = std::min(std::max(CfgInt("Fixes", "AutoSaveFiles", 5), 1), 99);
+    // its own name, with the type of the program: ga1, gax or ga2
+    const char* own = (const char*)address(0x6F);
+    const char* type = strrchr(own, '.');
+    if (!type || strlen(type) > 5) return;
+    snprintf(a.mask, sizeof(a.mask), "Autosave %%d%s", type);
+    const uint32_t mask = (uint32_t)(uintptr_t)a.mask, on = (uint32_t)(uintptr_t)a.on;
+    if (!PatchBytes((void*)(at + 0x6F), &mask, 4)) return;
+    Cave c;
+    c.u8(0x60);                                // pushad
+    c.u8(0x55);                                // push ebp
+    c.call((uintptr_t)&AutoSaveTick);
+    c.raw({0x83, 0xC4, 0x04});                 // add esp,4
+    c.u8(0x61);                                // popad
+    c.raw({0x39, 0x1D}); c.u32(on);            // cmp [on],ebx
+    c.jmp(at + 6);
+    const uint8_t* b = (const uint8_t*)at;
+    Detour(at, {b[0], b[1], b[2], b[3], b[4], b[5]}, c, "autosave");
+}
+
 void ApplyEngine(const ExeLayout& L) {
     LOG("engine patches for %s", L.name);
     ApplyFrameRate(L);
     ApplySmoothScroll(L);
     ApplyViewRounding(L);
     ApplyScreens(L);
+    ApplyAutoSave(L);
     g_trace = CfgBool("Debug", "CameraTrace", false);
     Effects::InstallEngineHooks(L.blitter, L.blitState);
     ApplyScreenSize(L);
@@ -501,6 +597,7 @@ void ApplyExpandingFronts(const ExeLayout& L) {
                  L"Resolution Patch Enabled", RRF_RT_REG_DWORD, nullptr, &own, &size);
     LOG("engine patches for Expanding Fronts, screen size: %s", own ? "EF's own" : "this mod's");
     WatchScreens(L);
+    ApplyAutoSave(L);
     Effects::InstallEngineHooks(L.blitter, L.blitState);
     if (!own) ApplyScreenSize(L);
 }

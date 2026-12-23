@@ -38,6 +38,8 @@ Changes to the filter, scaling, window mode, VSync and frame rate limit apply as
 | `SmoothScroll` | `1` | Scroll smoothly every frame instead of jumping half a tile at a time |
 | `ScrollSpeedPct` | `80` | Scroll speed with `SmoothScroll`, as a percentage of the in-game setting |
 | `PauseOnFocusLoss` | `1` | Open the game menu when you switch to another program. This pauses single-player games. |
+| `AutoSaveMinutes` | `0` | Save single-player games every so many minutes of play, as *Autosave 1*, *Autosave 2* and so on. `0` turns it off. |
+| `AutoSaveFiles` | `5` | How many autosaves to keep. The oldest one is replaced. |
 | `FastNetworkCheck` | `1` | Remove the 2–3 second freeze when returning to the main menu |
 | `IdleCPU` | `1` | Stop the game from using 100% of a CPU core while idle |
 | `IdleWaitMs` | `2` | Longest time the game sleeps when idle, from 1 to 16 ms. Used by `IdleCPU`. |

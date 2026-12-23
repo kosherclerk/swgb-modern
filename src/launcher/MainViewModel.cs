@@ -279,6 +279,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private int _gameFps = 60, _minimapMs = 100;
     public int GameFps { get => _gameFps; set => Set(ref _gameFps, value); }
     public int MinimapMs { get => _minimapMs; set => Set(ref _minimapMs, value); }
+    public List<Choice> AutoSaveChoices { get; } = new() { new("0", "Off"), new("3", "Every 3 minutes"), new("5", "Every 5 minutes"), new("10", "Every 10 minutes"), new("20", "Every 20 minutes") };
+    private string _autoSave = "0";
+    public string AutoSave { get => _autoSave; set => Set(ref _autoSave, value); }
     private bool _idleCpu = true, _isolateVolume = true, _crashDumps = true, _log;
     public bool IdleCpu { get => _idleCpu; set => Set(ref _idleCpu, value); }
     public bool IsolateVolume { get => _isolateVolume; set => Set(ref _isolateVolume, value); }
@@ -384,6 +387,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Monitor = Monitors.Any(m => m.Value == mon) ? mon : "";
         GameFps = ini.GetInt("Fixes", "GameFPS", 60);
         MinimapMs = ini.GetInt("Fixes", "MinimapRefreshMs", 100);
+        var every = ini.GetString("Fixes", "AutoSaveMinutes", "0");
+        if (every != "0" && double.TryParse(every, System.Globalization.CultureInfo.InvariantCulture, out _) && AutoSaveChoices.All(c => c.Value != every))
+            AutoSaveChoices.Add(new Choice(every, $"Every {every} minutes"));      // set by hand
+        AutoSave = Pick(AutoSaveChoices, every, "0");
         IdleCpu = ini.GetBool("Fixes", "IdleCPU", true);
         IsolateVolume = ini.GetBool("Fixes", "IsolateVolume", true);
         Resampler = Pick(Resamplers, ini.GetString("Audio", "Resampler", "sinc"), "sinc");
@@ -463,6 +470,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ini.Set("Zoom", "SnapAt100", ZoomSnap);
         ini.Set("Display", "Monitor", Monitor);
         ini.Set("Fixes", "GameFPS", GameFps);
+        ini.Set("Fixes", "AutoSaveMinutes", AutoSave);
         ini.Set("Fixes", "MinimapRefreshMs", MinimapMs);
         ini.Set("Fixes", "IdleCPU", IdleCpu);
         ini.Set("Fixes", "IsolateVolume", IsolateVolume);
