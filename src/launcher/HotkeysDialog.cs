@@ -51,7 +51,11 @@ public sealed class HotkeysDialog : Window
         _player.ItemsSource = players.Select(p => p.Label).ToList();
         _player.DisplayMemberPath = _player.SelectedValuePath = "";
         _player.SelectedIndex = 0;
-        _player.SelectionChanged += (_, _) => Open(players[Math.Max(0, _player.SelectedIndex)].Path);
+        _player.SelectionChanged += (_, _) =>
+        {
+            // back to the player whose hotkeys are still shown
+            if (!Open(players[Math.Max(0, _player.SelectedIndex)].Path)) _player.SelectedIndex = players.FindIndex(p => p.Path == _path);
+        };
         _groups.Background = Brushes.Transparent; _groups.Foreground = Foreground;
         _groups.SelectionChanged += (_, _) => ShowRows();
 
@@ -99,14 +103,15 @@ public sealed class HotkeysDialog : Window
         ShowRows();
     }
 
-    private void Open(string path)
+    private bool Open(string path)
     {
-        if (path == _path) return;
-        if (_changed && MessageBox.Show(this, "Save the changed hotkeys of the other player first?", "SWGB Modern", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes) Save();
+        if (path == _path) return true;
+        if (_changed && MessageBox.Show(this, "Save the changed hotkeys of the other player first?", "SWGB Modern", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes && !Save()) return false;
         try { _keys = Hotkeys.Load(path, _game.Variant); _path = path; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { MessageBox.Show(this, "Could not read " + path + "\n\n" + ex.Message, "SWGB Modern"); return; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { MessageBox.Show(this, "Could not read " + path + "\n\n" + ex.Message, "SWGB Modern"); return false; }
         _changed = false;
         FillGroups();
+        return true;
     }
 
     private bool Save()

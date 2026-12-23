@@ -44,9 +44,9 @@ struct Frame : ChangedRows {
     // In the rows above partY only the columns partX0..partX1 changed (zoom: the game
     // draws nothing beside them). Uploading more does no harm, the pixels are right.
     int partY = 0, partX0 = 0, partX1 = 0;
-    template <class F> void DirtyParts(F upload) const {        // x0, y0, x1, y1
-        DirtyRows(false, height, [&](int y0, int y1) {
-            const int m = std::min(y1, std::max(y0, partY));
+    template <class F> void DirtyParts(bool all, F upload) const {        // x0, y0, x1, y1
+        DirtyRows(all, height, [&](int y0, int y1) {
+            const int m = all ? y0 : std::min(y1, std::max(y0, partY));
             if (m > y0) upload(partX0, y0, partX1, m);
             if (y1 > m) upload(0, m, width, y1);
         });

@@ -427,8 +427,7 @@ static void CopyGeneral(DDSurface* dst, const RECT& d, DDSurface* src, const REC
 HRESULT DDSurface::Blt(LPRECT dstRect, LPDIRECTDRAWSURFACE srcI, LPRECT srcRect, DWORD flags, LPDDBLTFX fx) {
     auto* src = (DDSurface*)srcI;
     RECT d = dstRect ? *dstRect : RECT{0, 0, w_, h_};
-    const std::vector<int>* exactRows = nullptr;   // screen blits: the rows that changed
-    RECT part = {};                                // ... above part.bottom only its columns
+    bool marked = false;
     // Genie does not page-flip: it composes into an offscreen surface and blits
     // it to the primary. A blit covering most of the primary is a frame
     // boundary, treated like Flip() for pacing.
@@ -464,9 +463,9 @@ HRESULT DDSurface::Blt(LPRECT dstRect, LPDIRECTDRAWSURFACE srcI, LPRECT srcRect,
             if (plain && IsPrimary() && src != this) {
                 // texts go to the text layer instead (HD text, zoom)
                 bool patched = TextOverlay::Prepare(src, d, s, w_, h_);
-                static std::vector<int> rows;
+                static std::vector<int> rows;      // that changed
                 rows.clear();
-                exactRows = &rows;
+                RECT part = {};                    // above part.bottom only its columns
                 // Zoom: around the part that is shown, the game draws nothing. The first
                 // whole copy after that finds what is different there.
                 if (frame && EqualRect(&d, &s) && !d.left && !d.top && Patches::ShownPart(part) && d.right >= part.right && d.bottom >= part.bottom) {
@@ -474,7 +473,11 @@ HRESULT DDSurface::Blt(LPRECT dstRect, LPDIRECTDRAWSURFACE srcI, LPRECT srcRect,
                     d.top = s.top = part.bottom = Zoom::InternalH() - Zoom::PanelH();
                 } else part = {};
                 CopyToScreen(rows, bits_, pitch_, d, src->bits_, src->pitch_, s, patched);
-                if (frame) Patches::PictureCopied();   // under the lock: SnapshotPrimary takes both together
+                // Still under the lock: SnapshotPrimary takes the rows, their texts and how
+                // far the zoom may go together.
+                if (frame) Patches::PictureCopied();
+                if (!rows.empty()) MarkPrimaryRows(rows, h_, part);
+                marked = true;
             }
             else {
                 // texts drawn elsewhere move along with 1:1 copies (text layer)
@@ -489,8 +492,7 @@ HRESULT DDSurface::Blt(LPRECT dstRect, LPDIRECTDRAWSURFACE srcI, LPRECT srcRect,
     }
     if (IsPrimary()) {
         if (frame) Patches::TraceCamera();
-        if (exactRows) { if (!exactRows->empty()) MarkPrimaryRows(*exactRows, h_, part); }
-        else MarkPrimaryDirty(d.top, d.bottom, false);
+        if (!marked) MarkPrimaryDirty(d.top, d.bottom, false);
         NotifyPrimaryChanged(frame);   // also for unchanged frames: paces the game loop
     }
     return DD_OK;

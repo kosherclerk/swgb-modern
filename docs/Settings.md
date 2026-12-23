@@ -71,6 +71,7 @@ Changes to the filter, scaling, window mode, VSync and frame rate limit apply as
 | `MaxOut` | `70` | How far you can zoom out, from 40 to 100 percent. Lower values show more of the map but use more CPU. |
 | `MaxIn` | `125` | How far you can zoom in, from 100 to 200 percent |
 | `Start` | `100` | Zoom at the start of a battle, in percent, between `MaxOut` and `MaxIn` |
+| `ChosenMaxOut` | not set | Used by the launcher only. While `Start` is below 100, it remembers the zoom-out limit you chose. |
 | `SnapAt100` | `1` | Stop at 100% and at `Start` when zooming past them |
 | `StepPct` | `10` | Zoom step per wheel notch, in percent |
 

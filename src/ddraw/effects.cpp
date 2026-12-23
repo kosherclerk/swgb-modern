@@ -349,7 +349,7 @@ void __cdecl BlitHook(uint32_t a1, uint32_t x, uint32_t y, uint32_t w, uint32_t 
 // which is the same again. That does not matter for pixels, but a shadow is drawn
 // twice there. Both copies of the code (the second is for mirrored sprites) now store
 // the span, right before "mov [state+44h], start over".
-void FixShadows(uintptr_t blitter, uintptr_t blitState) {
+static void FixShadows(uintptr_t blitter, uintptr_t blitState) {
     int n = 0;
     for (uintptr_t at : {blitter + 0x5D6, blitter + 0x1336}) {
         const uint32_t next = (uint32_t)blitState + 0x44, span = (uint32_t)blitState + 0x3C;

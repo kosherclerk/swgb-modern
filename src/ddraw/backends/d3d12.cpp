@@ -93,7 +93,7 @@ public:
         const bool rows = allDirty_ || f.dirtyY1 > f.dirtyY0;
         bool pal = allDirty_ || f.paletteChanged;
         uint8_t* up = uploadPtr_[cur_];
-        f.DirtyRows(allDirty_, f.height, [&](int y0, int y1) { CopyRows(up, idxFoot_, f.pixels.data(), f.width, y0, y1); });
+        f.DirtyParts(allDirty_, [&](int x0, int y0, int x1, int y1) { CopyRows(up, idxFoot_, f.pixels.data(), f.width, y0, y1, x0, x1); });
         if (pal) memcpy(up + palFoot_.Offset, f.palette, 1024);
 
         if (FAILED(alloc_[cur_]->Reset()) || FAILED(list_->Reset(alloc_[cur_], nullptr))) return Lost();
@@ -105,9 +105,9 @@ public:
             D3D12_RESOURCE_BARRIER b = Transition(idxTex_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
             list_->ResourceBarrier(1, &b);
             dst.pResource = idxTex_; src.PlacedFootprint = idxFoot_;
-            f.DirtyRows(allDirty_, f.height, [&](int y0, int y1) {
-                D3D12_BOX box = {0, (UINT)y0, 0, (UINT)f.width, (UINT)y1, 1};
-                list_->CopyTextureRegion(&dst, 0, (UINT)y0, 0, &src, &box);
+            f.DirtyParts(allDirty_, [&](int x0, int y0, int x1, int y1) {
+                D3D12_BOX box = {(UINT)x0, (UINT)y0, 0, (UINT)x1, (UINT)y1, 1};
+                list_->CopyTextureRegion(&dst, (UINT)x0, (UINT)y0, 0, &src, &box);
             });
             b = Transition(idxTex_, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
             list_->ResourceBarrier(1, &b);
@@ -176,12 +176,13 @@ public:
 private:
     bool Lost() { LOG("D3D12: frame failed (device: %08lx)", dev_->GetDeviceRemovedReason()); return false; }
 
-    static void CopyRows(uint8_t* to, const D3D12_PLACED_SUBRESOURCE_FOOTPRINT& foot, const void* from, size_t rowBytes, int y0, int y1) {
+    static void CopyRows(uint8_t* to, const D3D12_PLACED_SUBRESOURCE_FOOTPRINT& foot, const void* from, size_t rowBytes, int y0, int y1, int x0 = 0, int x1 = -1) {   // x0, x1: bytes; the whole row if x1 is not given
         uint8_t* d = to + foot.Offset;
         const uint8_t* s = (const uint8_t*)from;
         const size_t pitch = foot.Footprint.RowPitch;
-        if (pitch == rowBytes) { memcpy(d + y0 * pitch, s + y0 * pitch, (size_t)(y1 - y0) * pitch); return; }
-        for (int y = y0; y < y1; y++) memcpy(d + (size_t)y * pitch, s + (size_t)y * rowBytes, rowBytes);
+        const size_t n = x1 < 0 ? rowBytes : (size_t)(x1 - x0);
+        if (pitch == n) { memcpy(d + y0 * pitch, s + y0 * pitch, (size_t)(y1 - y0) * pitch); return; }
+        for (int y = y0; y < y1; y++) memcpy(d + (size_t)y * pitch + x0, s + (size_t)y * rowBytes + x0, n);
     }
     // Overlay: default-heap texture updated from a per-frame upload buffer.
     void DrawOverlay(const Frame& f, const Viewport& vp) {

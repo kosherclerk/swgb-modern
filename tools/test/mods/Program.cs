@@ -68,6 +68,15 @@ try
         File.WriteAllBytes(P("keys", "old.hki"), []); Hotkeys.Default(GameVariant.BaseGame).Save(P("keys", "old.hki"));
         Check("hotkeys of an older version: new groups are added", Hotkeys.Load(P("keys", "old.hki"), GameVariant.CloneCampaigns).Groups.Count == 19);
     }
+    // ---- zoom settings
+    {
+        ZoomSettings Again(ZoomSettings z) { var ini = IniFile.FromText("x", "[Zoom]\r\nEnabled=0\r\nMaxOut=70\r\nMaxIn=125\r\n"); z.Save(ini); return ZoomSettings.Load(ini); }
+        foreach (var z in new ZoomSettings[] { new(100, 100, 100), new(70, 125, 100), new(100, 150, 100), new(70, 125, 50), new(60, 100, 67), new(100, 100, 50) })
+            Check($"zoom {z.Out}-{z.In} from {z.Start}: the same after a restart", Again(z) == z);
+        var set = IniFile.FromText("x", ""); new ZoomSettings(70, 125, 50).Save(set);
+        Check("zoom: the start is within reach", set.GetInt("Zoom", "MaxOut", 0) == 50);
+        Check("zoom set by hand", ZoomSettings.Load(IniFile.FromText("x", "[Zoom]\r\nEnabled=1\r\nMaxOut=50\r\nMaxIn=abc\r\n")) == new ZoomSettings(50, 125, 100));
+    }
     // ---- installing into a game folder and leaving it
     {
         var g = P("Inst"); var inst = new Installer(g); string dd = P("Inst", "ddraw.dll"), man = P("Inst", "SWGBModern", "manifest.json");

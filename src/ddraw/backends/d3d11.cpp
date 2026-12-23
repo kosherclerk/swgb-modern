@@ -82,7 +82,7 @@ public:
         }
         // upload only the rows that changed
         D3D11_MAPPED_SUBRESOURCE ms;
-        f.DirtyParts([&](int x0, int y0, int x1, int y1) {
+        f.DirtyParts(false, [&](int x0, int y0, int x1, int y1) {
             D3D11_BOX box = {(UINT)x0, (UINT)y0, 0, (UINT)x1, (UINT)y1, 1};
             ctx_->UpdateSubresource(idxTex_, 0, &box, f.pixels.data() + (size_t)y0 * f.width + x0, f.width, 0);
         });

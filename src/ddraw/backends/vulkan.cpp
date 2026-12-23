@@ -204,7 +204,7 @@ public:
         vkBeginCommandBuffer(cmd_, &bi);
         if (rows) {
             copies_.clear();
-            f.DirtyRows(allDirty_, f.height, [&](int y0, int y1) { AddRows(p, f.pixels.data(), 1, f.width, y0, y1); });
+            f.DirtyParts(allDirty_, [&](int x0, int y0, int x1, int y1) { AddRows(p, f.pixels.data(), 1, f.width, y0, y1, 0, x0, x1); });
             CopyTo(idx_, idxValid_, staging_[cur_].buf);
         }
         if (pal) {
@@ -369,14 +369,17 @@ private:
     }
 
     // Puts rows of a picture into an upload buffer and notes them for CopyTo.
-    void AddRows(uint8_t* to, const void* from, int bytes, int w, int y0, int y1, VkDeviceSize offset = 0) {
-        const size_t row = (size_t)w * bytes;
-        memcpy(to + y0 * row, (const uint8_t*)from + y0 * row, (size_t)(y1 - y0) * row);
+    void AddRows(uint8_t* to, const void* from, int bytes, int w, int y0, int y1, VkDeviceSize offset = 0, int x0 = 0, int x1 = -1) {
+        const size_t row = (size_t)w * bytes, left = (size_t)x0 * bytes;
+        if (x1 < 0) x1 = w;
+        if (x1 - x0 == w) memcpy(to + y0 * row, (const uint8_t*)from + y0 * row, (size_t)(y1 - y0) * row);
+        else for (int y = y0; y < y1; y++) memcpy(to + y * row + left, (const uint8_t*)from + y * row + left, (size_t)(x1 - x0) * bytes);
         VkBufferImageCopy c = {};
-        c.bufferOffset = offset + (VkDeviceSize)y0 * row;
+        c.bufferOffset = offset + (VkDeviceSize)y0 * row + left;
+        c.bufferRowLength = (uint32_t)w;
         c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        c.imageOffset = {0, y0, 0};
-        c.imageExtent = {(uint32_t)w, (uint32_t)(y1 - y0), 1};
+        c.imageOffset = {x0, y0, 0};
+        c.imageExtent = {(uint32_t)(x1 - x0), (uint32_t)(y1 - y0), 1};
         copies_.push_back(c);
     }
     // The rest of the image keeps its contents once it has any.

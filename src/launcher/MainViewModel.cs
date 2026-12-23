@@ -116,12 +116,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
             On(nameof(ResolutionSummary));
         }
     }
-    public List<Choice> ZoomInChoices { get; } = new() { new("100", "100% (no zoom in)"), new("125", "Up to 125%"), new("150", "Up to 150%"), new("200", "Up to 200%") };
+    public ObservableCollection<Choice> ZoomInChoices { get; } = new() { new("100", "100% (no zoom in)"), new("125", "Up to 125%"), new("150", "Up to 150%"), new("200", "Up to 200%") };
     private string _zoomIn = "100";
     public string ZoomIn { get => _zoomIn; set { if (Set(ref _zoomIn, value)) On(nameof(ZoomEnabled)); } }
     private bool _zoomSnap = true;
     public bool ZoomSnap { get => _zoomSnap; set => Set(ref _zoomSnap, value); }
-    // zoom is on when it can go either way from 100%
     // The interface is as large as the scale says, the battlefield is drawn at the
     // monitor's own resolution: the mod's zoom, starting zoomed out by the scale.
     private bool _nativeMap;
@@ -131,6 +130,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var (nw, _) = Native(); var (w, _) = EffectiveResolution();
         return NativeMap && IsScaledResolution && w < nw ? Math.Max(40, (int)Math.Round(100.0 * w / nw)) : 100;
     }
+    // zoom is on when it can go either way from 100%
     public bool ZoomEnabled => ZoomOut != "100" || ZoomIn != "100";
     public ObservableCollection<SystemInfo.ScaleOption> ScaleChoices { get; } = new();
     public List<Choice> PanelStyles { get; } = new() { new("stretch", "Wide info panel"), new("center", "Original size, centered") };
@@ -260,7 +260,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int CustomHeight { get => _customHeight; set => Set(ref _customHeight, value); }
     private string _panelStyle = "stretch";
     public string PanelStyle { get => _panelStyle; set => Set(ref _panelStyle, value); }
-    public List<Choice> ZoomChoices { get; } = new() { new("100", "100% (no zoom out)"), new("85", "Up to 85%"), new("70", "Up to 70%"), new("60", "Up to 60% (uses the most CPU)") };
+    public ObservableCollection<Choice> ZoomChoices { get; } = new() { new("100", "100% (no zoom out)"), new("85", "Up to 85%"), new("70", "Up to 70%"), new("60", "Up to 60% (uses the most CPU)") };
     private string _zoomOut = "100";
     public string ZoomOut { get => _zoomOut; set { if (Set(ref _zoomOut, value)) On(nameof(ZoomEnabled)); } }
 
@@ -288,7 +288,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private int _gameFps = 60, _minimapMs = 100;
     public int GameFps { get => _gameFps; set => Set(ref _gameFps, value); }
     public int MinimapMs { get => _minimapMs; set => Set(ref _minimapMs, value); }
-    public List<Choice> AutoSaveChoices { get; } = new() { new("0", "Off"), new("3", "Every 3 minutes"), new("5", "Every 5 minutes"), new("10", "Every 10 minutes"), new("20", "Every 20 minutes") };
+    public ObservableCollection<Choice> AutoSaveChoices { get; } = new() { new("0", "Off"), new("3", "Every 3 minutes"), new("5", "Every 5 minutes"), new("10", "Every 10 minutes"), new("20", "Every 20 minutes") };
     private string _autoSave = "0";
     public string AutoSave { get => _autoSave; set => Set(ref _autoSave, value); }
     private bool _idleCpu = true, _isolateVolume = true, _crashDumps = true, _log;
@@ -388,10 +388,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         CustomWidth = ini.GetInt("Display", "GameWidth", 1920);
         CustomHeight = ini.GetInt("Display", "GameHeight", 1080);
         PanelStyle = Pick(PanelStyles, ini.GetString("Widescreen", "PanelStyle", "stretch"), "stretch");
-        bool zoomOn = ini.GetBool("Zoom", "Enabled", false);
-        ZoomOut = zoomOn ? Pick(ZoomChoices, ini.GetString("Zoom", "MaxOut", "70"), "100") : "100";
-        ZoomIn = zoomOn ? Pick(ZoomInChoices, ini.GetString("Zoom", "MaxIn", "125"), "100") : "100";
-        NativeMap = zoomOn && ini.GetInt("Zoom", "Start", 100) < 100;
+        var zoom = ZoomSettings.Load(ini);
+        ZoomOut = PickZoom(ZoomChoices, zoom.Out);
+        ZoomIn = PickZoom(ZoomInChoices, zoom.In);
+        NativeMap = zoom.Start < 100;
         ZoomSnap = ini.GetBool("Zoom", "SnapAt100", true);
         var mon = ini.GetString("Display", "Monitor", "");
         Monitor = Monitors.Any(m => m.Value == mon) ? mon : "";
@@ -417,7 +417,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
         CrashDumps = ini.GetBool("Debug", "CrashDumps", true);
     }
 
-    private static string Pick(List<Choice> list, string value, string def) =>
+    private static string PickZoom(ObservableCollection<Choice> list, int percent)
+    {
+        var value = percent.ToString();
+        if (list.All(c => c.Value != value)) list.Add(new Choice(value, $"Up to {value}%"));      // set by hand
+        return value;
+    }
+
+    private static string Pick(IEnumerable<Choice> list, string value, string def) =>
         list.Any(c => string.Equals(c.Value, value, StringComparison.OrdinalIgnoreCase)) ? value.ToLowerInvariant() : def;
 
     public void RefreshInstallState()
@@ -474,11 +481,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ini.Set("Display", "GameHeight", widescreen ? h : 0);
         ini.Set("Fixes", "Widescreen", widescreen);
         ini.Set("Widescreen", "PanelStyle", PanelStyle);
-        int start = StartZoom();
-        ini.Set("Zoom", "Enabled", ZoomEnabled || start < 100);
-        ini.Set("Zoom", "MaxOut", Math.Min(int.Parse(ZoomOut), start));
-        ini.Set("Zoom", "Start", start);
-        ini.Set("Zoom", "MaxIn", ZoomIn);
+        new ZoomSettings(int.Parse(ZoomOut), int.Parse(ZoomIn), StartZoom()).Save(ini);
         ini.Set("Zoom", "SnapAt100", ZoomSnap);
         ini.Set("Display", "Monitor", Monitor);
         ini.Set("Fixes", "GameFPS", GameFps);

@@ -76,9 +76,9 @@ public:
             bb->Release();
         }
         D3D10_MAPPED_TEXTURE2D mt;
-        f.DirtyRows(false, f.height, [&](int y0, int y1) {
-            D3D10_BOX box = {0, (UINT)y0, 0, (UINT)f.width, (UINT)y1, 1};
-            dev_->UpdateSubresource(idxTex_, 0, &box, f.pixels.data() + (size_t)y0 * f.width, f.width, 0);
+        f.DirtyParts(false, [&](int x0, int y0, int x1, int y1) {
+            D3D10_BOX box = {(UINT)x0, (UINT)y0, 0, (UINT)x1, (UINT)y1, 1};
+            dev_->UpdateSubresource(idxTex_, 0, &box, f.pixels.data() + (size_t)y0 * f.width + x0, f.width, 0);
         });
         if (f.paletteChanged && SUCCEEDED(palTex_->Map(0, D3D10_MAP_WRITE_DISCARD, 0, &mt))) { memcpy(mt.pData, f.palette, 1024); palTex_->Unmap(0); }
 

@@ -749,9 +749,9 @@ void SetDisplayRate(int hz) {
     int every = std::max(1, (int)(hz / (fps * 0.95)));
     while (hz / every > 165) every++;
     const float period = 1000.0f * every / hz;
-    if (period == g_framePeriod) return;
-    g_framePeriod = period;
     const uint32_t ms = (uint32_t)period;
+    if (period == g_framePeriod && ms == *g_viewInterval) return;
+    g_framePeriod = period;
     PatchBytes(g_viewInterval, &ms, 4);
     LOG("frame rate: %.0f per second at %d Hz", 1000 / period, hz);
 }

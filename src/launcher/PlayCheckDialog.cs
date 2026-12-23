@@ -8,9 +8,12 @@ namespace SWGBModern;
 
 public partial class MainWindow
 {
+    private bool _checkingFiles;
+
     private async void PlayCheck_Click(object sender, RoutedEventArgs e)
     {
-        if (_vm.SelectedGame is not { } game) return;
+        if (_checkingFiles || _vm.SelectedGame is not { } game) return;
+        _checkingFiles = true;
         _vm.Status = "Checking the game files...";
         try
         {
@@ -19,6 +22,7 @@ public partial class MainWindow
             new PlayCheckDialog(this, game.Name, mine, _vm.DirectPlayMissing).ShowDialog();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _vm.Status = ""; FileError("Could not read the game files", ex); }
+        finally { _checkingFiles = false; }
     }
 }
 

@@ -97,9 +97,11 @@ public:
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, idxTex_);
-        f.DirtyRows(false, f.height, [&](int y0, int y1) {
-            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, y0, f.width, y1 - y0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, f.pixels.data() + (size_t)y0 * f.width);
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, f.width);
+        f.DirtyParts(false, [&](int x0, int y0, int x1, int y1) {
+            glTexSubImage2D(GL_TEXTURE_2D, 0, x0, y0, x1 - x0, y1 - y0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, f.pixels.data() + (size_t)y0 * f.width + x0);
         });
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, palTex_);
         if (f.paletteChanged) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 1, GL_BGRA, GL_UNSIGNED_BYTE, f.palette);
