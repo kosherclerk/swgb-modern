@@ -52,6 +52,7 @@ The launcher is a self-contained .NET 10 WPF app with both DLLs built in.
 
 - **Game files.** The mod never writes to the original files. If it has to replace something, such as another `ddraw.dll`, it makes a backup and *Uninstall* restores it.
 - **Power loss.** Settings and DLLs are written to a temporary file first and then swapped in, so an interruption can't leave you with a half-written file.
+- **Hotkeys.** The Hotkeys window changes the same files as the game's own Options > Hotkeys screen: `player1.hki`, or `player1.hk2` for Expanding Fronts, with one file per player. The names come from the game's language files.
 - **Updates.** The launcher only downloads updates from this project's GitHub releases over HTTPS and checks their SHA-256 hash. If a new launcher fails to start, the old one is restored.
 - **Renderers.** A renderer that keeps crashing or failing is disabled temporarily. See [Rendering](Rendering.md#when-a-renderer-fails).
 - **Crash dumps.** If the game crashes or runs out of memory, the mod saves a dump to `CrashDumps`. It keeps the 10 newest and never uploads them.

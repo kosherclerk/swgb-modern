@@ -10,12 +10,14 @@ public static class SafeFile
     /// leaves the old file, not half of a new one, and the running game never
     /// reads a settings file that is only partly written.
     /// </summary>
-    public static void WriteText(string path, string text)
+    public static void WriteText(string path, string text) => WriteBytes(path, new UTF8Encoding(false).GetBytes(text));
+
+    public static void WriteBytes(string path, byte[] bytes)
     {
         var temp = path + ".new";
         try
         {
-            File.WriteAllText(temp, text, new UTF8Encoding(false));
+            File.WriteAllBytes(temp, bytes);
             File.Move(temp, path, true);
         }
         catch { try { File.Delete(temp); } catch { } throw; }

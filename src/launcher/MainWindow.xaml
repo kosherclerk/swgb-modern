@@ -38,7 +38,10 @@
             </Grid>
             <TextBlock Style="{StaticResource Hint}" Visibility="{Binding IsExpandingFronts, Converter={StaticResource Vis}}"
                        Text="To use widescreen, zoom and 60 fps, click 'EF settings...' and choose 'Widescreen and zoom at 60 fps'. SWGB Modern also checks for conflicting settings before each launch."/>
-            <Button Content="EF settings..." Click="EfSettings_Click" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="{Binding IsExpandingFronts, Converter={StaticResource Vis}}"/>
+            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+              <Button Content="Hotkeys..." Click="Hotkeys_Click" IsEnabled="{Binding CanInstall}"/>
+              <Button Content="EF settings..." Click="EfSettings_Click" Visibility="{Binding IsExpandingFronts, Converter={StaticResource Vis}}"/>
+            </StackPanel>
             <Grid Margin="0,6,0,0">
               <Grid.ColumnDefinitions><ColumnDefinition Width="160"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
               <TextBlock Style="{StaticResource Label}" Text="Game folder"/>
@@ -71,21 +74,6 @@
             <ListBox x:Name="GameList" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}" Height="190" Margin="0,8,0,0"
                      Background="{StaticResource Panel}" Foreground="{StaticResource Text}" BorderBrush="{StaticResource Line}"
                      HorizontalContentAlignment="Stretch" MouseDoubleClick="GameList_DoubleClick" IsEnabled="{Binding ModIdle}">
-              <ListBox.ItemContainerStyle>
-                <Style TargetType="ListBoxItem">
-                  <Setter Property="Template">
-                    <Setter.Value>
-                      <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="B" Background="Transparent" BorderBrush="Transparent" BorderThickness="3,0,0,0" Padding="10,6"><ContentPresenter/></Border>
-                        <ControlTemplate.Triggers>
-                          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{StaticResource Panel2}"/></Trigger>
-                          <Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="Background" Value="{StaticResource Panel2}"/><Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Accent}"/></Trigger>
-                        </ControlTemplate.Triggers>
-                      </ControlTemplate>
-                    </Setter.Value>
-                  </Setter>
-                </Style>
-              </ListBox.ItemContainerStyle>
               <ListBox.ItemTemplate>
                 <DataTemplate>
                   <StackPanel>
