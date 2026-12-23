@@ -5,9 +5,13 @@ folder, starts the game and puts everything back afterwards. The player's own
 settings are never used or changed; it refuses to run while a game is open.
 SWGB_GAME = game folder (default: ../Game next to the repository, and
 ../_test_ef/Game for Expanding Fronts).
+SWGB_BACKGROUND=1: the game runs beside the visible screen with a pointer and
+keys of its own (agent.cpp), so that several run at once and the PC stays free.
 """
 import ctypes as C
+import glob
 import json
+import mmap
 import os
 import re
 import shutil
@@ -21,6 +25,8 @@ import zlib
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 GAME = os.environ.get('SWGB_GAME') or (os.path.join(ROOT, '..', '_test_ef', 'Game') if any('_x2' in a for a in sys.argv) else os.path.join(ROOT, '..', 'Game'))
+BACKGROUND = os.environ.get('SWGB_BACKGROUND') == '1'
+BESIDE = BACKGROUND or os.environ.get('SWGB_BESIDE') == '1'         # other tests have games running too (run.py)
 OUT = os.path.join(tempfile.gettempdir(), 'swgbm-test')
 os.makedirs(OUT, exist_ok=True)
 user, gdi, kernel = C.windll.user32, C.windll.gdi32, C.windll.kernel32
@@ -66,11 +72,103 @@ def _send(i):
     user.SendInput(1, C.byref(i), C.sizeof(_Input))
 
 
+class Agent:
+    """the other side of agent.cpp: input for a game in the background, pictures of it"""
+    DIR = os.path.join(ROOT, 'build', 'agent')
+    at = (SW // 2, SH - 4)
+    held = 0                                    # mouse buttons
+    window = pid = None
+
+    @classmethod
+    def build(cls):
+        src = [os.path.join(ROOT, 'tools', 'test', f) for f in ('agent.cpp', 'agent_start.cpp')]
+        out = [os.path.join(cls.DIR, f) for f in ('agent.dll', 'agent_start.exe')]
+        if all(os.path.exists(o) and os.path.getmtime(o) > os.path.getmtime(s) for s, o in zip(src, out)): return
+        llvm = os.environ.get('LLVM_MINGW') or glob.glob(os.path.expandvars(r'%LOCALAPPDATA%\Microsoft\WinGet\Packages\MartinStorsjo.LLVM-MinGW*\llvm-mingw-*'))[0]
+        os.makedirs(cls.DIR, exist_ok=True)
+        for s, o, more in zip(src, out, (['-shared', '-luser32', '-ldxguid', '-luuid'], ['-municode'])):
+            subprocess.run([os.path.join(llvm, 'bin', 'i686-w64-mingw32-clang++.exe'), '-O1', '-std=c++17', '-static', '-s', s, '-o', o, *more], check=True)
+
+    def __init__(self, exe):
+        """starts the game; the methods are those of subprocess.Popen that tests use"""
+        self.build()
+        env = dict(os.environ, **({} if BACKGROUND else {'SWGBM_AGENT': 'lock'}))
+        out = subprocess.run([os.path.join(self.DIR, 'agent_start.exe'), os.path.join(self.DIR, 'agent.dll'), os.path.abspath(exe), 'NOSTARTUP'],
+                             capture_output=True, text=True, cwd=GAME, env=env).stdout.strip()
+        if not out.isdigit(): raise RuntimeError(out)
+        self.pid = Agent.pid = int(out)
+        kernel.OpenProcess.restype = C.c_void_p
+        self._handle = kernel.OpenProcess(0x1F0FFF, 0, self.pid)
+        if not BACKGROUND: return
+        name = 'Local\\swgbm-agent-%d' % self.pid
+        Agent.memory = mmap.mmap(-1, 4096, name); Agent.window = None
+        Agent.pixels = mmap.mmap(-1, 8192 * 4320 * 4, name + '-picture')
+        kernel.CreateEventW.restype = C.c_void_p
+        Agent.ask, Agent.done = (C.c_void_p(kernel.CreateEventW(None, 0, 0, name + n)) for n in ('-ask', '-done'))
+        move(*Agent.at)
+
+    def poll(self):
+        code = C.c_ulong(); kernel.GetExitCodeProcess(C.c_void_p(self._handle), C.byref(code))
+        return None if code.value == 259 else code.value
+
+    def kill(self): kernel.TerminateProcess(C.c_void_p(self._handle), 1)
+    def wait(self): kernel.WaitForSingleObject(C.c_void_p(self._handle), 10000); return self.poll()
+
+    @classmethod
+    def main(cls):
+        cls.window = struct.unpack_from('<I', cls.memory, 32)[0] or None
+        return cls.window
+
+    @classmethod
+    def post(cls, w, msg, wp, lp):
+        user.PostMessageW(C.c_void_p(w), msg, C.c_void_p(wp & 0xFFFFFFFF), C.c_void_p(lp & 0xFFFFFFFF))
+
+    @classmethod
+    def mouse(cls, msg, data=0):
+        struct.pack_into('<ii', cls.memory, 0, *cls.at)
+        w, (x, y) = cls.main(), cls.at
+        if not w: return
+        user.ChildWindowFromPointEx.restype = C.c_void_p
+        child = user.ChildWindowFromPointEx(C.c_void_p(w), C.c_longlong((y & 0xFFFFFFFF) << 32 | x & 0xFFFFFFFF), 1)      # name and chat lines
+        if child and child != w and msg != 0x20A:
+            p = (C.c_long * 2)(x, y); user.MapWindowPoints(C.c_void_p(w), C.c_void_p(child), p, 1); w, x, y = child, p[0], p[1]
+        if msg == 0x20A: x += int(os.environ.get('SWGBM_AWAY', '-8000'))       # the wheel: on the screen, not in the window
+        cls.post(w, msg, cls.held | data << 16, (y & 0xFFFF) << 16 | x & 0xFFFF)
+
+    @classmethod
+    def key(cls, vk, up):
+        cls.memory[36 + vk] = 0 if up else 0x80
+        focus = struct.unpack_from('<I', cls.memory, 320)[0]
+        if not user.IsWindow(C.c_void_p(focus)): focus = cls.main()
+        if not focus: return
+        alt = cls.memory[36 + 0x12] >> 7
+        lp = 1 | user.MapVirtualKeyW(vk, 0) << 16 | (vk in (0x25, 0x26, 0x27, 0x28)) << 24 | alt << 29 | (0xC0000000 if up else 0)
+        cls.post(focus, (0x104 if alt or vk in (0x79, 0x12) else 0x100) + up, vk, lp)
+
+    @classmethod
+    def picture(cls, x, y, w, h):
+        """from inside the game, with Direct3D 11 only: Windows' own picture of a window
+        nobody sees may be an old one. Black until the game shows its first."""
+        if struct.unpack_from('<2i', cls.memory, 308) != (SW, SH): return Image(w, h, bytes(w * h * 4))
+        struct.pack_into('<4i', cls.memory, 292, x, y, w, h)
+        kernel.SetEvent(cls.ask)
+        if kernel.WaitForSingleObject(cls.done, 3000) or not cls.memory[316]: raise RuntimeError('no picture from the game')
+        return Image(w, h, cls.pixels[:w * h * 4])
+
+
 def move(x, y):
+    if BACKGROUND:
+        Agent.at = int(x), int(y)
+        if Agent.pid: Agent.mouse(0x200)
+        return
     user.SetCursorPos(int(x), int(y))
 
 
 def _button(flag, data=0):
+    if BACKGROUND:
+        if flag == 0x800: return Agent.mouse(0x20A, data & 0xFFFF)
+        Agent.held = {2: Agent.held | 1, 4: Agent.held & ~1, 8: Agent.held | 2, 16: Agent.held & ~2}[flag]
+        return Agent.mouse({2: 0x201, 4: 0x202, 8: 0x204, 16: 0x205}[flag])
     i = _Input(type=0)
     i.u.m = _Mouse(0, 0, data, flag, 0, None)
     _send(i)
@@ -86,6 +184,7 @@ def wheel(n):
 
 def key(vk, down=None):
     for up in ((False, True) if down is None else (not down,)):
+        if BACKGROUND: Agent.key(vk, up); time.sleep(.04); continue
         i = _Input(type=1)
         i.u.k = _Key(vk, user.MapVirtualKeyW(vk, 0), (2 if up else 0) | (1 if vk in (0x25, 0x26, 0x27, 0x28) else 0), 0, None)
         _send(i); time.sleep(.04)
@@ -125,12 +224,22 @@ class Image:
 
 def grab(x=0, y=0, w=None, h=None):
     w, h = w or SW, h or SH
+    if BACKGROUND:
+        return Agent.picture(x, y, w, h)
+    screen = C.c_void_p(user.GetDC(None))
+    p = _bitmap(w, h, lambda dc: gdi.BitBlt(dc, 0, 0, w, h, screen, x, y, 0x00CC0020))
+    user.ReleaseDC(None, screen)
+    return p
+
+
+def _bitmap(w, h, draw):
+    """a picture that draw(device context) fills"""
     screen = user.GetDC(None); dc = C.c_void_p(gdi.CreateCompatibleDC(C.c_void_p(screen)))
     info = struct.pack('<IiiHHIIiiII', 40, w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
     bits = C.c_void_p()
     bmp = C.c_void_p(gdi.CreateDIBSection(dc, info, 0, C.byref(bits), None, 0))
     old = C.c_void_p(gdi.SelectObject(dc, bmp))
-    gdi.BitBlt(dc, 0, 0, w, h, C.c_void_p(screen), x, y, 0x00CC0020)
+    draw(dc)
     gdi.GdiFlush()
     data = C.string_at(bits, w * h * 4)
     gdi.SelectObject(dc, old); gdi.DeleteObject(bmp); gdi.DeleteDC(dc); user.ReleaseDC(None, C.c_void_p(screen))
@@ -138,6 +247,7 @@ def grab(x=0, y=0, w=None, h=None):
 
 
 def running():
+    if BESIDE: return False
     out = subprocess.run(['tasklist', '/fo', 'csv', '/nh'], capture_output=True, text=True).stdout.lower()
     return 'battlegrounds' in out
 
@@ -173,6 +283,7 @@ class EfRegistry:
     KEPT = os.path.join(OUT, 'ef_settings.json')
     # the game's size is this mod's; nothing that clashes with it
     TEST = {'Resolution Patch Enabled': 0, 'Window Mode': 0, 'Alternative Text Rendering': 0, 'Enable FPS': 1}
+    if BESIDE: TEST.update({'Ask At Startup': 0, 'Launch Version': 1})       # no window that asks which game
 
     @classmethod
     def read(cls, sub):
@@ -219,6 +330,7 @@ class Session:
         self.wrapper = wrapper                  # folder of another ddraw.dll + ddraw.ini to run instead of the mod
         self.dlls = dlls or os.path.join(ROOT, 'build', 'out')
         self.settings = dict(self.DEFAULTS, **{k.replace('__', '.'): v for k, v in settings.items()})
+        if BACKGROUND: self.settings['Audio.Volume'] = 0
         self.exe = exe
         self.gw, self.gh = int(self.settings['Display.GameWidth']), int(self.settings['Display.GameHeight'])
 
@@ -230,7 +342,7 @@ class Session:
             if os.path.exists(os.path.join(GAME, f)):
                 shutil.copy2(os.path.join(GAME, f), self.keep)
         try:
-            if 'x2' in self.exe: EfRegistry.set(self.ef)
+            if 'x2' in self.exe and not os.environ.get('SWGB_EF_HELD'): EfRegistry.set(self.ef)      # else run.py did
             for f in self.FILES:
                 if os.path.exists(os.path.join(GAME, f)): os.remove(os.path.join(GAME, f))
             for f in ('ddraw.dll', 'ddraw.ini') if self.wrapper else ('ddraw.dll', 'dsound.dll'):
@@ -248,9 +360,8 @@ class Session:
             log = os.path.join(GAME, 'SWGBModern.log')      # not the last run's
             if os.path.exists(log): os.remove(log)
             move(SW // 2, SH - 4)
-            self.p = subprocess.Popen([os.path.join(GAME, self.exe), 'NOSTARTUP'], cwd=GAME)
-            globals()['_game'] = self.p.pid
-            if 'x2' in self.exe: self.choose_ef()
+            self.start()
+            if 'x2' in self.exe and not BESIDE: self.choose_ef()
             if self.wrapper: self.to_front()
             self.wait_log('Renderer: using', 15)
             self.settle(6)
@@ -265,7 +376,7 @@ class Session:
                 self.p.kill()
             self.p.wait()
         time.sleep(.3)
-        EfRegistry.restore()
+        if not os.environ.get('SWGB_EF_HELD'): EfRegistry.restore()
         for f in self.FILES:
             kept, there = os.path.join(self.keep, f), os.path.join(GAME, f)
             if os.path.exists(kept):
@@ -273,6 +384,11 @@ class Session:
             elif os.path.exists(there):
                 os.remove(there)
         shutil.rmtree(self.keep)
+
+    def start(self):
+        program_ = os.path.join(GAME, self.exe)
+        self.p = Agent(program_) if BESIDE and not self.wrapper else subprocess.Popen([program_, 'NOSTARTUP'], cwd=GAME)
+        globals()['_game'] = self.p.pid
 
     def choose_ef(self):
         """Expanding Fronts asks first which game to run: its own window, Launch"""

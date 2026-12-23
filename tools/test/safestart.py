@@ -2,7 +2,6 @@
 the game is ended right after the renderer began, twice; the third start must use
 another renderer and work, the fourth too, and a new choice brings the first back."""
 import os
-import subprocess
 import sys
 import time
 
@@ -17,7 +16,7 @@ def start(s, crash):
     if s.p.poll() is None: s.p.kill()
     s.p.wait(); time.sleep(.3)
     if os.path.exists(LOG): os.remove(LOG)
-    s.p = subprocess.Popen([os.path.join(GAME, s.exe), 'NOSTARTUP'], cwd=GAME)
+    s.start()
     s.wait_log('Renderer: using', 15) if not crash else None
     end = time.time() + 15
     while time.time() < end:

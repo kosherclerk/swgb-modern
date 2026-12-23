@@ -37,7 +37,10 @@ def offset(pic):
 def dump():
     """the picture without the text layer, as palette numbers"""
     time.sleep(2.2)
-    data = open(glob.glob(os.path.join(GAME, 'SWGBModern_frame.bmp'))[0], 'rb').read()
+    for _ in range(50):                                 # written anew every second: not half of it
+        data = open(glob.glob(os.path.join(GAME, 'SWGBModern_frame.bmp'))[0], 'rb').read()
+        if len(data) >= 1078 + 1920 * 1080: break
+        time.sleep(.02)
     return lambda x, y: data[1078 + (1079 - y) * 1920 + x]
 
 

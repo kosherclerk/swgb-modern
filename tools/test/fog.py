@@ -27,7 +27,7 @@ def view(): return grab(0, int(SH * .05), SW, int(SH * .69))
 
 with Session(exe=exe, ef={'Resolution Patch Enabled': 1}, dlls=sys.argv[1] if len(sys.argv) > 1 else None, Enhancements__SmoothFog=1, Display__Filter='nearest') as s:
     s.player(); s.menu(600, 228); time.sleep(1.2); s.menu(119, 566)
-    s.wait_log(r'game (?!800x600)\d+x\d+ ->', 25); time.sleep(2.5)
+    s.wait_log('screen: Game Screen', 25); time.sleep(2.5)
     key(0x0D); time.sleep(.2); text('FORCEEXPLORE'); key(0x0D); time.sleep(.5)      # everything explored: fog all around
     move(SW * .45, SH * .93)
     moved = 0
@@ -41,7 +41,7 @@ with Session(exe=exe, ef={'Resolution Patch Enabled': 1}, dlls=sys.argv[1] if le
         key(0x71); time.sleep(.8); key(0x1B); time.sleep(.6)                        # F2 and back: drawn anew
         cells = different(pieces, view()); worst = max(cells.values(), default=0)
         print('move %d: %d differing, at most %d in one place' % (i, sum(cells.values()), worst))
-        if worst > 25:                                                              # single lines between tiles are the game's own
+        if worst > 25:                                                              # a single line where two ground tiles meet is hard to see
             bad.append('move %d: wrong at %s' % (i, sorted(cells, key=cells.get)[-3:])); pieces.save('fog_bad%d.png' % i)
         key(0x72); time.sleep(.1)
     if moved < 5: bad.append('the camera did not move')

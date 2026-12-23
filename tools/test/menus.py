@@ -46,7 +46,7 @@ with Session(exe=exe) as s:
     step(s, 'to battle settings', lambda: s.menu(*standard), 'MP Setup Screen')
     step(s, 'back to main menu', lambda: s.menu(298, 568), 'Main Menu')
     single(); step(s, 'to battle settings again', lambda: s.menu(*standard), 'MP Setup Screen')
-    s.menu(119, 566); s.wait_log(r'game (?!800x600)\d+x\d+ ->', 15); time.sleep(1.5)
+    s.menu(119, 566); s.wait_log('screen: Game Screen', 25); time.sleep(1.5)
     quit_(); step(s, 'battle to score', lambda: key(0x0D), 'Achievements Screen')
     step(s, 'score to main menu', lambda: s.menu(708, 515), 'Main Menu')
     single(); step(s, 'to battle settings after a battle', lambda: s.menu(*standard), 'MP Setup Screen')

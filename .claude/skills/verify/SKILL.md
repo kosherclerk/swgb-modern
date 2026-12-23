@@ -18,6 +18,9 @@ the changed behaviour:
 - A script of your own built on `gamelib.Session`. Run it from `tools/test`. It
   installs the DLLs and settings, and puts the game folder back afterwards.
 
+With `SWGB_BACKGROUND=1` a script or test runs beside the visible screen and
+leaves the mouse alone (Direct3D 11 only, not for focus or mouse lock).
+
 Pictures go to `%TEMP%\swgbm-test`. Open them; do not judge from numbers alone.
 Also try a case that should not change, such as the same view with the option off.
 

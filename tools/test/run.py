@@ -1,20 +1,25 @@
 """Runs the tests.   usage: run.py [quick|all|changed|ef|failed|name...]
   quick    without the game, about 20 s: text layer against known pictures, sprite reader, mod manager
-  all      also in the real game, and in Expanding Fronts (takes over mouse and screen, about 20 minutes)
+  all      also in the real game, and in Expanding Fronts (about 8 minutes; takes over mouse and screen)
   changed  quick, and the game tests for the files changed since the last commit
-  ef       quick, and only Expanding Fronts in the real game (about 5 minutes)
+  ef       quick, and only Expanding Fronts in the real game (about 4 minutes)
   failed   those that failed last time
   name...  those with one of the words in their name or command: run.py fog tooltip
---list shows the choice without running it."""
+--list shows the choice without running it, --free leaves out the tests that need
+the mouse and the screen, --single runs one test after another on the screen.
+Several games run at once, most of them beside the visible screen (agent.cpp), each
+worker in a light copy of the game folders in ../_test_slots."""
 import os
 import re
+import shutil
 import subprocess
 import sys
+import threading
 import time
 
 here = os.path.dirname(os.path.abspath(__file__))
 bash = r'C:\Program Files\Git\bin\bash.exe'
-args = [a for a in sys.argv[1:] if a != '--list'] or ['quick']
+args = [a for a in sys.argv[1:] if not a.startswith('--')] or ['quick']
 mode = args[0]
 script = lambda name, *a: [bash, os.path.join(here, name), *map(str, a)]
 game = lambda name, *a: [sys.executable, os.path.join(here, name), *map(str, a)]
@@ -36,7 +41,7 @@ ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', 
           ('window, closing in the intro, odd settings', game('window.py')),
           ('menus without freezes', game('menus.py')), ('menus without freezes, base game', game('menus.py', 'Battlegrounds.exe')),
           ('driver that crashes at the start', game('safestart.py')),
-          ('partial updates in every renderer', game('partial.py')),
+          ('partial updates', game('partial.py', 'd3d11')), ('partial updates in the other renderers', game('partial.py', 'd3d12', 'vulkan', 'd3d10', 'opengl', 'software')),
           ('renderers and quitting', game('renderers.py'))]
 ef = 'battlegrounds_x2.exe'
 has_ef = os.path.exists(os.path.join(os.environ.get('SWGB_GAME') or os.path.join(here, '..', '..', '..', '_test_ef', 'Game'), ef))
@@ -77,6 +82,7 @@ def pick(words):
     return [(n, c) for n, c in everything if any(w in scripts(c) or w.lower() in n.lower() for w in words)]
 
 
+WORKERS = int(os.environ.get('SWGB_WORKERS') or max(1, min(4, (os.cpu_count() or 2) // 3)))      # games beside the screen
 LAST = os.path.join(here, '..', '..', 'build', 'failed_tests.txt')
 if mode == 'quick': chosen = offline
 elif mode == 'all': chosen = everything
@@ -99,9 +105,39 @@ if not has_ef and any(t in eftests for t in chosen):
     # a release must have been tested with it: missing is no pass
     print('FAIL  Expanding Fronts was not tested: there is no copy of it in ../_test_ef/Game')
     failed.append('Expanding Fronts (no copy)'); chosen = [t for t in chosen if t not in eftests]
-if any(t in ingame + eftests for t in chosen):      # another program's fault otherwise, test after test
+# only on the screen: the pointer, the focus and the window themselves, and the renderers
+# whose picture can't be read from inside a hidden game (agent.cpp)
+SCREEN = ('mouse', 'screens', 'window', 'keys', 'renderers')
+on_screen = lambda t: os.path.splitext(os.path.basename(t[1][1]))[0] in SCREEN or 'software' in t[1]
+games = [t for t in chosen if t in ingame + eftests]
+if '--free' in sys.argv:
+    left = [t for t in games if on_screen(t)]; games = [t for t in games if t not in left]
+    if left: print('left out, they need the screen: ' + ', '.join(n for n, _ in left))
+if games:                                           # another program's fault otherwise, test after test
     sys.path.insert(0, here); import gamelib
     if gamelib.running(): sys.exit('a game is running: close it first')
+
+
+def slot(n):
+    """a copy of the game folders for one worker: big files are links to the test copies', which
+    nothing writes to; the rest are copies"""
+    top = os.path.abspath(os.path.join(here, '..', '..', '..', '_test_slots', str(n)))
+    mark = os.path.join(top, 'made by run.py')
+    if os.path.exists(top):
+        if not os.path.exists(mark): sys.exit(top + ' is not mine: move it away')
+        shutil.rmtree(top)
+    os.makedirs(top); open(mark, 'w').close()
+    src = os.path.join(here, '..', '..', '..')
+    for name, folder in (('Game', os.path.join(src, 'Game')), ('EF', os.path.join(src, '_test_ef', 'Game'))):
+        if name == 'EF' and not any(t in eftests for t in games): continue
+        for d, _, files in os.walk(folder):
+            to = os.path.join(top, name, os.path.relpath(d, folder)); os.makedirs(to, exist_ok=True)
+            for f in files:
+                a, b = os.path.join(d, f), os.path.join(to, f)
+                # Expanding Fronts makes wide*.drs anew at every start
+                if os.path.getsize(a) > 1 << 20 and not f.lower().startswith(('wide', 'swgbm')): os.link(a, b)
+                else: shutil.copy2(a, b)
+    return top
 
 
 def report(name, code, text, t):
@@ -115,10 +151,43 @@ beside = [t for t in chosen if t in offline + nogame]        # they need neither
 runs = [(n, subprocess.Popen(c, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for n, c in beside]
 for n, p in runs:
     out = p.communicate()[0]; report(n, p.returncode, out, time.time() - t0)
-for n, c in chosen:
-    if (n, c) in beside: continue
-    t = time.time(); r = subprocess.run(c, capture_output=True, text=True); report(n, r.returncode, r.stdout + r.stderr, time.time() - t)
+lock, count = threading.Lock(), len(games)
+
+
+def play(tests, n):
+    """one worker: a slot of its own, or (n = 0) the test copies themselves on the screen"""
+    top = slot(n) if n else None
+    while True:
+        with lock:
+            if not tests: break
+            name, c = tests.pop(0)
+        env = dict(os.environ, SWGB_BESIDE='1', SWGB_EF_HELD='1')
+        if top: env.update(SWGB_BACKGROUND='1', SWGBM_AWAY=str(-4000 - 4000 * n), SWGB_GAME=os.path.join(top, 'EF' if (name, c) in eftests else 'Game'))
+        t = time.time(); r = subprocess.run(c, capture_output=True, text=True, env=env)
+        with lock: report(name, r.returncode, r.stdout + r.stderr, time.time() - t)
+    if top: shutil.rmtree(top)
+
+
+if '--single' in sys.argv:
+    for n, c in games:
+        t = time.time(); r = subprocess.run(c, capture_output=True, text=True); report(n, r.returncode, r.stdout + r.stderr, time.time() - t)
+elif games:
+    os.environ['SWGB_BESIDE'] = '1'; import importlib; importlib.reload(gamelib); gamelib.Agent.build()
+    # Expanding Fronts has one set of settings for all copies: the test with others of its own comes last
+    last = [t for t in games if t[1][1].endswith('fog.py') and t in eftests]
+    first = sorted((t for t in games if t not in last), key=lambda t: -('renderers' in t[1][1] or 'partial' in t[1][1]))     # the long ones first
+    with_ef = any(t in eftests for t in games)
+    try:
+        for part, values in ((first, {}), (last, {'Resolution Patch Enabled': 1})):
+            if not part: continue
+            if with_ef: gamelib.EfRegistry.set(values)
+            back, front = [t for t in part if not on_screen(t)], [t for t in part if on_screen(t)]
+            workers = [threading.Thread(target=play, args=(back, n + 1)) for n in range(min(WORKERS, len(back)))] + ([threading.Thread(target=play, args=(front, 0))] if front else [])
+            for w in workers: w.start()
+            for w in workers: w.join()
+    finally:
+        if with_ef: gamelib.EfRegistry.restore()
 os.makedirs(os.path.dirname(LAST), exist_ok=True)
 open(LAST, 'w', encoding='utf-8').write('\n'.join(failed))
-print(('all ok' if not failed else 'FAILED: ' + ', '.join(failed)) + ' (%d tests, %.0f min)' % (len(chosen), (time.time() - t0) / 60))
+print(('all ok' if not failed else 'FAILED: ' + ', '.join(failed)) + ' (%d tests, %.0f min)' % (len(beside) + count, (time.time() - t0) / 60))
 sys.exit(1 if failed else 0)
