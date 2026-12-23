@@ -130,7 +130,6 @@ static int shiftTest() {
 // although the smooth letters are not exactly where the game's are. Enlarged
 // window (see textlayer.sh); its picture before and after covering is compared.
 static std::vector<DWORD> windowPicture(HWND hwnd, int& w, int& h) {
-    Sleep(250);                                                                 // shown by the presenter thread
     for (MSG m; PeekMessageA(&m, nullptr, 0, 0, PM_REMOVE);) DispatchMessageA(&m);
     // the real size: the mod answers this program's own calls with the game's
     RECT r = {}; ((BOOL(WINAPI*)(HWND, RECT*))GetProcAddress(GetModuleHandleA("user32"), "GetClientRect"))(hwnd, &r); w = r.right; h = r.bottom;
@@ -141,6 +140,21 @@ static std::vector<DWORD> windowPicture(HWND hwnd, int& w, int& h) {
     std::vector<DWORD> px((DWORD*)bits, (DWORD*)bits + (size_t)w * h);
     SelectObject(dc, o); DeleteObject(b); DeleteDC(dc);
     return px;
+}
+// The presenter thread shows a picture some time later, on a busy PC much later:
+// waits until colour index c is beside all twelve lines and nothing changes any more.
+static std::vector<DWORD> shownPicture(HWND hwnd, int& w, int& h, int c) {
+    const DWORD want = (DWORD)(BYTE)(c * 37) << 16 | (DWORD)(BYTE)(c * 91) << 8 | (BYTE)(c * 53);
+    std::vector<DWORD> last, now;
+    for (int tries = 0; tries < 200; tries++, Sleep(25)) {
+        last.swap(now); now = windowPicture(hwnd, w, h);
+        const int left = std::max(0, (w - W * h / H) / 2);                      // black bars at the sides
+        bool there = now == last;
+        for (int i = 0; i < 12 && there; i++) there = (now[(size_t)((10 + i * 38 + 20) * h / H) * w + left + 8] & 0xFFFFFF) == want;
+        if (there) return now;
+    }
+    printf("the window did not show the picture within 5 s\n");
+    return now;
 }
 static int cutTest(HWND hwnd) {
     const char* lines[] = {"Unique Units: Dark Trooper (Trooper), Probot (Scout), Tall Building", "Strong Units: Troopers and Mechs, Heavy Weapons; Fortress Bonus: Build",
@@ -153,13 +167,16 @@ static int cutTest(HWND hwnd) {
         for (int i = 0; i < 12; i++) TextOutA(dc, 20 + i * 3, 10 + i * 38, lines[i % 4], (int)strlen(lines[i % 4]));
         SelectObject(dc, of); back->ReleaseDC(dc);
         prim->Blt(nullptr, back, nullptr, DDBLT_WAIT, nullptr);
-        const auto before = windowPicture(hwnd, w, h);
+        const auto before = shownPicture(hwnd, w, h, 60);
         { Pix b(back); for (int i = 0; i < 12; i++) for (int y = 10 + i * 38 + cut; y < 10 + i * 38 + 24; y++) memset(&b.at(0, y), 90, W); }
         prim->Blt(nullptr, back, nullptr, DDBLT_WAIT, nullptr);
-        const auto after = windowPicture(hwnd, w, h);
+        const auto after = shownPicture(hwnd, w, h, 90);
+        if (after.size() != before.size()) { printf("FAIL text partly covered: the window changed its size to %dx%d\n", w, h); fflush(stdout); return 1; }
+        const int wrongBefore = wrong; int x0 = w, y0 = h, x1 = 0, y1 = 0; size_t first = 0;
         for (int i = 0; i < 12; i++)
             for (int y = (10 + i * 38) * h / H; y < (10 + i * 38 + cut) * h / H - 1; y++)
-                for (int x = 0; x < w; x++) { const size_t k = (size_t)y * w + x; if (getenv("VERBOSE") && before[k] != after[k]) printf("cut %d line %d: %d,%d %06lx -> %06lx\n", cut, i, x, y, before[k], after[k]); letters += before[k] != before[0]; wrong += before[k] != after[k]; }
+                for (int x = 0; x < w; x++) { const size_t k = (size_t)y * w + x; if (before[k] != after[k]) { if (y0 == h) first = k; x0 = std::min(x0, x); y0 = std::min(y0, y); x1 = std::max(x1, x); y1 = std::max(y1, y); } letters += before[k] != before[0]; wrong += before[k] != after[k]; }
+        if (wrong > wrongBefore) printf("ink %d, %d rows left: %d pixels changed within %d,%d-%d,%d; the first %06lx -> %06lx\n", ink, cut, wrong - wrongBefore, x0, y0, x1, y1, before[first], after[first]);
     }
     printf("%s text partly covered: %d of %d letter pixels above the cover changed (window %dx%d)\n", wrong || letters < 10000 ? "FAIL" : "ok", wrong, letters, w, h);
     fflush(stdout);
