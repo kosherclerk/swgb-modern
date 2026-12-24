@@ -283,6 +283,14 @@ void TakeFocus() {
         // refused: allowed again while sharing the input queue of the window in
         // front (never with a program that does not respond: we would hang too)
         const DWORD other = front ? GetWindowThreadProcessId(front, nullptr) : 0, self = GetCurrentThreadId();
+        if (!front) {
+            // Nothing is in front to share with, and Windows can refuse all the same. It
+            // allows this to the program with the last input: an empty one, which moves nothing.
+            INPUT none = {};
+            none.type = INPUT_MOUSE;
+            SendInput(1, &none, sizeof(none));
+            SetForegroundWindow(g_hwnd);
+        }
         if (other && other != self && !IsHungAppWindow(front) && AttachThreadInput(self, other, TRUE)) {
             BringWindowToTop(g_hwnd);
             SetForegroundWindow(g_hwnd);

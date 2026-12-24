@@ -269,15 +269,37 @@ static void NoActivation() {
     static thread_local bool done = false;
     if (!done) { done = true; SetWindowsHookExW(WH_CBT, Watch, nullptr, GetCurrentThreadId()); }
 }
+// Windows offers the front to a new window, and to the next one when a game on the screen
+// closes. Refused by one of these, nothing is in front, and the test on the screen gets no
+// input any more. So they are never offered it.
+static DWORD Aside(DWORD ex, DWORD& style, bool& show) {
+    show = false;
+    if (style & WS_CHILD) return ex;
+    show = style & WS_VISIBLE;
+    style &= ~WS_VISIBLE;
+    return ex | WS_EX_NOACTIVATE;
+}
+static decltype(&SetWindowLongW) oSetWindowLongW;      // the mod sets the style anew
+static LONG WINAPI hSetWindowLongW(HWND h, int i, LONG v) { return oSetWindowLongW(h, i, i == GWL_EXSTYLE && Top(h) ? v | WS_EX_NOACTIVATE : v); }
 static decltype(&CreateWindowExA) oCreateWindowExA;
 static decltype(&CreateWindowExW) oCreateWindowExW;
 static HWND WINAPI hCreateWindowExA(DWORD ex, LPCSTR c, LPCSTR n, DWORD s, int x, int y, int w, int h, HWND p, HMENU m, HINSTANCE i, LPVOID l) {
     NoActivation();
+    bool show;
+    ex = Aside(ex, s, show);
     HWND made = oCreateWindowExA(ex, c, n, s, x, y, w, h, p, m, i, l);
     if (made && !(s & WS_CHILD) && h > 300) Shield<0>::Set(made);
+    if (made && show) ShowWindow(made, SW_SHOWNOACTIVATE);
     return made;
 }
-static HWND WINAPI hCreateWindowExW(DWORD ex, LPCWSTR c, LPCWSTR n, DWORD s, int x, int y, int w, int h, HWND p, HMENU m, HINSTANCE i, LPVOID l) { NoActivation(); return oCreateWindowExW(ex, c, n, s, x, y, w, h, p, m, i, l); }
+static HWND WINAPI hCreateWindowExW(DWORD ex, LPCWSTR c, LPCWSTR n, DWORD s, int x, int y, int w, int h, HWND p, HMENU m, HINSTANCE i, LPVOID l) {
+    NoActivation();
+    bool show;
+    ex = Aside(ex, s, show);
+    HWND made = oCreateWindowExW(ex, c, n, s, x, y, w, h, p, m, i, l);
+    if (made && show) ShowWindow(made, SW_SHOWNOACTIVATE);
+    return made;
+}
 static HWND Focus(HWND h) {
     HWND had = g_focus;
     if (h != had) {
@@ -446,7 +468,7 @@ BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID) {
     g_tagged = kAway == 0;
 #define HOOK(f) (o##f = Detour(#f, &h##f)) == nullptr
 #define REPLACE(f) !Replace(#f, (void*)&h##f)
-    if (HOOK(SetWindowPos) || HOOK(ShowWindow) || HOOK(CreateWindowExA) || HOOK(CreateWindowExW)) return FALSE;
+    if (HOOK(SetWindowPos) || HOOK(ShowWindow) || HOOK(SetWindowLongW) || HOOK(CreateWindowExA) || HOOK(CreateWindowExW)) return FALSE;
     if (REPLACE(GetCursorPos) || REPLACE(SetCursorPos) || REPLACE(ClipCursor) || REPLACE(GetClipCursor) ||
         REPLACE(GetForegroundWindow) || REPLACE(SetForegroundWindow) || REPLACE(BringWindowToTop) ||
         REPLACE(GetFocus) || REPLACE(SetFocus) || REPLACE(GetActiveWindow) || REPLACE(SetActiveWindow) ||
