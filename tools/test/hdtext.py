@@ -96,10 +96,12 @@ with Session(exe=exe, dlls=sys.argv[1] if len(sys.argv) > 1 else None, Display__
         end = time.time() + seconds
         while time.time() < end: shots.append(grab(*area)); time.sleep(.02)
         for v in keys: key(v, False)
+    fixed = []
     for turn in range(6):                                # again if somebody overtook meanwhile: the lines change places
-        still = []
-        for v in (0x25, 0x26, 0x27): go((v,), .5, []); time.sleep(.3); still.append(memoryview(grab(*area).data).cast('I'))
-        fixed = [i for i, v in enumerate(still[0]) if v == still[1][i] == still[2][i] and v & 0xFFFFFF]     # the same over any ground: letters
+        now = []
+        for v in (0x25, 0x26, 0x27): go((v,), .5, []); time.sleep(.3); now.append(memoryview(grab(*area).data).cast('I'))
+        same = [i for i, v in enumerate(now[0]) if v == now[1][i] == now[2][i] and v & 0xFFFFFF]     # the same over any ground: letters
+        if turn == 0 or len(same) > len(fixed): fixed, still = same, now
         if len(fixed) > 3000: break
     shots = []
     for keys in ((0x26,), (0x28,), (0x27, 0x28), (0x25, 0x26), (0x25,), (0x27,)): go(keys, .9, shots)
