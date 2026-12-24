@@ -62,9 +62,9 @@ public partial class MainWindow
             }
             _vm.Status = F($"{selected.Name} hasn't opened its window yet.");
             await SaveReport(game, selected);
-            if (game.HasExited) continue;
+            if (GameProcess.Ended(game, selected.ExePath)) continue;
             if (await Ask(F($"{selected.Name} is running but hasn't opened its window after {t.Elapsed.TotalSeconds:0} seconds. It may be stuck. Details were saved to the launcher log.\n\nDo you want to end it? Click No to keep waiting."), Buttons.YesNo) != Answer.Yes) continue;
-            await End(game);
+            await GameProcess.End(game, selected.ExePath);
             _vm.Status = F($"{selected.Name} was ended.");
             return false;
         }
@@ -75,7 +75,7 @@ public partial class MainWindow
     {
         using var game = GameProcess.Running(selected.ExePath);
         if (game == null) return true;
-        bool window = GameProcess.HasWindow(game, selected.ExePath);
+        bool window = GameProcess.HasWindow(game, selected.ExePath) ?? true;
         LauncherLog.Write($"already running, process {game.Id}, window: {window}");
         if (window)
         {
@@ -85,15 +85,8 @@ public partial class MainWindow
         }
         await SaveReport(game, selected);
         if (await Ask(F($"{selected.Name} is already running in the background without a window. It is probably stuck.\n\nDo you want to end it and start the game again?"), Buttons.YesNo) != Answer.Yes) return false;
-        await End(game);
+        await GameProcess.End(game, selected.ExePath);
         return true;
-    }
-
-    private static async Task End(Process game)
-    {
-        LauncherLog.Write($"ending process {game.Id}");
-        try { game.Kill(); await game.WaitForExitAsync(new CancellationTokenSource(5000).Token); }
-        catch (Exception e) when (e is InvalidOperationException or OperationCanceledException) { }   // ended by itself, or takes longer
     }
 
     private async Task SaveReport(Process game, GameExecutable selected)

@@ -11,7 +11,7 @@ public static class LinuxTest
           --version) echo wine-test ;;
           wineboot) mkdir -p "$WINEPREFIX"; echo > "$WINEPREFIX/system.reg" ;;
           regedit) cp "$(linux "$3")" "$WINEPREFIX/given.reg" ;;
-          *) echo "$WINEDLLOVERRIDES in $PWD"; name="Z:${1//\//\\}"; exec -a "$name" sleep 20 ;;
+          *) echo "$WINEDLLOVERRIDES in $PWD"; name="Z:${1//\//\\}"; (exec -a "$name" sleep 20) & [ -n "$LEAVES" ] || wait ;;
         esac
         """;
 
@@ -40,13 +40,25 @@ public static class LinuxTest
                 {
                     Thread.Sleep(700);
                     using var found = GameProcess.Running(exe);
-                    check("the running game is found", found?.Id == game.Id);
+                    check("the running game is found, not what started it", found != null && found.Id != game.Id);
                     check("a Wine folder of its own is made first", Wine.PrefixMade);
                     var log = Directory.EnumerateFiles(P(), "wine.log", SearchOption.AllDirectories).Select(File.ReadAllText).FirstOrDefault() ?? "";
                     check("Wine is told to use the mod, in the game's folder: " + log.Trim(), log.Contains("ddraw,dsound=n,b") && log.Contains("in " + P("Game")));
                 }
-                finally { game.Kill(); game.WaitForExit(5000); }
-            check("... and no longer when it has ended", GameProcess.Running(exe) == null);
+                finally
+                {
+                    GameProcess.End(game, exe).Wait();
+                    check("ending it ends both", GameProcess.Running(exe) == null && game.HasExited);
+                }
+            // Wine may leave before the game does
+            Environment.SetEnvironmentVariable("LEAVES", "1");
+            using (var game = GameStart.Start(exe, false))
+            {
+                game.WaitForExit(5000);
+                check("it still runs when only its starter has ended", GameProcess.WaitForWindow(game, exe, TimeSpan.FromSeconds(5)).Result == StartResult.NoWindow && !GameProcess.Ended(game, exe));
+                GameProcess.End(game, exe).Wait();
+                check("... and then it doesn't", GameProcess.WaitForWindow(game, exe, TimeSpan.FromSeconds(10)).Result == StartResult.Ended);
+            }
             installer.Uninstall(false);
             check("uninstalled, the player's file is back", Directory.GetFiles(P("Game")).Any(f => Path.GetFileName(f).Equals("ddraw.dll", StringComparison.OrdinalIgnoreCase) && File.ReadAllText(f) == "player's"));
 

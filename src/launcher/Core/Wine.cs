@@ -10,8 +10,8 @@ namespace SWGBModern.Core;
 /// </summary>
 public static class Wine
 {
-    // Wine has its own ddraw and dsound and takes those, unless told to look beside the game first.
-    // The rest: no questions about installing .NET and a browser engine, no menu entries.
+    // Wine 11 takes ddraw and dsound from the game's folder by itself. Said here too, because
+    // the player's settings for a prefix can prefer Wine's own. The rest: no questions about installing .NET and a browser engine, no menu entries.
     private const string Overrides = "ddraw,dsound=n,b;mscoree,mshtml=;winemenubuilder.exe=";
 
     public static string Prefix { get; } = Environment.GetEnvironmentVariable("WINEPREFIX") is { Length: > 0 } own ? own

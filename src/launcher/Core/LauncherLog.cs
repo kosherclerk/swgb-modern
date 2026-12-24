@@ -49,9 +49,9 @@ public static class LauncherLog
     /// <summary>Without the name of the Windows user, which is in most paths.</summary>
     public static string Clean(string text)
     {
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (home.Length > 3) text = text.Replace(home, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
-        if (home.Length > 3) text = text.Replace(home.Replace('/', '\\'), "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);     // as programs under Wine write it
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), homeName = OperatingSystem.IsWindows() ? "%USERPROFILE%" : "~";
+        if (home.Length > 3) text = text.Replace(home, homeName, StringComparison.OrdinalIgnoreCase);
+        if (home.Length > 3) text = text.Replace(home.Replace('/', '\\'), homeName, StringComparison.OrdinalIgnoreCase);     // as programs under Wine write it
         return text.Replace("\\" + Environment.UserName + "\\", "\\%USERNAME%\\", StringComparison.OrdinalIgnoreCase)
                    .Replace("/" + Environment.UserName + "/", "/%USERNAME%/", StringComparison.OrdinalIgnoreCase);
     }

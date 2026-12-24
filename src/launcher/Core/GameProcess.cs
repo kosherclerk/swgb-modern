@@ -37,15 +37,50 @@ public static class GameProcess
     public static Process? Running(string exe)
     {
         var all = Installer.Copies.Select(c => Path.ChangeExtension(exe, c)).Append(exe).ToArray();
+        if (!OperatingSystem.IsWindows()) { var them = OnLinux(all); foreach (var p in them.Skip(1)) p.Dispose(); return them.FirstOrDefault(); }
         Process? found = null;
         foreach (var p in Process.GetProcesses())
         {
-            if (found == null && (OperatingSystem.IsWindows()
-                    ? p.ProcessName.StartsWith(Path.GetFileNameWithoutExtension(exe), StringComparison.OrdinalIgnoreCase) && all.Contains(PathOf(p.Id), StringComparer.OrdinalIgnoreCase)
-                    : IsGame(ReadProc(p.Id, "cmdline"), WorkingFolder(p.Id), all))) found = p;
+            if (found == null && p.ProcessName.StartsWith(Path.GetFileNameWithoutExtension(exe), StringComparison.OrdinalIgnoreCase) && all.Contains(PathOf(p.Id), StringComparer.OrdinalIgnoreCase)) found = p;
             else p.Dispose();
         }
         return found;
+    }
+
+    /// <summary>
+    /// The game first, then programs that have it as their argument. Wine runs a 32-bit program in a
+    /// process of its own, so the one that was started is not the game, nor its parent.
+    /// </summary>
+    private static List<Process> OnLinux(string[] programs)
+    {
+        var them = new List<(Process P, bool Argument)>();
+        foreach (var p in Process.GetProcesses())
+        {
+            var line = ReadProc(p.Id, "cmdline");
+            if (IsGame(line, WorkingFolder(p.Id), programs)) them.Add((p, !IsGame(line.Split('\0')[0], WorkingFolder(p.Id), programs)));
+            else p.Dispose();
+        }
+        return [.. them.OrderBy(t => t.Argument).Select(t => t.P)];
+    }
+
+    /// <summary>Whether a started game has ended. started: what GameStart returned.</summary>
+    public static bool Ended(Process started, string exe)
+    {
+        if (!started.HasExited) return false;
+        if (OperatingSystem.IsWindows()) return true;
+        using var game = Running(exe);
+        return game == null;
+    }
+
+    public static async Task End(Process started, string exe)
+    {
+        LauncherLog.Write($"ending process {started.Id}");
+        var all = new List<Process>();
+        if (!OperatingSystem.IsWindows()) all.AddRange(OnLinux([.. Installer.Copies.Select(c => Path.ChangeExtension(exe, c)), exe]));
+        foreach (var p in all.Append(started))
+            try { p.Kill(); await p.WaitForExitAsync(new CancellationTokenSource(5000).Token); }
+            catch (Exception e) when (e is InvalidOperationException or OperationCanceledException or Win32Exception) { }   // ended by itself, or takes longer
+        foreach (var p in all) p.Dispose();
     }
 
     // Under Wine the process has the program's Windows or Linux path as its name or first argument, and the game's folder as its own.
@@ -67,27 +102,29 @@ public static class GameProcess
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
     }
 
-    /// <summary>programs: the file names the game may run under. Only used on Linux.</summary>
-    public static bool HasWindow(Process game, string exe)
+    /// <summary>Null if nobody can tell: on Linux without X11.</summary>
+    public static bool? HasWindow(Process game, string exe)
     {
         if (OperatingSystem.IsWindows()) return game.MainWindowHandle != IntPtr.Zero;
-        // without X11 nobody can tell: a game that still runs after ten seconds counts
-        return X11.HasWindow([.. Installer.Copies.Select(c => Path.GetFileName(Path.ChangeExtension(exe, c))), Path.GetFileName(exe), "steam_app_" + Steam.App])
-            ?? DateTime.Now - game.StartTime > TimeSpan.FromSeconds(10);
+        return X11.HasWindow([.. Installer.Copies.Select(c => Path.GetFileName(Path.ChangeExtension(exe, c))), Path.GetFileName(exe), "steam_app_" + Steam.App]);
     }
 
     public static async Task<StartResult> WaitForWindow(Process game, string exe, TimeSpan patience)
     {
-        var t = Stopwatch.StartNew();
-        while (!game.HasExited)
+        Stopwatch t = Stopwatch.StartNew(), gone = new();
+        while (true)
         {
-            game.Refresh();
-            if (HasWindow(game, exe)) return StartResult.Window;
+            // on Linux the game may need a moment to follow the program that starts it
+            if (!Ended(game, exe)) gone.Reset();
+            else if (OperatingSystem.IsWindows() || gone.Elapsed > TimeSpan.FromSeconds(3)) return StartResult.Ended;
+            else gone.Start();
+            if (!game.HasExited) game.Refresh();
+            // where nobody can tell, a game that still runs after ten seconds counts
+            if (!gone.IsRunning && (HasWindow(game, exe) ?? t.Elapsed > TimeSpan.FromSeconds(10))) return StartResult.Window;
             if (OperatingSystem.IsWindows() && WindowsAsks()) t.Restart();      // the game waits for the player's answer
             if (t.Elapsed > patience) return StartResult.NoWindow;
             await Task.Delay(100);
         }
-        return StartResult.Ended;
     }
 
     /// <summary>Windows offers to install a feature such as DirectPlay, or is installing it.</summary>
