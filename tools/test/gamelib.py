@@ -350,20 +350,26 @@ def as_version(exe):
 
 def copies(top, ef=False):
     """makes light copies of the test games in the folder top: Game and, if asked for, EF. Big files are
-    links to the test copies', which nothing writes to; the rest are copies"""
+    links to the test copies', which nothing writes to; the rest are copies. Under Wine there is one
+    game folder (wine.sh), of Expanding Fronts or not"""
     top = os.path.abspath(top); mark = os.path.join(top, 'made by run.py')
     if os.path.exists(top):
         if not os.path.exists(mark): sys.exit(top + ' is not mine: move it away')
         shutil.rmtree(top)
     os.makedirs(top); open(mark, 'w').close()
-    for name, folder in (('Game', os.path.join(ROOT, '..', 'Game')), ('EF', os.path.join(ROOT, '..', '_test_ef', 'Game')))[:2 if ef else 1]:
+    folders = [('Game', os.path.join(ROOT, '..', 'Game')), ('EF', os.path.join(ROOT, '..', '_test_ef', 'Game'))][:2 if ef else 1]
+    if WINE: folders = [('EF' if ef else 'Game', GAME)]
+    for name, folder in folders:
         for d, _, files in os.walk(folder):
             to = os.path.join(top, name, os.path.relpath(d, folder)); os.makedirs(to, exist_ok=True)
             for f in files:
                 a, b = os.path.join(d, f), os.path.join(to, f)
                 # Expanding Fronts makes wide*.drs anew at every start
-                if os.path.getsize(a) > 1 << 20 and not f.lower().startswith(('wide', 'swgbm')): os.link(a, b)
-                else: shutil.copy2(a, b)
+                if os.path.getsize(a) > 1 << 20 and not f.lower().startswith(('wide', 'swgbm')):
+                    try: os.link(a, b); continue
+                    except OSError:
+                        if not WINE: raise                      # there: on another file system
+                shutil.copy2(a, b)
     return top
 
 
