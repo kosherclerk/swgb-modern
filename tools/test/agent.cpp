@@ -3,6 +3,7 @@
 // The copy gets a pointer, keys and focus of its own (from memory shared with
 // gamelib.py), and its window stands beside the visible screen without ever
 // being activated.
+#include <winsock2.h>
 #include <windows.h>
 #include <d3d11.h>
 #include <d3d11_4.h>
@@ -31,8 +32,8 @@ static HWND g_main;
 static int kAway = -8000;
 
 // the first bytes of a function replaced by a jump; the original stays callable
-template <class F> static F Detour(const char* name, F hook) {
-    uint8_t* p = (uint8_t*)GetProcAddress(GetModuleHandleA("user32.dll"), name);
+template <class F> static F Detour(const char* name, F hook, const char* lib = "user32.dll") {
+    uint8_t* p = (uint8_t*)GetProcAddress(LoadLibraryA(lib), name);
     if (!p) return nullptr;
     // user32's exports start either with "jmp [import]" (6 bytes) or with
     // "mov edi,edi; push ebp; mov ebp,esp" (5) or a system call "mov eax,n" (5)
@@ -324,9 +325,68 @@ static void FirstStart() {
     }
 }
 
+// The game's network connections stay on this computer: nothing of a test reaches the
+// network, and Windows' firewall has nothing to ask about.
+static decltype(&bind) oBind;
+static int WSAAPI hBind(SOCKET s, const sockaddr* a, int n) {
+    if (!a || a->sa_family != AF_INET || n < (int)sizeof(sockaddr_in)) return oBind(s, a, n);
+    sockaddr_in here = *(const sockaddr_in*)a;
+    here.sin_addr.s_addr = 0x0100007F;                                   // 127.0.0.1
+    return oBind(s, (sockaddr*)&here, sizeof(here));
+}
+// Every packet, the search for games in the local network included. SWGBM_LINE=<ms>,<percent>:
+// a bad line, on which packets take that long, up to half as long again, and some get lost.
+static decltype(&sendto) oSendTo;
+static int g_delay, g_loss;
+static CRITICAL_SECTION g_line;
+struct Packet { Packet* next; SOCKET s; sockaddr_in to; DWORD due; int size, flags; char data[1]; };
+static Packet* g_packets;
+static DWORD WINAPI Line(void*) {
+    for (;;) {
+        Sleep(2);
+        EnterCriticalSection(&g_line);
+        for (Packet** p = &g_packets; *p;) {
+            Packet* q = *p;
+            if ((int)(GetTickCount() - q->due) < 0) { p = &q->next; continue; }
+            oSendTo(q->s, q->data, q->size, q->flags, (sockaddr*)&q->to, sizeof(q->to));
+            *p = q->next;
+            HeapFree(GetProcessHeap(), 0, q);
+        }
+        LeaveCriticalSection(&g_line);
+    }
+}
+static int WSAAPI hSendTo(SOCKET s, const char* b, int len, int f, const sockaddr* a, int n) {
+    if (!a || a->sa_family != AF_INET || n < (int)sizeof(sockaddr_in)) return oSendTo(s, b, len, f, a, n);
+    sockaddr_in here = *(const sockaddr_in*)a;
+    here.sin_addr.s_addr = 0x0100007F;
+    // the search for games uses sockets that are closed right afterwards: too short for a delay
+    if (!g_delay || here.sin_port == __builtin_bswap16(47624)) return oSendTo(s, b, len, f, (sockaddr*)&here, sizeof(here));
+    static unsigned random = 12345;
+    EnterCriticalSection(&g_line);
+    random = random * 1103515245 + 12345;
+    if ((int)((random >> 16) % 100) >= g_loss) {
+        auto p = (Packet*)HeapAlloc(GetProcessHeap(), 0, sizeof(Packet) + len);
+        p->s = s; p->to = here; p->due = GetTickCount() + g_delay + (random >> 8) % (g_delay / 2 + 1); p->size = len; p->flags = f;
+        memcpy(p->data, b, len);
+        Packet** end = &g_packets;
+        while (*end) end = &(*end)->next;
+        p->next = nullptr; *end = p;
+    }
+    LeaveCriticalSection(&g_line);
+    return len;
+}
+
 BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID) {
     if (reason != DLL_PROCESS_ATTACH) return TRUE;
     Several();
+    wchar_t line[32];
+    if (GetEnvironmentVariableW(L"SWGBM_LINE", line, 32)) {
+        g_delay = _wtoi(line);
+        if (const wchar_t* c = wcschr(line, L',')) g_loss = _wtoi(c + 1);
+        InitializeCriticalSection(&g_line);
+        CreateThread(nullptr, 0, Line, nullptr, 0, nullptr);
+    }
+    if (!(oBind = Detour("bind", &hBind, "ws2_32.dll")) || !(oSendTo = Detour("sendto", &hSendTo, "ws2_32.dll"))) return FALSE;
     if (GetEnvironmentVariableW(L"SWGBM_FIRST_START", nullptr, 0)) FirstStart();
     if (GetEnvironmentVariableW(L"SWGBM_AGENT", nullptr, 0)) return TRUE;
     wchar_t name[64];

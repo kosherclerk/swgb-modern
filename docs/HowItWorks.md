@@ -29,6 +29,8 @@ All patches are applied **in memory**. The mod checks the original bytes first a
 
 In a multiplayer game, every PC runs the same simulation, so the mod must not change it. The faster update rate set by `GameFPS` only applies in single player. In network games, the engine's communication layer controls each step, and the 50 ms limit that the mod changes is never reached (`0x61e906` in Clone Campaigns).
 
+The PCs only send each other orders. To notice differences, the engine regularly compares sums over the world of each player and ends the game when they don't match. The mod reads those sums and writes the result to its log, but never changes them. Autosave stays off in network games.
+
 The launcher's *Multiplayer check* turns the program and the data files that affect the simulation into a short code. Two players can compare their codes to see which files are different. Nothing is sent over the network.
 
 ## HD text

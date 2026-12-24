@@ -110,6 +110,7 @@ class Agent:
         self.pid = Agent.pid = int(out)
         kernel.OpenProcess.restype = C.c_void_p
         self._handle = kernel.OpenProcess(0x1F0FFF, 0, self.pid)
+        self.together()
         if not BACKGROUND: return
         name = 'Local\\swgbm-agent-%d' % self.pid
         Agent.memory = mmap.mmap(-1, 4096, name); Agent.window = None
@@ -117,6 +118,14 @@ class Agent:
         kernel.CreateEventW.restype = C.c_void_p
         Agent.ask, Agent.done = (C.c_void_p(kernel.CreateEventW(None, 0, 0, name + n)) for n in ('-ask', '-done'))
         move(*Agent.at)
+
+    def together(self):
+        """the game ends with this script, however that ends: Windows closes the job"""
+        kernel.CreateJobObjectW.restype = C.c_void_p
+        self._job = kernel.CreateJobObjectW(None, None)
+        limits = bytearray(112 if C.sizeof(C.c_void_p) == 4 else 144); struct.pack_into('<I', limits, 16, 0x2000)      # KILL_ON_JOB_CLOSE
+        if not kernel.SetInformationJobObject(C.c_void_p(self._job), 9, (C.c_char * len(limits)).from_buffer(limits), len(limits)) or \
+           not kernel.AssignProcessToJobObject(C.c_void_p(self._job), C.c_void_p(self._handle)): raise RuntimeError('no job for the game: %d' % kernel.GetLastError())
 
     def poll(self):
         code = C.c_ulong(); kernel.GetExitCodeProcess(C.c_void_p(self._handle), C.byref(code))
@@ -317,6 +326,25 @@ def as_version(exe):
     return made
 
 
+def copies(top, ef=False):
+    """makes light copies of the test games in the folder top: Game and, if asked for, EF. Big files are
+    links to the test copies', which nothing writes to; the rest are copies"""
+    top = os.path.abspath(top); mark = os.path.join(top, 'made by run.py')
+    if os.path.exists(top):
+        if not os.path.exists(mark): sys.exit(top + ' is not mine: move it away')
+        shutil.rmtree(top)
+    os.makedirs(top); open(mark, 'w').close()
+    for name, folder in (('Game', os.path.join(ROOT, '..', 'Game')), ('EF', os.path.join(ROOT, '..', '_test_ef', 'Game')))[:2 if ef else 1]:
+        for d, _, files in os.walk(folder):
+            to = os.path.join(top, name, os.path.relpath(d, folder)); os.makedirs(to, exist_ok=True)
+            for f in files:
+                a, b = os.path.join(d, f), os.path.join(to, f)
+                # Expanding Fronts makes wide*.drs anew at every start
+                if os.path.getsize(a) > 1 << 20 and not f.lower().startswith(('wide', 'swgbm')): os.link(a, b)
+                else: shutil.copy2(a, b)
+    return top
+
+
 def running():
     if BESIDE: return False
     out = subprocess.run(['tasklist', '/fo', 'csv', '/nh'], capture_output=True, text=True).stdout.lower()
@@ -432,7 +460,7 @@ class Session:
             move(SW // 2, SH - 4)
             self.start()
             if 'x2' in self.exe and not BESIDE: self.choose_ef()
-            if self.wrapper: self.to_front()
+            if self.wrapper and not BACKGROUND: self.to_front()
             self.wait_log('Renderer: using', 15)
             self.settle(6)
         except BaseException:
@@ -457,7 +485,7 @@ class Session:
 
     def start(self):
         program_ = os.path.join(GAME, as_version(self.exe))
-        self.p = Agent(program_) if BESIDE and not self.wrapper else subprocess.Popen([program_, 'NOSTARTUP'], cwd=GAME)
+        self.p = Agent(program_) if BESIDE and (BACKGROUND or not self.wrapper) else subprocess.Popen([program_, 'NOSTARTUP'], cwd=GAME)
         globals()['_game'] = self.p.pid
 
     def choose_ef(self):

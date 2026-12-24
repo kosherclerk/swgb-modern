@@ -34,7 +34,8 @@ Windows protects `Program Files`. Run the launcher once as administrator, or mov
 
 - LAN and direct IP games need DirectPlay, an optional Windows feature. You can install it on the Fixes tab.
 - If a game goes out of sync, the players' files are different. Click *Multiplayer check...* on the Play tab and compare codes with the other player. It tells you which files don't match.
-- The mod doesn't change the multiplayer simulation, so it is designed to work even if other players don't use it.
+- The mod doesn't change the multiplayer simulation, so it also works when other players don't use it.
+- The log shows how a network game went: when players left, when the game waited for others, and whether the PCs stayed in sync. If they didn't, look for `OUT OF SYNC`. The lines below it show what was different. To compare, you need the logs of both players. Player names aren't written down.
 
 ## Reporting a bug
 

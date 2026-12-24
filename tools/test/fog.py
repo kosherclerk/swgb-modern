@@ -26,6 +26,17 @@ def different(a, b):
     return cells
 
 
+def still(times):
+    """the view once nothing moves in it any more"""
+    pieces, same = view(), 0
+    for _ in range(12):
+        time.sleep(.2); now = view()
+        same = same + 1 if now.data == pieces.data else 0
+        pieces = now
+        if same == times: break
+    return pieces
+
+
 def view(): return grab(0, int(SH * .05), SW, int(SH * .69))
 
 
@@ -42,18 +53,14 @@ with Session(exe=exe, ef={'Resolution Patch Enabled': 1}, dlls=sys.argv[1] if le
         time.sleep(.8)
         for k in keys: key(k, False)
         time.sleep(.2); key(0x72); time.sleep(.3)                                   # F3: paused, nothing else moves
-        pieces, still = view(), 0
-        for _ in range(12):                                                         # a bird was still flying; on a busy PC it can seem to stand still once
-            time.sleep(.2); now = view()
-            still = still + 1 if now.data == pieces.data else 0
-            pieces = now
-            if still == 3: break
+        pieces = still(3)                                                           # a bird was still flying; on a busy PC it can seem to stand still once
         moved += bool(different(before, pieces))
-        key(0x71); time.sleep(.8); key(0x1B); time.sleep(.6)                        # F2 and back: drawn anew
-        cells = different(pieces, view()); worst = max(cells.values(), default=0)
+        key(0x71); time.sleep(.8); key(0x1B); time.sleep(.3)                        # F2 and back: drawn anew
+        s.screen('Game Screen'); anew = still(2)                                    # a busy PC needs a while to get back
+        cells = different(pieces, anew); worst = max(cells.values(), default=0)
         print('move %d: %d differing, at most %d in one place' % (i, sum(cells.values()), worst))
         if worst > 25:                                                              # a single line where two ground tiles meet is hard to see
-            bad.append('move %d: wrong at %s' % (i, sorted(cells, key=cells.get)[-3:])); pieces.save('fog_bad%d.png' % i)
+            bad.append('move %d: wrong at %s' % (i, sorted(cells, key=cells.get)[-3:])); pieces.save('fog_bad%d.png' % i); anew.save('fog_bad%d_anew.png' % i)
         key(0x72); time.sleep(.1)
     if moved < 5: bad.append('the camera did not move')
     checked = [l.split('] ')[1] for l in s.log().splitlines() if 'sprite check:' in l]       # not in builds before 2.0.2

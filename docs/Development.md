@@ -18,11 +18,11 @@ You need:
 
 ```bash
 python tools/test/run.py quick   # under a minute, doesn't need the game
-python tools/test/run.py all     # about 8 minutes, takes over your mouse and screen
+python tools/test/run.py all     # about 15 minutes, takes over your mouse and screen
 python tools/test/run.py changed # quick, plus the game tests for the files you changed
 python tools/test/run.py fog     # only the tests with this word in their name
 python tools/test/run.py failed  # only the tests that failed last time
-python tools/test/run.py ef      # only the Expanding Fronts part, about 4 minutes
+python tools/test/run.py ef      # only the Expanding Fronts part, about 5 minutes
 python tools/test/run.py all --free   # leaves out the tests that need the mouse and screen
 python tools/test/run.py all --version=steam     # the game tests as another version: steam, gog-old or steam-real
 ```
@@ -37,7 +37,30 @@ python tools/test/run.py all --version=steam     # the game tests as another ver
 - partial screen updates compared with full redraws
 - windowed mode, desktop resolution changes and quitting during the intro
 - the 4 GB option, with all memory below 2 GB taken away so that the game really has to use the rest
+- network games between two copies of the game
 - invalid settings, arrow keys, mouse lock and clean shutdown
+
+### Network games
+
+```bash
+python tools/test/multiplayer.py               # every scenario except Expanding Fronts, about 12 minutes
+python tools/test/multiplayer.py line vanished # only these
+```
+
+Two hidden copies of the game play each other on one PC through DirectPlay. They run in `../_test_net`, and their connections never leave the computer. Both players give orders while the test reads the sums that the engine makes of its world in each game and compares them.
+
+| Scenario | What it tests |
+|---|---|
+| `settings` | Every option on against every option off, with a computer player |
+| `unmodded` | A player with the mod against one without it. Needs cnc-ddraw in `../_wrappers/Game_cnc`. |
+| `versions` | The 4 GB copy against the Steam version (stand-in) |
+| `base`, `ef` | The base game and Expanding Fronts |
+| `line` | A slow connection that loses packets |
+| `difference` | One world is changed on purpose, and the test and the log have to notice |
+| `vanished` | One player's game ends without a word |
+| `again` | The game menu, leaving, a second match, then a single-player mission |
+
+Windows has room for one match at a time, so these tests run one after another. They can't replace a game between two PCs: routers, firewalls, the internet and more than two people aren't covered.
 
 ### Fuzzing
 

@@ -49,7 +49,7 @@ ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', 
           ('autosave', game('autosave.py')), ('autosave, base game', game('autosave.py', 'Battlegrounds.exe')),
           ("GOG's old version", game('versions.py', 'gog')), ('Steam version (stand-in)', game('versions.py', 'steam')),
           ('4 GB option', game('fourgb.py')), ('4 GB option, base game', game('fourgb.py', 'Battlegrounds.exe')),
-          ('driver that crashes at the start', game('safestart.py')),
+          ('driver that crashes at the start', game('safestart.py')), ('network games', game('multiplayer.py')),
           ('partial updates', game('partial.py', 'd3d11')), ('partial updates in the other renderers', game('partial.py', 'd3d12', 'vulkan', 'd3d10', 'opengl', 'software')),
           ('renderers and quitting', game('renderers.py'))]
 ef = 'battlegrounds_x2.exe'
@@ -58,7 +58,7 @@ eftests = [('Expanding Fronts: ' + n, game(*a)) for n, a in (
     ('smooth fog', ('fog.py', ef)), ('zoom', ('zoom.py', ef, 0)), ('zoom with HD text', ('zoom.py', ef, 1)), ('zoom and menus', ('dialog.py', ef)), ('battle that starts zoomed out', ('zoomstart.py', ef)),
     ('only the visible part is drawn', ('zoomview.py', ef, 1)),
     ('tooltip while zoomed', ('tooltip.py', ef)), ('technology tree', ('techtree.py', ef, 1)), ('HD text', ('hdtext.py', ef)),
-    ('4 GB option', ('fourgb.py', ef)),
+    ('4 GB option', ('fourgb.py', ef)), ('network game', ('multiplayer.py', 'ef')),
     ('focus and screens', ('screens.py', ef, 1)), ('mouse lock', ('mouse.py', ef)), ('menus without freezes', ('menus.py', ef)), ('autosave', ('autosave.py', ef)), ('first start without a wait', ('start.py', ef)))]
 everything = offline + nogame + ingame + eftests
 
@@ -66,9 +66,9 @@ everything = offline + nogame + ingame + eftests
 NEEDS = [(r'src/launcher/Core/(Installer|CdMusic|GameStart)', 'versions fourgb'), (r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/launcher\.ps1', ''),
          (r'ddraw/text(layer|overlay)', 'hdtext zoom zoomview dialog tooltip techtree'), (r'ddraw/effects', 'fog camera'),
          (r'ddraw/zoom', 'zoom zoomstart zoomview dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'techtree tooltip'),
-         (r'ddraw/patches', 'camera fog zoom zoomview dialog tooltip techtree screens mouse autosave start menus'),
+         (r'ddraw/patches', 'camera fog zoom zoomview dialog tooltip techtree screens mouse autosave start menus multiplayer'), (r'ddraw/netlog', 'multiplayer autosave mouse'), (r'test/(peer|netstate)\.py', 'multiplayer'),
          (r'ddraw/(presenter|backends/)|shaders', 'vkcheck partial renderers safestart'), (r'ddraw/window', 'keys mouse screens window dialog'),
-         (r'ddraw/(audiofix|netfix)|src/dsound/', 'sanitize menus versions'), (r'ddraw/video', 'window'),
+         (r'ddraw/(audiofix|netfix)|src/dsound/', 'sanitize menus versions multiplayer'), (r'ddraw/video', 'window'),
          (r'ddraw/(capture|diag|crash)', 'sanitize renderers'), (r'ddraw/dllmain', 'versions menus start autosave sanitize')]
 
 
@@ -126,7 +126,7 @@ if version:
     if version not in ('steam', 'gog-old', 'steam-real'): sys.exit('no version ' + version)
     if '--single' in sys.argv: sys.exit('--version needs the workers, without --single')
     os.environ['SWGB_VERSION'] = version
-    chosen = games = [t for t in games if t not in eftests and not t[1][1].endswith(('versions.py', 'fourgb.py'))]
+    chosen = games = [t for t in games if t not in eftests and not t[1][1].endswith(('versions.py', 'fourgb.py', 'multiplayer.py'))]
 if '--free' in sys.argv:
     left = [t for t in games if on_screen(t)]; games = [t for t in games if t not in left]
     if left: print('left out, they need the screen: ' + ', '.join(n for n, _ in left))
@@ -141,25 +141,8 @@ if games:                                           # another program's fault ot
 
 
 def slot(n):
-    """a copy of the game folders for one worker: big files are links to the test copies', which
-    nothing writes to; the rest are copies"""
-    top = os.path.abspath(os.path.join(here, '..', '..', '..', '_test_slots', str(n)))
-    mark = os.path.join(top, 'made by run.py')
-    if os.path.exists(top):
-        if not os.path.exists(mark): sys.exit(top + ' is not mine: move it away')
-        shutil.rmtree(top)
-    os.makedirs(top); open(mark, 'w').close()
-    src = os.path.join(here, '..', '..', '..')
-    for name, folder in (('Game', os.path.join(src, 'Game')), ('EF', os.path.join(src, '_test_ef', 'Game'))):
-        if name == 'EF' and not any(t in eftests for t in games): continue
-        for d, _, files in os.walk(folder):
-            to = os.path.join(top, name, os.path.relpath(d, folder)); os.makedirs(to, exist_ok=True)
-            for f in files:
-                a, b = os.path.join(d, f), os.path.join(to, f)
-                # Expanding Fronts makes wide*.drs anew at every start
-                if os.path.getsize(a) > 1 << 20 and not f.lower().startswith(('wide', 'swgbm')): os.link(a, b)
-                else: shutil.copy2(a, b)
-    return top
+    """a copy of the game folders for one worker"""
+    return gamelib.copies(os.path.join(here, '..', '..', '..', '_test_slots', str(n)), any(t in eftests for t in games))
 
 
 def report(name, code, text, t):
@@ -176,9 +159,10 @@ for n, p in runs:
 lock, count = threading.Lock(), len(games)
 
 
-def play(tests, n):
-    """one worker: a slot of its own, or (n = 0) the test copies themselves on the screen"""
-    top = slot(n) if n else slot('screen') if version else None
+def play(tests, n, own=False):
+    """one worker: a slot of its own, or (n = 0) the test copies themselves on the screen;
+    own: the tests have their own copies"""
+    top = None if own else slot(n) if n else slot('screen') if version else None
     while True:
         with lock:
             if not tests: break
@@ -206,8 +190,10 @@ elif games:
         for part, values in ((timed, {}), (first, {}), (last, {'Resolution Patch Enabled': 1})):
             if not part: continue
             if with_ef: gamelib.EfRegistry.set(values)
-            back, front = [t for t in part if not on_screen(t)], [t for t in part if on_screen(t)]
-            workers = [threading.Thread(target=play, args=(back, n + 1)) for n in range(min(WORKERS, len(back)))] + ([threading.Thread(target=play, args=(front, 0))] if front else [])
+            # Windows has room for one network game at a time, so these come one after another
+            net = [t for t in part if t[1][1].endswith('multiplayer.py')]
+            back, front = [t for t in part if not on_screen(t) and t not in net], [t for t in part if on_screen(t)]
+            workers = [threading.Thread(target=play, args=(back, n + 1)) for n in range(min(WORKERS, len(back)))] + ([threading.Thread(target=play, args=(net, WORKERS + 1, True))] if net else []) + ([threading.Thread(target=play, args=(front, 0))] if front else [])
             if version == 'steam-real':                 # its programs allow one game at a time
                 if back: play(back, 1)
                 if front: play(front, 0)

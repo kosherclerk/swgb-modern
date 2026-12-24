@@ -1,0 +1,274 @@
+"""Network games on this PC: two hidden copies of the game play each other through DirectPlay.
+Their connections stay on this computer (agent.cpp). Both players give orders, and the sums that
+the engine makes of its world are compared: every PC has to compute exactly the same game.
+usage: multiplayer.py [scenario ...] [--dlls=folder with an older build]      without a name: all but ef"""
+import glob
+import json
+import msvcrt
+import os
+import re
+import sys
+import time
+import random
+import winreg
+os.environ['SWGB_BACKGROUND'] = '1'
+import gamelib
+import netstate
+from peer import Peer
+
+ALL = dict(Enhancements__HDText=1, Enhancements__SmoothFog=1, Zoom__Enabled=1, Fixes__GameFPS=120, Fixes__AutoSaveMinutes='0.1')
+FEW = {'Fixes__GameFPS': 0, 'Display__Renderer': 'software', 'Display__GameWidth': 1024, 'Display__GameHeight': 768, 'Fixes__FastNetworkCheck': 0,
+       'Fixes__PauseOnFocusLoss': 0, 'Display__LockCursor': 0}
+HOME = os.path.join(gamelib.ROOT, '..', '_test_net')
+DLLS = next((os.path.abspath(a[7:]) for a in sys.argv if a.startswith('--dlls=')), None)
+bad = []
+
+
+def check(what, ok, more=''):
+    print(('  ok    ' if ok else '  WRONG ') + what + ('' if ok else ': %s' % (more,)), flush=True)
+    if not ok: bad.append(what)
+
+
+class Lan:
+    """The connection that each game proposes in its menu: the local network. The setting is
+    the player's, so it is put back afterwards, or by the next run if this one gets killed."""
+    KEY = r'Software\LucasArts Entertainment Company LLC\Star Wars Galactic Battlegrounds%s\1.0'
+    GAMES = '', ': Clone Campaigns', ': Expanding Fronts'
+    NAMES = 'Default SWGB Multiplayer Service', 'MP Game Speed'
+    KEPT = os.path.join(gamelib.OUT, 'net_settings.json')
+
+    @classmethod
+    def write(cls, game, name, old):
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, cls.KEY % game, 0, winreg.KEY_ALL_ACCESS) as k:
+            if old: winreg.SetValueEx(k, name, 0, old[1], old[0])
+            else:
+                try: winreg.DeleteValue(k, name)
+                except FileNotFoundError: pass
+
+    @classmethod
+    def read(cls, game, name):
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, cls.KEY % game) as k: return winreg.QueryValueEx(k, name)
+        except FileNotFoundError: return None
+
+    def __enter__(self):
+        self.restore()
+        with open(self.KEPT, 'w') as f: json.dump([(g, n, self.read(g, n)) for g in self.GAMES for n in self.NAMES], f)
+        for g in self.GAMES: self.write(g, self.NAMES[0], ('Local (LAN) TCP/IP Connection', winreg.REG_SZ))
+
+    def __exit__(self, *exc): self.restore()
+
+    def restore(self):
+        if not os.path.exists(self.KEPT): return
+        with open(self.KEPT) as f: old = json.load(f)
+        for g, n, v in old: self.write(g, n, v)
+        os.remove(self.KEPT)
+
+
+class Match:
+    """a creates the game, b joins"""
+    def __init__(self, a={}, b={}, exe=('battlegrounds_x1.exe',) * 2, folder='Game', line=None):
+        env = {'SWGBM_LINE': line} if line else {}
+        # with a saved network game there is one more button in the menu
+        for f in glob.glob(os.path.join(HOME, '[12]', folder, 'SaveGame', 'Multi', '*.ms1')): os.remove(f)
+        self.a, self.b = (Peer(os.path.join(HOME, str(i + 1), folder), i, exe=exe[i], env=env, dlls=DLLS, **s) for i, s in enumerate((a, b)))
+        self.both = self.a, self.b
+
+    def __enter__(self):
+        try:
+            for p in self.both: p.answer()
+        except BaseException: self.__exit__(); raise
+        return self
+
+    def __exit__(self, *exc):
+        for p in self.both: p.__exit__()
+
+    def room(self):
+        """from the main menu into the same room"""
+        a, b = self.both
+        for p in self.both:
+            p("n.wait('Main Menu', 10)"); p('s.menu(292, 413)')
+            if p("n.wait('Main Menu / PlayerName Dialog', 1)"): p("(s.menu(422, 299), text('TEST'), s.menu(324, 353), n.wait('Main Menu', 3), s.menu(292, 413))")
+        time.sleep(1.5)
+        for _ in range(4):                                     # a click right after the menu appeared can be lost
+            a('(s.menu(292, 413), time.sleep(1), s.menu(516, 453))')
+            if a("n.wait('MP Setup Screen', 6)"): break
+        else: raise RuntimeError('no game was created: ' + a('n.screen()'))
+        for _ in range(15):                                    # its list of games is filled every few seconds
+            b('(s.menu(560, 236), s.menu(603, 403))')
+            if b("n.wait('MP Setup Screen', 2)"): break
+        else: raise RuntimeError('the game was not found: ' + b('n.screen()'))
+        time.sleep(1.5)
+
+    def start(self, computers=1):
+        a, b = self.both
+        for c in range(computers):                             # open -> computer
+            a('s.menu(41, %d)' % (143 + 24 * c)); time.sleep(.5); a('s.menu(70, %d)' % (168 + 24 * c)); time.sleep(.4)
+        a('s.menu(772, 269)'); time.sleep(.5); a('s.menu(620, 337)'); time.sleep(.4)      # speed: fast
+        for p in (b, a): p('s.menu(88, 517)')                  # ready
+        time.sleep(1.5); a('s.menu(118, 568)')
+        for p in self.both:
+            if not p("n.wait('Game Screen', 40)"): raise RuntimeError('the battle did not start: ' + p('n.screen()'))
+        for p in self.both: p('n.often()')
+        self.before = [p('n.state()')['bad_turn'] for p in self.both]      # anything, until there is a difference
+
+    def play(self, seconds, also=None):
+        """both players choose units and send them somewhere"""
+        random.seed(1); end = time.time() + seconds; n = 0; self.turns = {}; self.wrong = []
+        while time.time() < end:
+            for i, p in enumerate(self.both):
+                p.send('(move(500, 250), _button(2), move(3300, 1450), _button(4), move(%d, %d), _button(8), _button(16))' % (random.randint(300, 3500), random.randint(150, 1500)))
+            for p in self.both: p.answer()
+            if also: also(n)
+            n += 1; time.sleep(.6); self.look()
+
+    def look(self):
+        states = [p('n.state()') for p in self.both]
+        if None in states: return
+        turns, wrong = netstate.compare(states)
+        for t in turns: self.turns[t] = 1
+        self.wrong += [w for w in wrong if w not in self.wrong]
+        self.states = states
+
+    def same(self, least):
+        check('the same world on both PCs, compared %d times' % len(self.turns), not self.wrong and len(self.turns) >= least, self.wrong[:6])
+        check('the engine agrees', all(s['good'] and s['bad_turn'] == b for s, b in zip(self.states, self.before)), self.states)
+
+    def log(self, i): return '\n'.join(l.split('] ', 1)[-1] for l in self.both[i]('s.log()').splitlines())
+
+
+def settings():
+    """one player with everything on, the other with nothing"""
+    with Match(ALL, FEW) as m:
+        m.room(); m.start()
+
+        def also(n):
+            m.a('wheel(%d)' % (-1 if n % 8 < 4 else 1))
+            m.a('key(%d)' % (0x25 + n % 4))
+            if n == 6: m.a("grab().save('net_a.png')"); m.b("grab().save('net_b.png')")
+        m.play(30, also); m.same(10)
+        check('the mouse is locked to the game', m.a("struct.unpack_from('<5i', Agent.memory, 12)")[4])
+        for i in (0, 1):
+            check('started, in the log', 'network game: started, this is player %d; 2 people, 1 computer players' % (i + 1) in m.log(i), m.log(i)[-900:])
+        check('no autosave in a network game', not re.search(r'^autosave \d', m.log(0), re.M))
+
+
+def unmodded():
+    """one player with the mod, the other with another ddraw.dll and the game as it was made"""
+    other = os.path.join(gamelib.ROOT, '..', '_wrappers', 'Game_cnc')
+    if not os.path.exists(os.path.join(other, 'ddraw.dll')): print('  left out: no ' + other); return
+    with Match(ALL, dict(wrapper=other, wrapper_ini={'renderer': 'gdi'})) as m:
+        m.room(); m.start(); m.play(30); m.same(10)
+
+
+def versions():
+    """the 4 GB copy of one player, the Steam version of the other"""
+    names = []
+    for i in (1, 2):
+        os.environ['SWGB_GAME'] = gamelib.GAME = os.path.join(HOME, str(i), 'Game')
+        if i == 1: names.append(gamelib.launched('battlegrounds_x1.exe', '4gb'))
+        else:
+            gamelib.standin(os.path.join(gamelib.GAME, 'battlegrounds_x1.exe'), os.path.join(gamelib.GAME, 'steamlike_x1.exe'))
+            names.append('steamlike_x1.exe')
+    print('  ' + ' and '.join(names))
+    with Match(ALL, exe=names) as m: m.room(); m.start(); m.play(28); m.same(7)
+
+
+def base():
+    with Match(ALL, FEW, exe=('Battlegrounds.exe',) * 2) as m: m.room(); m.start(); m.play(28); m.same(7)
+
+
+def ef():
+    gamelib.EfRegistry.set({}) if not os.environ.get('SWGB_EF_HELD') else None
+    held, os.environ['SWGB_EF_HELD'] = os.environ.get('SWGB_EF_HELD'), '1'
+    try:
+        with Match(ALL, FEW, exe=('battlegrounds_x2.exe',) * 2, folder='EF') as m: m.room(); m.start(); m.play(30); m.same(10)
+    finally:
+        if not held: del os.environ['SWGB_EF_HELD']; gamelib.EfRegistry.restore()
+
+
+def line():
+    """a bad line: 150 to 225 ms each way, and 3 of 100 packets get lost"""
+    with Match(ALL, FEW, line='150,3') as m:
+        m.room(); m.start(); m.play(45); m.same(8)
+
+
+def difference():
+    """does this test, and the mod's log, notice when the worlds are not the same?"""
+    with Match() as m:
+        m.room(); m.start(0); m.play(12); m.same(3)
+        m.b('n.plant()'); m.play(15)
+        check('the test notices', m.wrong)
+        for i in (0, 1):
+            log = m.log(i)
+            check('the log of player %d says so, and what' % (i + 1), 'network game: OUT OF SYNC at turn' in log and re.search(r'  different: (world|players \d)', log), log[-1500:])
+
+
+def vanished():
+    """the game of one player ends without a word"""
+    with Match(ALL) as m:
+        m.room(); m.start(); m.play(6); m.b('s.p.kill()'); at = m.a('n.state()')['turn']
+        # the players are asked what to do: go on. That happens when DirectPlay gives the other one up
+        gone, voted = time.time(), False
+        while time.time() < gone + 150:
+            if not voted and m.a('n.screen()').endswith('Vote System Dialog'): time.sleep(1); m.a('click(2010, 1218)'); voted = True
+            if m.a('n.state()')['turn'] > at + 6: print('  went on after %.0f s' % (time.time() - gone)); break
+            time.sleep(1)
+        else: check('the battle goes on without them', False, m.a('n.screen()'))
+        check('the mouse is locked again', m.a("(time.sleep(.5), struct.unpack_from('<5i', Agent.memory, 12))[1]")[4])
+        log = m.log(0)
+        for text in ('waiting for the other players at turn', 'player 2 changed from 2', 'went on after'): check('in the log: ' + text, text in log, log[-1500:])
+
+
+def leave(p):
+    """from a battle to the main menu"""
+    end, last = time.time() + 60, None
+    while time.time() < end:
+        now, before = p('n.screen()'), last; last = now
+        if now == 'Main Menu': return True
+        do = {'Game Screen': 'key(0x79)', 'Game Screen / Menu Dialog': "s.pause_menu('quit')", 'Game Screen / QuitGameDialog': 'click(1731, 1137)',
+              'Achievements Screen': 's.menu(709, 515)'}.get(now)
+        if now == before == 'Game Screen / Menu Dialog': do = 'click(1936, 906)'      # after a won battle the menu is shorter
+        if do: p(do)
+        time.sleep(.7)
+    print('  stuck at ' + p('n.screen()')); return False
+
+
+def again():
+    """a player opens the menu, leaves, plays another network game, and then alone"""
+    with Match(ALL) as m:
+        for n in (1, 2):
+            m.room(); m.start(0); m.play(5); m.same(1)
+            check('the mouse is locked to the game of both players', all(p("struct.unpack_from('<5i', Agent.memory, 12)")[4] for p in m.both))
+            # the second time by switching to another program (WM_ACTIVATEAPP), which opens the menu as well
+            m.a('key(0x79)' if n == 1 else '(Agent.post(Agent.main(), 0x1C, 0, 0), time.sleep(.5), Agent.post(Agent.main(), 0x1C, 1, 0))')
+            time.sleep(1); at = m.b('n.state()')['turn']; time.sleep(4)
+            check('the menu of one player does not stop the battle' + (', opened by switching away' if n == 2 else ''), m.a('n.screen()') == 'Game Screen / Menu Dialog' and m.b('n.state()')['turn'] > at + 2, (m.a('n.screen()'), at))
+            check('both players are back in the main menu', leave(m.a) and leave(m.b))
+            check('the end is in the log', m.log(0).count('network game: over at turn') == n, [l for l in m.log(0).splitlines() if 'network game' in l])
+        check('nobody waited for a player who had left', 'waiting for' not in m.log(1), [l for l in m.log(1).splitlines() if 'network game' in l])
+        m.a('s.campaign()'); time.sleep(9)
+        check('autosave works again when playing alone', re.search(r'^autosave \d', m.log(0), re.M), m.log(0)[-600:])
+
+
+SCENARIOS = {f.__name__: f for f in (settings, unmodded, versions, base, line, difference, vanished, again, ef)}
+
+
+if __name__ == '__main__':
+    chosen = [a for a in sys.argv[1:] if a in SCENARIOS] or [n for n in SCENARIOS if n != 'ef']
+    gamelib.Agent.build()                                      # once, not by both players
+    # DirectPlay has one door per PC: one match at a time
+    os.makedirs(HOME, exist_ok=True)
+    with open(os.path.join(HOME, 'lock'), 'w') as door:
+        while True:
+            try: msvcrt.locking(door.fileno(), msvcrt.LK_NBLCK, 1); break
+            except OSError: time.sleep(1)
+        for i in (1, 2): gamelib.copies(os.path.join(HOME, str(i)), 'ef' in chosen)
+        with Lan():
+            for name in chosen:
+                t = time.time(); print(name, flush=True)
+                try: SCENARIOS[name]()
+                except RuntimeError as e: check(name, False, e)
+                print('  %.0f s' % (time.time() - t), flush=True)
+    print('\n'.join(bad) if bad else 'ok')
+    sys.exit(1 if bad else 0)

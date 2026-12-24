@@ -11,7 +11,7 @@ disassembly. When a comment explains one, keep it: nothing else records it.
 - `python tools/test/run.py quick` takes under a minute and needs no game.
 - `python tools/test/run.py changed` adds the game tests for the changed files;
   `run.py <name>` runs one, `run.py failed` repeats the last failures.
-- `python tools/test/run.py all` takes about 8 minutes, with several games at once.
+- `python tools/test/run.py all` takes about 15 minutes, with several games at once.
   Some of them take over the mouse and screen: say so before starting it, or add
   `--free` to leave those out. The hidden ones run through `tools/test/agent.cpp`.
 
@@ -41,7 +41,8 @@ disassembly. When a comment explains one, keep it: nothing else records it.
   a real installation that they play; reading it is fine, changing it is not.
 - Tests stop when a game is already running. It is the user's, so leave it open.
 - Multiplayer runs the same simulation on every PC. A change to its steps breaks
-  network games, even if single player looks right.
+  network games, even if single player looks right. `tools/test/multiplayer.py`
+  plays two copies against each other on this PC and compares their worlds.
 - The repository is public. Keep user names, local user paths and e-mail
   addresses out of files, commits and release notes.
 - Commit locally when work is done. Push or release only when the user asks,
