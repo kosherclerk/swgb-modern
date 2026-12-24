@@ -17,7 +17,7 @@ public static class GameStart
         LauncherLog.Write((steam ? "Steam version\n" : "") + GameProcess.Facts(program));
         Process game;
         try { game = Run(program, steam); }
-        catch (Win32Exception e) when (e.NativeErrorCode == NeedsAdministrator && program == exePath)
+        catch (Win32Exception e) when (OperatingSystem.IsWindows() && e.NativeErrorCode == NeedsAdministrator && program == exePath)
         {
             // "Run as administrator" in the program's properties, an old piece of advice for this
             // game. The game does not need it, and Windows ties it to the original's name.
@@ -30,6 +30,7 @@ public static class GameStart
 
     private static Process Run(string program, bool steam)
     {
+        if (!OperatingSystem.IsWindows()) return RunOnLinux(program);
         var start = new ProcessStartInfo(program)
         {
             WorkingDirectory = Path.GetDirectoryName(program)!,
@@ -40,5 +41,21 @@ public static class GameStart
         };
         if (steam) Steam.Name(start);
         return Process.Start(start) ?? throw new InvalidOperationException(T("Windows did not start the program."));
+    }
+
+    private static Process RunOnLinux(string program)
+    {
+        var log = Path.Combine(LogFolder.Of(Path.GetDirectoryName(program)!), "wine.log");
+        ProcessStartInfo start;
+        if (Steam.Command is { } command)       // Steam started the launcher in place of the game: its Proton runs the program
+            start = Wine.Command(log, command.Before[0], [.. command.Before.Skip(1), program, "NOSTARTUP"]);
+        else
+        {
+            var wine = Wine.Program ?? throw new InvalidOperationException(T("Wine wasn't found. Install it with your package manager."));
+            if (!Wine.PrefixMade) Wine.MakePrefix();
+            start = Wine.Command(log, wine, [program, "NOSTARTUP"]);
+        }
+        start.WorkingDirectory = Path.GetDirectoryName(program)!;
+        return Process.Start(start) ?? throw new InvalidOperationException(T("The game did not start."));
     }
 }

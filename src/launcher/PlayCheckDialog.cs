@@ -1,7 +1,9 @@
 using System.IO;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
 using SWGBModern.Core;
 
 namespace SWGBModern;
@@ -10,7 +12,7 @@ public partial class MainWindow
 {
     private bool _checkingFiles;
 
-    private async void PlayCheck_Click(object sender, RoutedEventArgs e)
+    private async void PlayCheck_Click(object? sender, RoutedEventArgs e)
     {
         if (_checkingFiles || _vm.SelectedGame is not { } game) return;
         _checkingFiles = true;
@@ -19,33 +21,27 @@ public partial class MainWindow
         {
             var mine = await Task.Run(() => PlayCheck.Of(game.Dir, game.Variant));
             _vm.Status = "";
-            new PlayCheckDialog(this, game.Name, mine, _vm.DirectPlayMissing).ShowDialog();
+            await new PlayCheckDialog(game.Name, mine, _vm.DirectPlayMissing).ShowDialog(this);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _vm.Status = ""; FileError(T("Could not read the game files"), ex); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _vm.Status = ""; await FileError(T("Could not read the game files"), ex); }
         finally { _checkingFiles = false; }
     }
 }
 
 /// <summary>Compares the game with another player's before a network game: each sends the other a code.</summary>
-public sealed class PlayCheckDialog : Window
+public sealed class PlayCheckDialog : LauncherDialog
 {
-    public PlayCheckDialog(Window? owner, string name, PlayCheck mine, bool noDirectPlay)
+    public PlayCheckDialog(string name, PlayCheck mine, bool noDirectPlay) : base(F($"Multiplayer check: {name}"), 640)
     {
-        static Brush Of(string key) => (Brush)Application.Current.FindResource(key);
-        Title = F($"Multiplayer check: {name}"); Width = 640; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize;
-        Background = Of("Bg"); Foreground = Of("Text"); FontSize = 13;
-        if (owner != null) { Owner = owner; FontFamily = owner.FontFamily; WindowStartupLocation = WindowStartupLocation.CenterOwner; }
-        TextBlock Line(string s, string brush = "Text", double above = 0) => new() { Text = s, TextWrapping = TextWrapping.Wrap, Foreground = Of(brush), Margin = new Thickness(0, above, 0, 0) };
-
         var p = new StackPanel { Margin = new Thickness(18) };
         p.Children.Add(Line(T("A multiplayer game goes out of sync if the players' game files are different. To check before you play, send your code to the other player and paste theirs below."), "Muted"));
         p.Children.Add(Line(T("Your code"), above: 14));
         var own = new TextBox { Text = mine.ToString(), IsReadOnly = true };
         var copy = new Button { Content = T("Copy"), Margin = new Thickness(8, 0, 0, 0) };
-        copy.Click += (_, _) =>
+        copy.Click += async (_, _) =>
         {
-            try { Clipboard.SetText(own.Text); copy.Content = T("Copied"); }
-            catch (System.Runtime.InteropServices.COMException) { own.Focus(); own.SelectAll(); }     // another program holds the clipboard
+            try { await Clipboard!.SetTextAsync(own.Text); copy.Content = T("Copied"); }
+            catch (Exception ex) { LauncherLog.Write("clipboard: " + ex.Message); own.Focus(); own.SelectAll(); }     // another program holds the clipboard
         };
         var row = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
         DockPanel.SetDock(copy, Dock.Right);
@@ -59,7 +55,7 @@ public sealed class PlayCheckDialog : Window
         theirs.TextChanged += (_, _) =>
         {
             result.Children.Clear();
-            var other = PlayCheck.Read(theirs.Text, out var problem);
+            var other = PlayCheck.Read(theirs.Text ?? "", out var problem);
             if (problem != null) result.Children.Add(Line(problem, "Accent"));
             if (other == null) return;
             var differences = mine.Differences(other);
@@ -69,7 +65,7 @@ public sealed class PlayCheckDialog : Window
         };
         if (noDirectPlay) p.Children.Add(Line(T("DirectPlay isn't installed on this PC. LAN and IP games need it. You can enable it on the Fixes tab."), "Accent"));
         p.Children.Add(Line(T("With more than two players, compare each player's code with yours. The code contains no personal information. Only the check needs SWGB Modern: players without it can still join."), "Muted", 10));
-        var close = new Button { Content = T("Close"), IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+        var close = Row(Button(T("Close"), Close));
         p.Children.Add(close);
         Content = p;
     }

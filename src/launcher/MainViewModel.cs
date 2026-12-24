@@ -119,7 +119,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
     public ObservableCollection<Choice> ZoomInChoices { get; } = [new("100", T("100% (no zoom in)")), new("125", T("Up to 125%")), new("150", T("Up to 150%")), new("200", T("Up to 200%"))];
-    public string ZoomIn { get; set { if (Set(ref field, value)) On(nameof(ZoomEnabled)); } } = "100";
+    public string ZoomIn { get; set { if (Set(ref field, value ?? field)) On(nameof(ZoomEnabled)); } } = "100";
     public bool ZoomSnap { get; set => Set(ref field, value); } = true;
     // The interface is as large as the scale says, the battlefield is drawn at the
     // monitor's own resolution: the mod's zoom, starting zoomed out by the scale.
@@ -172,7 +172,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         var (w, h) = EffectiveResolution();
         var s = $"game: {SelectedGame?.Name}, {SelectedGame?.ExePath}\r\ninstallations: {string.Join("; ", Installs)}\r\nstate: {(IsInstalled ? "installed" : "not installed")}, 4 GB {LargeAddressAware}\r\n" +
-                $"game size: {w}x{h} ({ResolutionMode}), monitors: {string.Join("; ", SystemInfo.Monitors().Select(m => $"{m.W}x{m.H} at {m.Hz} Hz{(m.Primary ? " (primary)" : "")}"))}\r\nlanguage: {Lang.Current}, Windows {System.Globalization.CultureInfo.InstalledUICulture.Name}";
+                $"game size: {w}x{h} ({ResolutionMode}), monitors: {string.Join("; ", SystemInfo.Monitors().Select(m => $"{m.W}x{m.H} at {m.Hz} Hz{(m.Primary ? " (primary)" : "")}"))}\r\nlanguage: {Lang.Current}, system {System.Globalization.CultureInfo.InstalledUICulture.Name}";
         return IsExpandingFronts && ActiveDir is { } dir ? s + "\r\nExpanding Fronts: " + new EfSettings(dir).Describe() : s;
     }
 
@@ -231,7 +231,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (GameDir == null || !File.Exists(IniPath)) return;
         var copy = Path.Combine(dir, Installer.IniName);
         File.Copy(IniPath, copy, true);
-        var ini = new IniFile(copy); Directory.CreateDirectory(LogFolder.Of(GameDir)); ini.Set("Debug", "LogFolder", LogFolder.Of(GameDir)); ini.Save();     // one folder for all logs
+        var ini = new IniFile(copy); Directory.CreateDirectory(LogFolder.Of(GameDir)); ini.Set("Debug", "LogFolder", OperatingSystem.IsWindows() ? LogFolder.Of(GameDir) : Wine.PathOf(LogFolder.Of(GameDir))); ini.Save();     // one folder for all logs
     }
     public bool IsExpandingFronts => SelectedGame?.Variant == GameVariant.ExpandingFronts;
     private string _status = "";
@@ -251,18 +251,18 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public void DirectPlayChanged() { On(nameof(DirectPlayText)); On(nameof(DirectPlayMissing)); }
 
     // display
-    public string Renderer { get; set => Set(ref field, value); } = "auto";
-    public string Mode { get; set => Set(ref field, value); } = "borderless";
-    public string ScaleMode { get; set => Set(ref field, value); } = "aspect";
-    public string Filter { get; set => Set(ref field, value); } = "nearest";
+    public string Renderer { get; set => Set(ref field, value ?? field); } = "auto";
+    public string Mode { get; set => Set(ref field, value ?? field); } = "borderless";
+    public string ScaleMode { get; set => Set(ref field, value ?? field); } = "aspect";
+    public string Filter { get; set => Set(ref field, value ?? field); } = "nearest";
     public bool VSync { get; set => Set(ref field, value); } = true;
     public bool PauseOnFocusLoss { get; set => Set(ref field, value); } = true;
     public bool LockCursor { get; set => Set(ref field, value); } = true;
     public int MaxFps { get; set => Set(ref field, value); }
-    public string ResolutionMode { get; set { Set(ref field, value); On(nameof(IsCustomResolution)); On(nameof(IsScaledResolution)); } } = "auto";
+    public string ResolutionMode { get; set { Set(ref field, value ?? field); On(nameof(IsCustomResolution)); On(nameof(IsScaledResolution)); } } = "auto";
     public bool IsCustomResolution => ResolutionMode == "custom";
     public bool IsScaledResolution => ResolutionMode == "auto";
-    public string NativeRes { get; set { if (Set(ref field, value)) { On(nameof(IsCustomNative)); RebuildScales(); } } } = "";
+    public string NativeRes { get; set { if (Set(ref field, value ?? field)) { On(nameof(IsCustomNative)); RebuildScales(); } } } = "";
     public bool IsCustomNative => NativeRes == "custom";
     private int _nativeW = 3840, _nativeH = 2160;
     public int NativeW { get => _nativeW; set { if (Set(ref _nativeW, value)) RebuildScales(); } }
@@ -286,9 +286,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
     public int CustomWidth { get; set => Set(ref field, value); } = 1920;
     public int CustomHeight { get; set => Set(ref field, value); } = 1080;
-    public string PanelStyle { get; set => Set(ref field, value); } = "stretch";
+    public string PanelStyle { get; set => Set(ref field, value ?? field); } = "stretch";
     public ObservableCollection<Choice> ZoomChoices { get; } = [new("100", T("100% (no zoom out)")), new("85", T("Up to 85%")), new("70", T("Up to 70%")), new("60", T("Up to 60% (uses the most CPU)"))];
-    public string ZoomOut { get; set { if (Set(ref field, value)) On(nameof(ZoomEnabled)); } } = "100";
+    public string ZoomOut { get; set { if (Set(ref field, value ?? field)) On(nameof(ZoomEnabled)); } } = "100";
 
     public (int W, int H) EffectiveResolution()
     {
@@ -314,12 +314,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int GameFps { get; set => Set(ref field, value); } = 60;
     public int MinimapMs { get; set => Set(ref field, value); } = 100;
     public ObservableCollection<Choice> AutoSaveChoices { get; } = [new("0", T("Off")), new("3", T("Every 3 minutes")), new("5", T("Every 5 minutes")), new("10", T("Every 10 minutes")), new("20", T("Every 20 minutes"))];
-    public string AutoSave { get; set => Set(ref field, value); } = "0";
+    public string AutoSave { get; set => Set(ref field, value ?? field); } = "0";
     private int _saveBackups = 5;
     /// <summary>Another number set by hand stays.</summary>
     public bool KeepSaves { get => _saveBackups > 0; set => Set(ref _saveBackups, value ? 5 : 0); }
     public List<Choice> Languages { get; } = [.. Lang.All.Select(l => new Choice(l.Code, l.Name))];
-    public string Language { get => Lang.Current; set { if (value != Lang.Current) { Prefs.Language = value; Lang.Use(value); } } }
+    public string Language { get => Lang.Current; set { if (value != null && value != Lang.Current) { Prefs.Language = value; Lang.Use(value); } } }
     public bool IdleCpu { get; set => Set(ref field, value); } = true;
     public bool IsolateVolume { get; set => Set(ref field, value); } = true;
     public bool CrashDumps { get; set => Set(ref field, value); } = true;
@@ -368,7 +368,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     // audio
     public bool AudioEnabled { get; set => Set(ref field, value); } = true;
     public bool Limiter { get; set => Set(ref field, value); } = true;
-    public string Resampler { get; set => Set(ref field, value); } = "sinc";
+    public string Resampler { get; set => Set(ref field, value ?? field); } = "sinc";
     public int Volume { get; set => Set(ref field, value); } = 100;
     public int Latency { get; set => Set(ref field, value); } = 20;
 

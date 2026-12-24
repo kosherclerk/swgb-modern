@@ -22,7 +22,7 @@ if (args.Length == 2 && args[0] == "play")       // what Play does after its que
 {
     if (Installer.IsSteam(args[1])) Console.WriteLine($"Steam ready: {Steam.Ready()}");
     using var started = GameStart.Start(args[1], false);
-    Console.WriteLine($"{started.ProcessName}: {await GameProcess.WaitForWindow(started, TimeSpan.FromSeconds(25))}");
+    Console.WriteLine($"{started.ProcessName}: {await GameProcess.WaitForWindow(started, args[1], TimeSpan.FromSeconds(25))}");
     await Task.Delay(1500); if (!started.HasExited) started.Kill(); return 0;
 }
 if (args.Length >= 2 && args[0] == "program")      // prints what the launcher starts instead of a program; for versions.py
@@ -39,6 +39,7 @@ if (args.Length == 3)
     Console.WriteLine($"created {made.Dir} in {t.Elapsed.TotalSeconds:0.0} s, rules {GenieFiles.RulesCode(made.Dir, made.Runs)}, original {GenieFiles.RulesCode(args[0], GameVariant.CloneCampaigns)}");
     Check("the original folder is unchanged", Snapshot(args[0]) == before);
     return bad;
+
 }
 
 var root = Path.Combine(Path.GetTempPath(), "swgbm-mods-" + Guid.NewGuid().ToString("N")[..8]);
@@ -366,7 +367,7 @@ try
     using (var stuck = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(stuckExe, "/q /c for /l %i in (0,0,1) do @rem") { CreateNoWindow = true, UseShellExecute = false })!)
         try
         {
-            Check("no window is noticed", await GameProcess.WaitForWindow(stuck, TimeSpan.FromSeconds(1)) == StartResult.NoWindow);
+            Check("no window is noticed", await GameProcess.WaitForWindow(stuck, stuckExe, TimeSpan.FromSeconds(1)) == StartResult.NoWindow);
             using (var again = GameProcess.Running(P("Stuck", "battlegrounds_x1.exe"))) Check("found as the running game", again?.Id == stuck.Id);
             Check("another game is not", GameProcess.Running(P("Other", "battlegrounds_x1.exe")) == null);
             var report = GameProcess.Report(stuck); Console.WriteLine("      " + report.ReplaceLineEndings("\n      "));
@@ -377,7 +378,28 @@ try
         }
         finally { stuck.Kill(); stuck.WaitForExit(); }
     using (var ends = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(stuckExe, "/c exit 5") { CreateNoWindow = true, UseShellExecute = false })!)
-        Check("a program that ends is noticed", await GameProcess.WaitForWindow(ends, TimeSpan.FromSeconds(10)) == StartResult.Ended && ends.ExitCode == 5);
+        Check("a program that ends is noticed", await GameProcess.WaitForWindow(ends, stuckExe, TimeSpan.FromSeconds(10)) == StartResult.Ended && ends.ExitCode == 5);
+    // the texts of a DLL, read from the file, against what Windows itself says
+    foreach (var (dll, ids) in new[] { (Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "en-US", "winmm.dll.mui"), Enumerable.Range(0, 3000)),
+                 ("../Game/language.dll", Enumerable.Range(1000, 40000)), ("../Game/language_x1.dll", Enumerable.Range(1000, 40000)), ("../_test_ef/Game/language_x2.dll", Enumerable.Range(1000, 40000)), ("../_test_ef/Game/efpatch.dll", Enumerable.Range(1, 65000)) })
+    {
+        if (!File.Exists(dll)) { Console.WriteLine($"      not on this PC: {dll}"); continue; }
+        var module = LoadLibraryExW(Path.GetFullPath(dll), 0, 0x22); var table = new StringTable(File.ReadAllBytes(dll));
+        int same = 0, other = 0; var to = new char[8192];
+        foreach (var id in ids) { int n = LoadStringW(module, (uint)id, to, to.Length); if (n == 0 && string.IsNullOrEmpty(table.Text(id))) continue; if (new string(to, 0, n) == table.Text(id)) same++; else other++; }
+        FreeLibrary(module);
+        Check($"texts of {Path.GetFileName(dll)}: {same} the same, {other} not", other == 0 && same > 0);
+    }
+    Check("a file without texts has none", new StringTable(new byte[300]).Text(1) == null && new StringTable([]).Text(1) == null);
+
+    // what is only used on Linux, as far as it can be tried here
+    string[] reg = ["WINE REGISTRY Version 2", @"[Software\\EF: X\\Configurator\\Sub] 1", "\"Window Mode\"=dword:00000007", @"[Software\\EF: X\\Configurator] 1734", "#time=1", "\"Name\"=\"text\"", "\"Window Mode\"=dword:0000001f", "", "[Other]", "\"Fps\"=dword:00000001"];
+    Check("Wine's registry file", Wine.Number(reg, @"Software\EF: X\Configurator", "Window Mode") == 31 && Wine.Number(reg, @"Software\EF: X\Configurator", "Fps") == null && Wine.Number(reg, @"Software\EF: X", "Window Mode") == null);
+    string[] programs = ["/home/a/Game/battlegrounds_x1.4gb.exe", "/home/a/Game/battlegrounds_x1.exe"];
+    Check("the game's process under Wine", GameProcess.IsGame("Z:\\home\\a\\Game\\battlegrounds_x1.exe\0NOSTARTUP\0", null, programs) && GameProcess.IsGame("/usr/bin/wine\0/home/a/Game/battlegrounds_x1.4gb.exe\0NOSTARTUP\0", null, programs)
+        && !GameProcess.IsGame("Z:\\home\\b\\Game\\battlegrounds_x1.exe\0", "/home/b/Game", programs) && !GameProcess.IsGame("bash\0", "/home/a/Game", programs) && !GameProcess.IsGame("", null, programs));
+    foreach (var dir in new[] { P("Home", "Games", "SWGB"), P("Home", ".wine", "drive_c", "GOG Games", "Saga", "Game"), P("Home", ".local", "share", "Steam", "steamapps", "common", "STAR WARS - Galactic Battlegrounds Saga", "Game") }) Text(Path.Combine(dir, "Battlegrounds.exe"), "x");
+    Check("games in a Linux home folder", GameLocator.Installs(GameLocator.OnLinux(P("Home"))).Count == 3);
     Check("facts about the PC", GameProcess.Facts(stuckExe).Contains("DirectPlay"));
 }
 finally
@@ -387,3 +409,7 @@ finally
     Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(efKey, false);
 }
 return bad;
+
+[System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern nint LoadLibraryExW(string file, nint reserved, uint flags);
+[System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool FreeLibrary(nint module);
+[System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int LoadStringW(nint module, uint id, char[] text, int size);

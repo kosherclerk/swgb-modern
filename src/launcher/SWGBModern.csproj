@@ -1,8 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net11.0-windows</TargetFramework>
-    <UseWPF>true</UseWPF>
+    <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>SWGBModern</AssemblyName>
@@ -11,19 +10,24 @@
     <Product>SWGB Modern</Product>
     <Description>Compatibility and enhancement mod for Star Wars Galactic Battlegrounds</Description>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- package.sh builds win-x64 and linux-x64 -->
+    <RuntimeIdentifiers>win-x64;linux-x64</RuntimeIdentifiers>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
-    <!-- .NET 11.0 cannot load WPF's DirectWriteForwarder.dll from inside the file, and the launcher ends at once
-         (github.com/dotnet/wpf/issues/11842). So all of it is unpacked, 120 MB in %TEMP%\.net at the first start.
-         With that fixed, IncludeNativeLibrariesForSelfExtract is enough. -->
-    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
-    <NoWarn>$(NoWarn);NETSDK1244</NoWarn>
+    <!-- system libraries can't be loaded from inside the file: .NET unpacks these few at the first start -->
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <DebugType>none</DebugType>
     <!-- .NET's own messages in English only; the launcher's languages are its own -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <AvaloniaVersion>12.2.2</AvaloniaVersion>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Wayland" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="$(AvaloniaVersion)" />
+  </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Lang\*.json" LogicalName="lang/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Payload\ddraw.dll" LogicalName="payload/ddraw.dll" Condition="Exists('Payload\ddraw.dll')" />

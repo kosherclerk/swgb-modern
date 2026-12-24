@@ -1,0 +1,64 @@
+// What the launcher does only on Linux, with a stand-in for Wine: a script that writes down what it was given.
+using System.Text;
+using SWGBModern.Core;
+
+public static class LinuxTest
+{
+    private const string FakeWine = """
+        #!/bin/bash
+        linux() { tr '\\' / <<< "${1#Z:}"; }
+        case "$1" in
+          --version) echo wine-test ;;
+          wineboot) mkdir -p "$WINEPREFIX"; echo > "$WINEPREFIX/system.reg" ;;
+          regedit) cp "$(linux "$3")" "$WINEPREFIX/given.reg" ;;
+          *) echo "$WINEDLLOVERRIDES in $PWD"; name="Z:${1//\//\\}"; exec -a "$name" sleep 20 ;;
+        esac
+        """;
+
+    public static void Run(Action<string, bool> check)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "swgbm-linux-" + Guid.NewGuid().ToString("N")[..8]);
+        string P(params string[] p) => Path.Combine([root, .. p]);
+        Directory.CreateDirectory(P("Game", "DATA"));
+        try
+        {
+            File.WriteAllText(P("wine"), FakeWine.ReplaceLineEndings("\n") + "\n"); File.SetUnixFileMode(P("wine"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Environment.SetEnvironmentVariable("WINE", P("wine")); Environment.SetEnvironmentVariable("WINEPREFIX", P("prefix"));
+            LauncherLog.Home = LauncherLog.Folder = P("settings");
+
+            // names in another spelling than the launcher's
+            foreach (var f in new[] { "Battlegrounds_X1.exe", "DDRAW.DLL" }) File.WriteAllText(P("Game", f), "player's");
+            check("a file in another spelling is found", GamePath.Of(P("Game"), "data") == P("Game", "DATA") && GamePath.Of(P("Game"), "Data", "new.drs") == P("Game", "DATA", "new.drs"));
+            check("the game is recognized", GameLocator.Normalize(P("Game")) == P("Game"));
+            var installer = new Installer(P("Game")); installer.Install();
+            check("installed", installer.State() == InstallState.Installed);
+            check("one ddraw.dll, whatever its spelling", Directory.GetFiles(P("Game")).Count(f => Path.GetFileName(f).Equals("ddraw.dll", StringComparison.OrdinalIgnoreCase)) == 1);
+
+            var exe = P("Game", "Battlegrounds_X1.exe");
+            using (var game = GameStart.Start(exe, false))
+                try
+                {
+                    Thread.Sleep(700);
+                    using var found = GameProcess.Running(exe);
+                    check("the running game is found", found?.Id == game.Id);
+                    check("a Wine folder of its own is made first", Wine.PrefixMade);
+                    var log = Directory.EnumerateFiles(P(), "wine.log", SearchOption.AllDirectories).Select(File.ReadAllText).FirstOrDefault() ?? "";
+                    check("Wine is told to use the mod, in the game's folder: " + log.Trim(), log.Contains("ddraw,dsound=n,b") && log.Contains("in " + P("Game")));
+                }
+                finally { game.Kill(); game.WaitForExit(5000); }
+            check("... and no longer when it has ended", GameProcess.Running(exe) == null);
+            installer.Uninstall(false);
+            check("uninstalled, the player's file is back", Directory.GetFiles(P("Game")).Any(f => Path.GetFileName(f).Equals("ddraw.dll", StringComparison.OrdinalIgnoreCase) && File.ReadAllText(f) == "player's"));
+
+            Wine.WriteNumbers(@"Software\Test", new Dictionary<string, int?> { ["Window Mode"] = 31, ["Old"] = null });
+            check("settings go through Wine's regedit", File.ReadAllText(P("prefix", "given.reg"), Encoding.ASCII).Contains("[HKEY_CURRENT_USER\\Software\\Test]\r\n\"Window Mode\"=dword:0000001f\r\n\"Old\"=-"));
+
+            LauncherLog.Write("at " + Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "x"));
+            check("log without the user's folder", !File.ReadAllText(LauncherLog.FilePath).Contains(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + "/x"));
+            var monitors = X11.Monitors(); Console.WriteLine("      monitors: " + string.Join("; ", monitors.Select(m => $"{m.W}x{m.H} {m.Hz} Hz, {m.Modes.Count} modes{(m.Primary ? ", primary" : "")}")));
+            check("monitors have a size", monitors.All(m => m.W > 0 && m.H > 0 && m.Hz > 0));
+            check("no window of a program that isn't there", X11.HasWindow("nothing.exe") != true);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+}

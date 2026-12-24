@@ -82,7 +82,7 @@ public static class GenieFiles
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (var n in names)
         {
-            var p = Path.Combine(gameDir, "Data", n);
+            var p = GamePath.Of(gameDir, "Data", n);
             sha.AppendData(Encoding.ASCII.GetBytes(n + "\n"));
             if (!File.Exists(p)) continue;
             using Stream f = File.OpenRead(p);

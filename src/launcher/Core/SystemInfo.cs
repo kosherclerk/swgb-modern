@@ -25,6 +25,8 @@ public static class SystemInfo
     /// <summary>Connected monitors (physical resolution), primary first.</summary>
     public static List<Monitor> Monitors()
     {
+        // Wine numbers them the same way, the primary one first
+        if (!OperatingSystem.IsWindows()) return X11.Monitors().Select((m, i) => new Monitor($@"\\.\DISPLAY{i + 1}", m.W, m.H, m.Hz, i == 0, i + 1)).ToList();
         var list = new List<Monitor>();
         EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (m, _, _, _) =>
         {
@@ -61,6 +63,7 @@ public static class SystemInfo
     /// <summary>Physical resolution and refresh rate of the game's monitor (TargetDevice, else the primary).</summary>
     public static (int Width, int Height, int Hz) PrimaryMonitor()
     {
+        if (!OperatingSystem.IsWindows()) return Monitors() is { Count: > 0 } all && (all.FirstOrDefault(m => m.Device == TargetDevice) ?? all[0]) is var it ? (it.W, it.H, it.Hz) : (1920, 1080, 60);
         var dm = new DEVMODE { dmSize = (short)Marshal.SizeOf<DEVMODE>() };
         if (EnumDisplaySettingsW(TargetDevice, -1 /*ENUM_CURRENT_SETTINGS*/, ref dm) && dm.dmPelsWidth > 0)
             return (dm.dmPelsWidth, dm.dmPelsHeight, dm.dmDisplayFrequency);
@@ -72,7 +75,12 @@ public static class SystemInfo
     {
         var set = new HashSet<(int, int)>();
         var dm = new DEVMODE { dmSize = (short)Marshal.SizeOf<DEVMODE>() };
-        for (int i = 0; EnumDisplaySettingsW(TargetDevice, i, ref dm); i++)
+        if (!OperatingSystem.IsWindows())
+        {
+            int at = Math.Max(0, Monitors().FindIndex(m => m.Device == TargetDevice));
+            foreach (var m in X11.Monitors().ElementAtOrDefault(at)?.Modes ?? []) if (m.W >= 1280 && m.H >= 720) set.Add(m);
+        }
+        else for (int i = 0; EnumDisplaySettingsW(TargetDevice, i, ref dm); i++)
             if (dm.dmPelsWidth >= 1280 && dm.dmPelsHeight >= 720) set.Add((dm.dmPelsWidth, dm.dmPelsHeight));
         var (cw, ch, _) = PrimaryMonitor();
         set.Add((cw, ch));
@@ -135,6 +143,7 @@ public static class SystemInfo
     /// </summary>
     public static bool DirectPlayInstalled(string? folder = null)
     {
+        if (folder == null && !OperatingSystem.IsWindows()) return true;       // Wine has its own
         folder ??= Environment.GetFolderPath(Environment.SpecialFolder.SystemX86);
         return new[] { "dplayx.dll", "dpwsockx.dll" }.All(f => Path.Combine(folder, f) is var p && File.Exists(p) &&
             !string.Equals(System.Diagnostics.FileVersionInfo.GetVersionInfo(p).OriginalFilename, "wcodstub.dll", StringComparison.OrdinalIgnoreCase));

@@ -12,7 +12,8 @@ You need:
 
 ```bash
 ./build.sh            # builds ddraw.dll and dsound.dll into build/out
-./package.sh 2.0.3    # builds the launcher with both DLLs embedded: dist/SWGBModern.exe
+./package.sh 2.0.3    # builds the launcher with both DLLs embedded:
+                      # dist/SWGBModern.exe and dist/SWGBModern-linux-x64
 ```
 
 ## Testing
@@ -77,6 +78,8 @@ This builds both DLLs with AddressSanitizer and UndefinedBehaviorSanitizer. It t
 |---|---|
 | `tools/test/look.py` | Takes screenshots of common scenes |
 | `tools/test/play.ps1` | Clicks PLAY in the launcher for one or more test copies of the game. Uses settings of its own. |
+| `tools/test/window` | Draws every tab and dialog of the launcher without a screen, in every language, and saves pictures. On Linux it also tests how the launcher uses Wine, with a stand-in for it. Part of `quick`. |
+| `tools/test/linux.sh <file>` | Starts the finished launcher on Linux, on Wayland and on X11 |
 | `tools/test/perf.py` | Measures CPU usage |
 | `tools/test/compare.py <folder>` | Benchmarks the mod against another `ddraw.dll`, such as cnc-ddraw. See [Performance](Performance.md). |
 | `tools/test/vkcheck.sh` | Runs the Vulkan renderer with the Vulkan validation layer |
@@ -87,7 +90,7 @@ This builds both DLLs with AddressSanitizer and UndefinedBehaviorSanitizer. It t
 
 ## Checks on GitHub
 
-- **Checks** runs for every push to `main` and every pull request, on Windows Server 2025 and 2022. It builds everything, runs `quick` and `sanitize.sh`, and opens every tab of the launcher (`tools/test/launcher.ps1`). Screenshots of the tabs are attached to the run.
+- **Checks** runs for every push to `main` and every pull request, on Windows Server 2025 and 2022. It builds everything, runs `quick` and `sanitize.sh`, and opens every tab of the launcher (`tools/test/launcher.ps1`). Screenshots of the tabs are attached to the run. On Ubuntu it runs the launcher's Linux tests, on Wayland and on X11.
 - **Weekly** does the same with 15 minutes of random calls and a new seed each time. If it fails, the log shows the seed that repeats the problem.
 - **CodeQL** looks for security mistakes in the code and the workflows.
 - **Release** runs when a version tag is pushed. It builds and tests that version, signs a record of where the file was built, and prepares a draft release. Drafts are published by hand.

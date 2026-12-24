@@ -35,7 +35,8 @@ offline = [('text layer, screens like the game', script('textlayer.sh', 500, 2, 
            ('sprite reader with damaged data', script('slpfuzz.sh', 10)),
            ('personal data check', [sys.executable, os.path.join(here, '..', 'check_personal.py'), '--test']),
            ('launcher texts in other languages', [sys.executable, os.path.join(here, '..', 'check_lang.py')]),
-           ('mod manager', ['dotnet', 'run', '--project', os.path.join(here, 'mods')])]
+           ('mod manager', ['dotnet', 'run', '--project', os.path.join(here, 'mods')]),
+           ('launcher window, drawn without a screen', ['dotnet', 'run', '--project', os.path.join(here, 'window'), '--', os.path.join(here, '..', '..', 'build', 'window')])]
 # no game either, but only when a part of the DLLs is tested: small windows, and all cores for half a minute
 nogame = [('random calls with sanitizers', script('sanitize.sh')), ('Vulkan validation', script('vkcheck.sh'))]
 ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', game('camera.py', 1)), ('camera, 120 Hz', game('camera.py', 1, 'auto', 120)), ('camera, 120 Hz option at 60 Hz', game('camera.py', 1, 'auto', 60)), ('zoom', game('zoom.py', 0)), ('zoom with HD text', game('zoom.py', 1)), ('battle that starts zoomed out', game('zoomstart.py')), ('zoom keys', game('zoomkeys.py')), ('zoom keys, base game', game('zoomkeys.py', 'Battlegrounds.exe')),
@@ -68,7 +69,7 @@ eftests = [('Expanding Fronts: ' + n, game(*a)) for n, a in (
 everything = offline + nogame + ingame + eftests
 
 # which tests a source file needs (the first that fits); a file not listed here needs all of them
-NEEDS = [(r'src/launcher/Core/(Installer|CdMusic|GameStart)', 'versions fourgb'), (r'SaveBackups|ddraw/savebackup', 'savebackup autosave'), (r'src/launcher/Lang|tools/(check_lang|cstext)', ''), (r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/(launcher\.ps1|userdotnet)', ''),
+NEEDS = [(r'src/launcher/Core/(Installer|CdMusic|GameStart)', 'versions fourgb'), (r'SaveBackups|ddraw/savebackup', 'savebackup autosave'), (r'src/launcher/Lang|tools/(check_lang|cstext)', ''), (r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/(launcher\.ps1|userdotnet|linux\.sh|window/|mods/)', ''),
          (r'ddraw/text(layer|overlay)', 'hdtext zoom zoomview dialog tooltip techtree'), (r'ddraw/effects', 'fog camera'),
          (r'ddraw/zoom', 'zoom zoomkeys efzoom zoomstart zoomview dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'techtree tooltip savebackup'),
          (r'ddraw/patches', 'camera fog zoom zoomview dialog tooltip techtree screens mouse autosave start menus multiplayer'), (r'ddraw/netlog', 'multiplayer autosave mouse'), (r'test/(peer|netstate)\.py', 'multiplayer'),

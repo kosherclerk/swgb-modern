@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OutputPath>..\..\..\build\windowtest\bin\</OutputPath>
+    <AvaloniaVersion>12.2.2</AvaloniaVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\src\launcher\**\*.cs" Exclude="..\..\..\src\launcher\bin\**;..\..\..\src\launcher\obj\**" LinkBase="launcher" />
+    <AvaloniaXaml Include="..\..\..\src\launcher\*.axaml" />
+    <EmbeddedResource Include="..\..\..\src\launcher\Lang\*.json" LogicalName="lang/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\..\config\SWGBModern.ini" LogicalName="payload/SWGBModern.ini" />
+    <EmbeddedResource Include="..\mods\ddraw.fake" LogicalName="payload/ddraw.dll" />
+    <EmbeddedResource Include="..\mods\dsound.fake" LogicalName="payload/dsound.dll" />
+    <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Wayland" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Headless" Version="$(AvaloniaVersion)" />
+  </ItemGroup>
+  <PropertyGroup><StartupObject>WindowTest</StartupObject><NoWarn>$(NoWarn);CA1416</NoWarn></PropertyGroup>
+</Project>

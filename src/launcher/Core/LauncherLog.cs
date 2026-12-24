@@ -51,6 +51,8 @@ public static class LauncherLog
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (home.Length > 3) text = text.Replace(home, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
-        return text.Replace("\\" + Environment.UserName + "\\", "\\%USERNAME%\\", StringComparison.OrdinalIgnoreCase);
+        if (home.Length > 3) text = text.Replace(home.Replace('/', '\\'), "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);     // as programs under Wine write it
+        return text.Replace("\\" + Environment.UserName + "\\", "\\%USERNAME%\\", StringComparison.OrdinalIgnoreCase)
+                   .Replace("/" + Environment.UserName + "/", "/%USERNAME%/", StringComparison.OrdinalIgnoreCase);
     }
 }

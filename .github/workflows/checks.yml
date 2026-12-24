@@ -105,12 +105,58 @@ jobs:
           tools/test/slpfuzz.sh 120 src/ddraw/slp.cpp $seed
           tools/test/sanitize.sh 900 $seed
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.os == 'windows-2025'
+        with:
+          name: linux
+          path: dist/SWGBModern-linux-x64
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.package && matrix.os == 'windows-2025'
         with:
           name: package
           path: |
             dist/SWGBModern.exe
+            dist/SWGBModern-linux-x64
             build/out/ddraw.dll
             build/out/dsound.dll
           if-no-files-found: error
+          retention-days: 14
+  # The launcher on Linux: its window, a stand-in for Wine, then the finished file on both kinds of desktop.
+  linux:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      AVALONIA_TELEMETRY_OPTOUT: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux
+          path: dist
+      - name: A desktop without a screen
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq xvfb weston libice6 libsm6 libfontconfig1 libx11-6 libxrandr2
+          Xvfb :7 -screen 0 1920x1080x24 &
+          export XDG_RUNTIME_DIR=$(mktemp -d) && chmod 700 "$XDG_RUNTIME_DIR"
+          weston --backend=headless --socket=wayland-7 --width=1920 --height=1080 > weston.txt 2>&1 &
+          for i in $(seq 40); do [ -S "$XDG_RUNTIME_DIR/wayland-7" ] && break; sleep .25; done
+          [ -S "$XDG_RUNTIME_DIR/wayland-7" ] || { cat weston.txt; exit 1; }
+          { echo "DISPLAY=:7"; echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR"; echo "WAYLAND_DISPLAY=wayland-7"; } >> "$GITHUB_ENV"
+      - name: Window and Linux parts
+        run: dotnet run --project tools/test/window -- build/window
+      - name: Finished launcher
+        run: tools/test/linux.sh dist/SWGBModern-linux-x64
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: launcher-linux
+          path: build/window
+          if-no-files-found: ignore
           retention-days: 14

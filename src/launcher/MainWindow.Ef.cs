@@ -1,5 +1,5 @@
 using System.IO;
-using System.Windows;
+using Avalonia.Interactivity;
 using SWGBModern.Core;
 
 namespace SWGBModern;
@@ -7,10 +7,10 @@ namespace SWGBModern;
 // Expanding Fronts' own settings: checked before it starts, and on request.
 public partial class MainWindow
 {
-    private void EfSettings_Click(object sender, RoutedEventArgs e) => CheckEf(starting: false);
+    private async void EfSettings_Click(object? sender, RoutedEventArgs e) => await CheckEf(starting: false);
 
     /// <summary>False: do not start the game.</summary>
-    private bool CheckEf(bool starting)
+    private async Task<bool> CheckEf(bool starting)
     {
         if (!_vm.IsExpandingFronts || _vm.ActiveDir is not { } dir) return true;
         try
@@ -21,21 +21,22 @@ public partial class MainWindow
             bool ownSize = ef.OwnResolution && _vm.EnhWidescreen;
             if (starting && conflicts.Count == 0 && (!ownSize || _vm.Prefs.EfOwnResolution)) return true;
             var (w, h) = _vm.EffectiveResolution();
-            var dlg = new EfDialog(this, conflicts, $"{w}x{h}", starting, _vm.Prefs.EfBefore is { Count: > 0 }, ownSize);
-            dlg.ShowDialog();
+            var dlg = new EfDialog(conflicts, $"{w}x{h}", starting, _vm.Prefs.EfBefore is { Count: > 0 }, ownSize);
+            await dlg.ShowDialog(this);
             switch (dlg.Answer)
             {
                 case EfAnswer.Cancel: return false;
                 case EfAnswer.Leave: if (ownSize) _vm.Prefs.EfOwnResolution = true; return true;
                 case EfAnswer.Undo:
-                    ef.Write(_vm.Prefs.EfBefore!);
+                    await Task.Run(() => ef.Write(_vm.Prefs.EfBefore!));
                     _vm.Prefs.EfBefore = null;
                     _vm.Prefs.EfOwnResolution = ef.OwnResolution;
                     _vm.Status = T("The previous Expanding Fronts settings were restored.");
                     break;
                 case EfAnswer.Apply:
                     if (ownSize) _vm.Prefs.EfOwnResolution = dlg.Preset != EfPreset.Widescreen;
-                    var old = ef.Apply(dlg.Preset, _vm.HdText);
+                    bool hd = _vm.HdText;
+                    var old = await Task.Run(() => ef.Apply(dlg.Preset, hd));
                     var kept = _vm.Prefs.EfBefore ??= new();
                     foreach (var (n, v) in old) kept.TryAdd(n, v);      // the player's own values, not those of an earlier preset
                     if (dlg.Preset == EfPreset.EfText) _vm.HdText = false;
@@ -45,9 +46,9 @@ public partial class MainWindow
             _vm.SaveAll();
             return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
         {
-            Error(T("Could not check the Expanding Fronts settings"), ex);
+            await Error(T("Could not check the Expanding Fronts settings"), ex);
             return true;
         }
     }

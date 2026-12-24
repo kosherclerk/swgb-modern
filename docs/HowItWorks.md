@@ -56,7 +56,15 @@ Scores, chat and messages are first drawn to small off-screen surfaces and then 
 
 ## Launcher
 
-The launcher is a self-contained .NET 11 WPF app with both DLLs built in.
+The launcher is a self-contained .NET 11 app with both DLLs built in. Its window is made with [Avalonia](https://avaloniaui.net/), so the same code runs on Windows and Linux.
+
+On Linux, the window uses Wayland, or X11 if there is no Wayland. The launcher starts the game with Wine:
+
+- The game gets a Wine folder of its own, `~/.local/share/SWGBModern/wine`. Your other Wine folders are not touched. Set `WINEPREFIX` or `WINE` to use another folder or another Wine.
+- Wine has its own `ddraw` and `dsound`. The launcher tells it to use the ones in the game folder instead.
+- What Wine prints is saved in `wine.log`, next to the other logs.
+- Steam has to start the Steam version. Enter `"/path/to/SWGBModern-linux-x64" %command%` as its launch options and click Play in Steam.
+- To play the intro videos, install FFmpeg with your package manager.
 
 Its Hotkeys window changes the same files as the game's own Options > Hotkeys screen: `player1.hki`, or `player1.hk2` for Expanding Fronts, with one file per player. The names come from the game's language files.
 
