@@ -34,8 +34,8 @@ jobs:
       run:
         shell: bash
     env:
-      LLVM: llvm-mingw-20261117-ucrt-x86_64
-      LLVM_SHA256: 4d002e330a0f703625aa5ccbc37e96f8f824413e163bfc7336774aabd2c3a412
+      LLVM: llvm-mingw-20261215-ucrt-x86_64
+      LLVM_SHA256: 3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797
       GLSLANG: glslang-16.7.0-windows-x86_64-release.zip
       GLSLANG_SHA256: 33ac52645145fe2f31f4d7bd451d9b5b8843a38d43efb8945aab49cc9fe28ae1
     steps:
@@ -45,12 +45,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: KhronosGroup/Vulkan-Headers
-          ref: 6802bb4733b63ed5efd3adb308a6c885ef180ea1 # vulkan-sdk-1.4.363.0
+          ref: ca4ece43971296ea761ab4d80425b2bdc142db71 # vulkan-sdk-1.4.370.0
           path: build/vulkan-headers
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: tools
         if: ${{ !inputs.long }}
@@ -61,7 +64,7 @@ jobs:
         if: steps.tools.outputs.cache-hit != 'true'
         run: |
           mkdir -p build/tools && cd build/tools
-          curl -fsSL --retry 3 -o llvm.zip "https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/$LLVM.zip"
+          curl -fsSL --retry 3 -o llvm.zip "https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/$LLVM.zip"
           curl -fsSL --retry 3 -o glslang.zip "https://github.com/KhronosGroup/glslang/releases/download/16.7.0/$GLSLANG"
           echo "$LLVM_SHA256  llvm.zip" | sha256sum -c -
           echo "$GLSLANG_SHA256  glslang.zip" | sha256sum -c -

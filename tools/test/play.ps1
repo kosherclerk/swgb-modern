@@ -15,7 +15,7 @@ $own = Join-Path $env:APPDATA 'SWGBModern\launcher.json'
 $before = if (Test-Path $own) { (Get-FileHash $own).Hash }
 $settings = Join-Path ([IO.Path]::GetTempPath()) ("swgbm-play-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force $Pictures, $settings | Out-Null
-@{ GameDir = $Games[-1]; KnownDirs = $Games; Profile = 'enhanced'; CheckUpdates = $false } | ConvertTo-Json | Set-Content "$settings\launcher.json"
+@{ GameDir = $Games[-1]; KnownDirs = $Games; Profile = 'enhanced'; Language = 'en'; EfOwnResolution = $true; CheckUpdates = $false } | ConvertTo-Json | Set-Content "$settings\launcher.json"
 $env:SWGBM_SETTINGS = $settings
 # as from Steam's launch options, with the program that Steam would have started: selects the first one
 $p = Start-Process (Resolve-Path $Exe) -ArgumentList "`"$($Games[0])\steam.exe`"" -PassThru

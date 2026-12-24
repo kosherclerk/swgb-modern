@@ -25,6 +25,10 @@ All patches are applied **in memory**. The mod checks the original bytes first a
 
 **Autosave.** The engine contains an unused autosave. The mod turns it on for single-player games, keeps a fixed number of files, and counts only the time you actually play. Recorded games aren't saved while you watch them.
 
+**Saved game backups.** Before the game overwrites a file in `SaveGame`, the mod copies the old one to `SWGBModern\save backups`. Autosaves and recorded games are left out.
+
+**Zoom keys.** They move the zoom in the same steps as the wheel and only while you play, not in menus or while you type a message.
+
 ## Multiplayer
 
 In a multiplayer game, every PC runs the same simulation, so the mod must not change it. The faster update rate set by `GameFPS` only applies in single player. In network games, the engine's communication layer controls each step, and the 50 ms limit that the mod changes is never reached (`0x61e906` in Clone Campaigns).
@@ -52,7 +56,7 @@ Scores, chat and messages are first drawn to small off-screen surfaces and then 
 
 ## Launcher
 
-The launcher is a self-contained .NET 10 WPF app with both DLLs built in.
+The launcher is a self-contained .NET 11 WPF app with both DLLs built in.
 
 Its Hotkeys window changes the same files as the game's own Options > Hotkeys screen: `player1.hki`, or `player1.hk2` for Expanding Fronts, with one file per player. The names come from the game's language files.
 

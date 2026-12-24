@@ -3,7 +3,7 @@
 
 ## How did you test it?
 
-- [ ] `python tools/test/run.py quick` passes
+- [ ] `py -3.15 tools/test/run.py quick` passes
 - [ ] Tested in the game (which one, and on which graphics card):
 - [ ] Not tested in the game
 

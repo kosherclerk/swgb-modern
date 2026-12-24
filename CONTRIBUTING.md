@@ -21,8 +21,8 @@ A few rules:
 
 ## Before you open a pull request
 
-1. Run `python tools/test/run.py quick`. It takes less than a minute and doesn't need the game.
-2. If you own the game, also run `python tools/test/run.py changed`. It takes over your mouse and screen.
+1. Run `py -3.15 tools/test/run.py quick`. It takes less than a minute and doesn't need the game.
+2. If you own the game, also run `py -3.15 tools/test/run.py changed`. It takes over your mouse and screen.
 3. If you fixed a bug, add a test that fails without the fix, if you can.
 4. If the picture changes, add screenshots from before and after.
 

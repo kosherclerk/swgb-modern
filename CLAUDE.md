@@ -8,10 +8,10 @@ disassembly. When a comment explains one, keep it: nothing else records it.
 
 - `./build.sh > build/log.txt 2>&1` builds the DLLs. Check its exit code before
   testing, because a failed build leaves no DLL or an old one.
-- `python tools/test/run.py quick` takes under a minute and needs no game.
-- `python tools/test/run.py changed` adds the game tests for the changed files;
+- `py -3.15 tools/test/run.py quick` takes under a minute and needs no game.
+- `py -3.15 tools/test/run.py changed` adds the game tests for the changed files;
   `run.py <name>` runs one, `run.py failed` repeats the last failures.
-- `python tools/test/run.py all` takes about 15 minutes, with several games at once.
+- `py -3.15 tools/test/run.py all` takes about 15 minutes, with several games at once.
   Some of them take over the mouse and screen: say so before starting it, or add
   `--free` to leave those out. The hidden ones run through `tools/test/agent.cpp`.
 

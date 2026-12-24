@@ -1,13 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net11.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <OutputPath>..\..\..\build\modstest\bin\</OutputPath>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\..\src\launcher\Core\Mods.cs;..\..\..\src\launcher\Core\GenieFiles.cs;..\..\..\src\launcher\Core\PlayCheck.cs;..\..\..\src\launcher\Core\Hotkeys.cs;..\..\..\src\launcher\Core\GameLocator.cs;..\..\..\src\launcher\Core\Installer.cs;..\..\..\src\launcher\Core\EfSettings.cs;..\..\..\src\launcher\Core\IniFile.cs;..\..\..\src\launcher\Core\SafeFile.cs;..\..\..\src\launcher\Core\Intros.cs;..\..\..\src\launcher\Core\ZoomSettings.cs;..\..\..\src\launcher\Core\LauncherLog.cs;..\..\..\src\launcher\Core\LogFolder.cs;..\..\..\src\launcher\Core\GameStart.cs;..\..\..\src\launcher\Core\Steam.cs;..\..\..\src\launcher\Core\GameProcess.cs;..\..\..\src\launcher\Core\CdMusicFile.cs;..\..\..\src\launcher\Core\SystemInfo.cs" />
+    <Compile Include="..\..\..\src\launcher\Core\Unpacked.cs;..\..\..\src\launcher\Usings.cs;..\..\..\src\launcher\Core\Mods.cs;..\..\..\src\launcher\Core\GenieFiles.cs;..\..\..\src\launcher\Core\PlayCheck.cs;..\..\..\src\launcher\Core\Hotkeys.cs;..\..\..\src\launcher\Core\GameLocator.cs;..\..\..\src\launcher\Core\Installer.cs;..\..\..\src\launcher\Core\EfSettings.cs;..\..\..\src\launcher\Core\IniFile.cs;..\..\..\src\launcher\Core\SafeFile.cs;..\..\..\src\launcher\Core\Intros.cs;..\..\..\src\launcher\Core\ZoomSettings.cs;..\..\..\src\launcher\Core\LauncherLog.cs;..\..\..\src\launcher\Core\LogFolder.cs;..\..\..\src\launcher\Core\GameStart.cs;..\..\..\src\launcher\Core\Steam.cs;..\..\..\src\launcher\Core\GameProcess.cs;..\..\..\src\launcher\Core\CdMusicFile.cs;..\..\..\src\launcher\Core\SystemInfo.cs;..\..\..\src\launcher\Core\Lang.cs;..\..\..\src\launcher\Core\SaveBackups.cs;..\..\..\src\launcher\Core\BugReport.cs" />
+    <EmbeddedResource Include="..\..\..\src\launcher\Lang\*.json" LogicalName="lang/%(Filename)%(Extension)" />
     <EmbeddedResource Include="ddraw.fake" LogicalName="payload/ddraw.dll" />
     <EmbeddedResource Include="dsound.fake" LogicalName="payload/dsound.dll" />
   </ItemGroup>

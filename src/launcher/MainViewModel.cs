@@ -21,7 +21,7 @@ public sealed record ProgramChoice(GameVariant Value)
 public sealed class LauncherPrefs
 {
     public string? GameDir { get; set; }
-    public List<string> KnownDirs { get; set; } = new();    // game folders chosen by hand
+    public List<string> KnownDirs { get; set; } = [];    // game folders chosen by hand
     public string LastGame { get; set; } = "CloneCampaigns";
     public bool LargeAddressAware { get; set; }
     public bool SkipIntro { get; set; } = true;
@@ -33,6 +33,8 @@ public sealed class LauncherPrefs
     public string? ModsFolder { get; set; }                 // null = ModLibrary.DefaultFolder
     public double Scale { get; set; }                       // 0 = closest to original
     public Dictionary<string, int?>? EfBefore { get; set; } // Expanding Fronts' own settings before a preset changed them
+    public bool EfOwnResolution { get; set; }               // the player wants EF's own resolution: don't ask again
+    public string? Language { get; set; }                   // null = that of Windows
     public string? Profile { get; set; }                    // faithful | enhanced | custom (null = first run)
 
     private static string PathOf => System.IO.Path.Combine(LauncherLog.Home, "launcher.json");
@@ -70,28 +72,28 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public LauncherPrefs Prefs { get; } = LauncherPrefs.Load();
 
     // ---------------------------------------------------------------- choices
-    public List<Choice> Renderers { get; } = new()
-    {
-        new("auto", "Automatic (recommended)"), new("d3d11", "Direct3D 11"),
+    public List<Choice> Renderers { get; } =
+    [
+        new("auto", T("Automatic (recommended)")), new("d3d11", "Direct3D 11"),
         new("d3d12", "Direct3D 12"),
         new("d3d10", "Direct3D 10.1"), new("vulkan", "Vulkan"),
-        new("opengl", "OpenGL 3.3"), new("software", "Software (uses the CPU only)"),
-    };
-    public List<Choice> Modes { get; } = new() { new("borderless", "Borderless fullscreen"), new("windowed", "Windowed") };
-    public List<Choice> ScaleModes { get; } = new()
-    {
-        new("aspect", "Fit, keep aspect ratio"), new("integer", "Whole-number scales only (pixel-perfect)"), new("stretch", "Stretch to fill"),
-    };
-    public List<Choice> Filters { get; } = new()
-    {
-        new("nearest", "Nearest (pixel-perfect)"), new("sharp", "Sharp (for fractional scales)"), new("bilinear", "Bilinear (soft)"),
-        new("bicubic", "Bicubic (smooth, experimental)"), new("lanczos", "Lanczos (smooth and crisp, experimental)"),
-    };
-    public List<Choice> ResolutionModes { get; } = new()
-    {
-        new("auto", "Widescreen (recommended)"), new("custom", "Widescreen, custom resolution"), new("classic", "Original 4:3 resolutions"),
-    };
-    public ObservableCollection<Choice> NativeModes { get; } = new();
+        new("opengl", "OpenGL 3.3"), new("software", T("Software (uses the CPU only)")),
+    ];
+    public List<Choice> Modes { get; } = [new("borderless", T("Borderless fullscreen")), new("windowed", T("Windowed"))];
+    public List<Choice> ScaleModes { get; } =
+    [
+        new("aspect", T("Fit, keep aspect ratio")), new("integer", T("Whole-number scales only (pixel-perfect)")), new("stretch", T("Stretch to fill")),
+    ];
+    public List<Choice> Filters { get; } =
+    [
+        new("nearest", T("Nearest (pixel-perfect)")), new("sharp", T("Sharp (for fractional scales)")), new("bilinear", T("Bilinear (soft)")),
+        new("bicubic", T("Bicubic (smooth, experimental)")), new("lanczos", T("Lanczos (smooth and crisp, experimental)")),
+    ];
+    public List<Choice> ResolutionModes { get; } =
+    [
+        new("auto", T("Widescreen (recommended)")), new("custom", T("Widescreen, custom resolution")), new("classic", T("Original 4:3 resolutions")),
+    ];
+    public ObservableCollection<Choice> NativeModes { get; } = [];
     private void RebuildNativeModes()
     {
         NativeModes.Clear();
@@ -99,7 +101,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         NativeModes.Add(new Choice("custom", "Other..."));
     }
     public List<Choice> Monitors { get; } = SystemInfo.Monitors()
-        .Select(m => new Choice(m.Primary ? "" : m.Device, $"{(m.Primary ? "Primary - " : "")}Monitor {m.Number}: {m.W} x {m.H} @ {m.Hz} Hz")).ToList();
+        .Select(m => new Choice(m.Primary ? "" : m.Device, m.Primary ? F($"Primary - Monitor {m.Number}: {m.W} x {m.H} @ {m.Hz} Hz") : F($"Monitor {m.Number}: {m.W} x {m.H} @ {m.Hz} Hz"))).ToList();
     public bool MultiMonitor => Monitors.Count > 1;
     private string _monitor = "";
     public string Monitor
@@ -116,15 +118,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
             On(nameof(ResolutionSummary));
         }
     }
-    public ObservableCollection<Choice> ZoomInChoices { get; } = new() { new("100", "100% (no zoom in)"), new("125", "Up to 125%"), new("150", "Up to 150%"), new("200", "Up to 200%") };
-    private string _zoomIn = "100";
-    public string ZoomIn { get => _zoomIn; set { if (Set(ref _zoomIn, value)) On(nameof(ZoomEnabled)); } }
-    private bool _zoomSnap = true;
-    public bool ZoomSnap { get => _zoomSnap; set => Set(ref _zoomSnap, value); }
+    public ObservableCollection<Choice> ZoomInChoices { get; } = [new("100", T("100% (no zoom in)")), new("125", T("Up to 125%")), new("150", T("Up to 150%")), new("200", T("Up to 200%"))];
+    public string ZoomIn { get; set { if (Set(ref field, value)) On(nameof(ZoomEnabled)); } } = "100";
+    public bool ZoomSnap { get; set => Set(ref field, value); } = true;
     // The interface is as large as the scale says, the battlefield is drawn at the
     // monitor's own resolution: the mod's zoom, starting zoomed out by the scale.
-    private bool _nativeMap;
-    public bool NativeMap { get => _nativeMap; set => Set(ref _nativeMap, value); }
+    public bool NativeMap { get; set => Set(ref field, value); }
     private int StartZoom()
     {
         var (nw, _) = Native(); var (w, _) = EffectiveResolution();
@@ -132,15 +131,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
     // zoom is on when it can go either way from 100%
     public bool ZoomEnabled => ZoomOut != "100" || ZoomIn != "100";
-    public ObservableCollection<SystemInfo.ScaleOption> ScaleChoices { get; } = new();
-    public List<Choice> PanelStyles { get; } = new() { new("stretch", "Wide info panel"), new("center", "Original size, centered") };
-    public List<Choice> Resamplers { get; } = new() { new("sinc", "Best (sinc)"), new("cubic", "Medium (cubic)"), new("linear", "Low (linear)") };
-    public ObservableCollection<GameExecutable> Games { get; } = new();
+    public ObservableCollection<SystemInfo.ScaleOption> ScaleChoices { get; } = [];
+    public List<Choice> PanelStyles { get; } = [new("stretch", T("Wide info panel")), new("center", T("Original size, centered"))];
+    public List<Choice> Resamplers { get; } = [new("sinc", T("Best (sinc)")), new("cubic", T("Medium (cubic)")), new("linear", T("Low (linear)"))];
+    public ObservableCollection<GameExecutable> Games { get; } = [];
 
     // ---------------------------------------------------------------- state
-    private string? _gameDir;
-    public string? GameDir { get => _gameDir; set { if (Set(ref _gameDir, value)) { LogHere(); Reload(); } } }
-    public ObservableCollection<GameInstall> Installs { get; } = new();
+    public string? GameDir { get; set { if (Set(ref field, value)) { LogHere(); Reload(); } } }
+    public ObservableCollection<GameInstall> Installs { get; } = [];
     /// <summary>The installation shown on the Play tab. Each has the mod and settings of its own.</summary>
     public GameInstall? SelectedInstall
     {
@@ -160,15 +158,23 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (current != null) Load(current);
         Prefs.GameDir = dir; Prefs.Save();
         On(nameof(SelectedInstall));
-        Status = $"Selected the game in {dir}.";
+        Status = F($"Selected the game in {dir}.");
     }
-    private GameExecutable? _selectedGame;
-    public GameExecutable? SelectedGame { get => _selectedGame; set { if (Set(ref _selectedGame, value)) { On(nameof(IsExpandingFronts)); On(nameof(IsMod)); On(nameof(CanUse4Gb)); if (value?.Mod is { } m) _modProgram = m.Runs; On(nameof(ModProgram)); _ = ShowRulesCode(); } } }
+    public GameExecutable? SelectedGame { get; set { if (Set(ref field, value)) { On(nameof(IsExpandingFronts)); On(nameof(IsMod)); On(nameof(CanUse4Gb)); if (value?.Mod is { } m) _modProgram = m.Runs; On(nameof(ModProgram)); _ = ShowRulesCode(); } } }
     public bool CanUse4Gb => SelectedGame is not { } g || !Installer.IsSteam(g.ExePath);
     public bool IsMod => SelectedGame?.Mod != null;
     /// <summary>Where the selected version runs: the game's folder or the mod's own copy.</summary>
     /// <summary>The launcher's log goes to the game's logs folder, but not into a game without the mod.</summary>
     public void LogHere() { if (GameDir != null && Directory.Exists(Path.Combine(GameDir, "SWGBModern"))) LauncherLog.MoveTo(LogFolder.Of(GameDir)); }
+
+    /// <summary>For a bug report: what is chosen and what the settings file doesn't say.</summary>
+    public string Facts()
+    {
+        var (w, h) = EffectiveResolution();
+        var s = $"game: {SelectedGame?.Name}, {SelectedGame?.ExePath}\r\ninstallations: {string.Join("; ", Installs)}\r\nstate: {(IsInstalled ? "installed" : "not installed")}, 4 GB {LargeAddressAware}\r\n" +
+                $"game size: {w}x{h} ({ResolutionMode}), monitors: {string.Join("; ", SystemInfo.Monitors().Select(m => $"{m.W}x{m.H} at {m.Hz} Hz{(m.Primary ? " (primary)" : "")}"))}\r\nlanguage: {Lang.Current}, Windows {System.Globalization.CultureInfo.InstalledUICulture.Name}";
+        return IsExpandingFronts && ActiveDir is { } dir ? s + "\r\nExpanding Fronts: " + new EfSettings(dir).Describe() : s;
+    }
 
     public string? ActiveDir => SelectedGame?.Dir ?? GameDir;
 
@@ -184,13 +190,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
         set
         {
             if (SelectedGame?.Mod is not { } m || m.Runs == value) return;
-            if (GameLocator.Executables(m.Dir).All(g => g.Variant != value)) { Status = $"{m.Name} doesn't include {GameExecutable.VariantName(value)}."; On(); return; }
+            if (GameLocator.Executables(m.Dir).All(g => g.Variant != value)) { Status = F($"{m.Name} doesn't include {GameExecutable.VariantName(value)}."); On(); return; }
             ModLibrary.SetProgram(m, value);
             RefreshGames("mod:" + m.Name);
         }
     }
-    private string _rulesCode = "";
-    public string RulesCode { get => _rulesCode; set => Set(ref _rulesCode, value); }
+    public string RulesCode { get; set => Set(ref field, value); } = "";
     private async Task ShowRulesCode()
     {
         var g = SelectedGame;
@@ -201,11 +206,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
         if (g == SelectedGame) RulesCode = code;
     }
-    private bool _modBusy;
-    public bool ModBusy { get => _modBusy; set { Set(ref _modBusy, value); On(nameof(ModIdle)); On(nameof(CanInstall)); On(nameof(CanUninstall)); } }
+    public bool ModBusy { get; set { Set(ref field, value); On(nameof(ModIdle)); On(nameof(CanInstall)); On(nameof(CanUninstall)); } }
     public bool ModIdle => !ModBusy;
-    private double _modProgress;
-    public double ModProgress { get => _modProgress; set => Set(ref _modProgress, value); }
+    public double ModProgress { get; set => Set(ref field, value); }
 
     public void ModsFolderChanged() { On(nameof(ModsFolder)); RefreshGames(SelectedGame?.Key ?? ""); }
 
@@ -235,38 +238,31 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string Status
     {
         get => _status;
-        set { if (Set(ref _status, value) && value.Length > 0 && !value.Contains('%')) LauncherLog.Write("status: " + value); }   // without the progress of downloads
+        set { if (Set(ref _status, value) && value.Length > 0 && !value.Contains('%')) LauncherLog.Write("status: " + English(value)); }   // without the progress of downloads
     }
-    private string _installState = "";
     /// <summary>There is something to uninstall.</summary>
     public bool IsInstalled => GameDir != null && new Installer(GameDir).State() != InstallState.NotInstalled;
     public bool CanInstall => ModIdle && GameDir != null;
     public bool CanUninstall => ModIdle && IsInstalled;
-    public string InstallStateText { get => _installState; set => Set(ref _installState, value); }
+    public string InstallStateText { get; set => Set(ref field, value); } = "";
     public string Version => "v" + Installer.Version;
-    public string DirectPlayText => SystemInfo.DirectPlayInstalled() ? "Installed" : "Not installed (the game may not start without it)";
+    public string DirectPlayText => SystemInfo.DirectPlayInstalled() ? T("Installed") : T("Not installed (the game may not start without it)");
     public bool DirectPlayMissing => !SystemInfo.DirectPlayInstalled();
     public void DirectPlayChanged() { On(nameof(DirectPlayText)); On(nameof(DirectPlayMissing)); }
 
     // display
-    private string _renderer = "auto", _mode = "borderless", _scaleMode = "aspect", _filter = "nearest";
-    public string Renderer { get => _renderer; set => Set(ref _renderer, value); }
-    public string Mode { get => _mode; set => Set(ref _mode, value); }
-    public string ScaleMode { get => _scaleMode; set => Set(ref _scaleMode, value); }
-    public string Filter { get => _filter; set => Set(ref _filter, value); }
-    private bool _vsync = true, _lockCursor = true;
-    public bool VSync { get => _vsync; set => Set(ref _vsync, value); }
-    private bool _pauseOnFocusLoss = true;
-    public bool PauseOnFocusLoss { get => _pauseOnFocusLoss; set => Set(ref _pauseOnFocusLoss, value); }
-    public bool LockCursor { get => _lockCursor; set => Set(ref _lockCursor, value); }
-    private int _maxFps;
-    public int MaxFps { get => _maxFps; set => Set(ref _maxFps, value); }
-    private string _resolutionMode = "auto";
-    public string ResolutionMode { get => _resolutionMode; set { Set(ref _resolutionMode, value); On(nameof(IsCustomResolution)); On(nameof(IsScaledResolution)); } }
+    public string Renderer { get; set => Set(ref field, value); } = "auto";
+    public string Mode { get; set => Set(ref field, value); } = "borderless";
+    public string ScaleMode { get; set => Set(ref field, value); } = "aspect";
+    public string Filter { get; set => Set(ref field, value); } = "nearest";
+    public bool VSync { get; set => Set(ref field, value); } = true;
+    public bool PauseOnFocusLoss { get; set => Set(ref field, value); } = true;
+    public bool LockCursor { get; set => Set(ref field, value); } = true;
+    public int MaxFps { get; set => Set(ref field, value); }
+    public string ResolutionMode { get; set { Set(ref field, value); On(nameof(IsCustomResolution)); On(nameof(IsScaledResolution)); } } = "auto";
     public bool IsCustomResolution => ResolutionMode == "custom";
     public bool IsScaledResolution => ResolutionMode == "auto";
-    private string _nativeRes = "";
-    public string NativeRes { get => _nativeRes; set { if (Set(ref _nativeRes, value)) { On(nameof(IsCustomNative)); RebuildScales(); } } }
+    public string NativeRes { get; set { if (Set(ref field, value)) { On(nameof(IsCustomNative)); RebuildScales(); } } } = "";
     public bool IsCustomNative => NativeRes == "custom";
     private int _nativeW = 3840, _nativeH = 2160;
     public int NativeW { get => _nativeW; set { if (Set(ref _nativeW, value)) RebuildScales(); } }
@@ -288,14 +284,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
         foreach (var o in SystemInfo.ScaleOptions(w, h)) ScaleChoices.Add(o);
         SelectedScale = ScaleChoices.FirstOrDefault(o => o.Scale == want) ?? ScaleChoices.FirstOrDefault(o => o.ClosestToOriginal) ?? ScaleChoices.FirstOrDefault();
     }
-    private int _customWidth = 1920, _customHeight = 1080;
-    public int CustomWidth { get => _customWidth; set => Set(ref _customWidth, value); }
-    public int CustomHeight { get => _customHeight; set => Set(ref _customHeight, value); }
-    private string _panelStyle = "stretch";
-    public string PanelStyle { get => _panelStyle; set => Set(ref _panelStyle, value); }
-    public ObservableCollection<Choice> ZoomChoices { get; } = new() { new("100", "100% (no zoom out)"), new("85", "Up to 85%"), new("70", "Up to 70%"), new("60", "Up to 60% (uses the most CPU)") };
-    private string _zoomOut = "100";
-    public string ZoomOut { get => _zoomOut; set { if (Set(ref _zoomOut, value)) On(nameof(ZoomEnabled)); } }
+    public int CustomWidth { get; set => Set(ref field, value); } = 1920;
+    public int CustomHeight { get; set => Set(ref field, value); } = 1080;
+    public string PanelStyle { get; set => Set(ref field, value); } = "stretch";
+    public ObservableCollection<Choice> ZoomChoices { get; } = [new("100", T("100% (no zoom out)")), new("85", T("Up to 85%")), new("70", T("Up to 70%")), new("60", T("Up to 60% (uses the most CPU)"))];
+    public string ZoomOut { get; set { if (Set(ref field, value)) On(nameof(ZoomEnabled)); } } = "100";
 
     public (int W, int H) EffectiveResolution()
     {
@@ -310,27 +303,28 @@ public sealed class MainViewModel : INotifyPropertyChanged
         get
         {
             var (mw, mh, _) = SystemInfo.PrimaryMonitor();
-            if (ResolutionMode == "classic") return $"The game runs at its original resolutions (up to 1280x1024), scaled to your {mw}x{mh} screen.";
+            if (ResolutionMode == "classic") return F($"The game runs at its original resolutions (up to 1280x1024), scaled to your {mw}x{mh} screen.");
             var (w, h) = EffectiveResolution();
-            string scale = mw % w == 0 && mh % h == 0 && mw / w == mh / h ? $"scaled exactly {mw / w}x" : "scaled by a fractional amount (use the Sharp filter)";
-            return $"The game runs at {w}x{h}, {scale} to your {mw}x{mh} screen. A lower game resolution makes the interface larger.";
+            string scale = mw % w == 0 && mh % h == 0 && mw / w == mh / h ? F($"scaled exactly {mw / w}x") : T("scaled by a fractional amount (use the Sharp filter)");
+            return F($"The game runs at {w}x{h}, {scale} to your {mw}x{mh} screen. A lower game resolution makes the interface larger.");
         }
     }
 
     // fixes
-    private int _gameFps = 60, _minimapMs = 100;
-    public int GameFps { get => _gameFps; set => Set(ref _gameFps, value); }
-    public int MinimapMs { get => _minimapMs; set => Set(ref _minimapMs, value); }
-    public ObservableCollection<Choice> AutoSaveChoices { get; } = new() { new("0", "Off"), new("3", "Every 3 minutes"), new("5", "Every 5 minutes"), new("10", "Every 10 minutes"), new("20", "Every 20 minutes") };
-    private string _autoSave = "0";
-    public string AutoSave { get => _autoSave; set => Set(ref _autoSave, value); }
-    private bool _idleCpu = true, _isolateVolume = true, _crashDumps = true, _log;
-    public bool IdleCpu { get => _idleCpu; set => Set(ref _idleCpu, value); }
-    public bool IsolateVolume { get => _isolateVolume; set => Set(ref _isolateVolume, value); }
-    public bool CrashDumps { get => _crashDumps; set => Set(ref _crashDumps, value); }
-    public bool Log { get => _log; set => Set(ref _log, value); }
-    private bool _diagnostics;
-    public bool Diagnostics { get => _diagnostics; set { Set(ref _diagnostics, value); if (value) Log = true; } }
+    public int GameFps { get; set => Set(ref field, value); } = 60;
+    public int MinimapMs { get; set => Set(ref field, value); } = 100;
+    public ObservableCollection<Choice> AutoSaveChoices { get; } = [new("0", T("Off")), new("3", T("Every 3 minutes")), new("5", T("Every 5 minutes")), new("10", T("Every 10 minutes")), new("20", T("Every 20 minutes"))];
+    public string AutoSave { get; set => Set(ref field, value); } = "0";
+    private int _saveBackups = 5;
+    /// <summary>Another number set by hand stays.</summary>
+    public bool KeepSaves { get => _saveBackups > 0; set => Set(ref _saveBackups, value ? 5 : 0); }
+    public List<Choice> Languages { get; } = [.. Lang.All.Select(l => new Choice(l.Code, l.Name))];
+    public string Language { get => Lang.Current; set { if (value != Lang.Current) { Prefs.Language = value; Lang.Use(value); } } }
+    public bool IdleCpu { get; set => Set(ref field, value); } = true;
+    public bool IsolateVolume { get; set => Set(ref field, value); } = true;
+    public bool CrashDumps { get; set => Set(ref field, value); } = true;
+    public bool Log { get; set => Set(ref field, value); }
+    public bool Diagnostics { get; set { Set(ref field, value); if (value) Log = true; } }
     public bool LargeAddressAware { get => Prefs.LargeAddressAware; set { Prefs.LargeAddressAware = value; On(); } }
     public bool CheckUpdates { get => Prefs.CheckUpdates; set { Prefs.CheckUpdates = value; On(); } }
     public bool CloseOnPlay { get => Prefs.CloseOnPlay; set { Prefs.CloseOnPlay = value; On(); } }
@@ -345,12 +339,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
     public bool EnhSmooth { get => GameFps > 20; set { GameFps = value ? 60 : 20; MinimapMs = value ? 100 : 333; On(); } }
     public bool EnhFast { get => GameFps > 60; set { GameFps = value ? 165 : 60; On(); } }
-    private bool _hdText, _playIntro = true, _smoothFog;
-    public bool SmoothFog { get => _smoothFog; set => Set(ref _smoothFog, value); }
-    public bool HdText { get => _hdText; set => Set(ref _hdText, value); }
-    public bool PlayIntro { get => _playIntro; set => Set(ref _playIntro, value); }
-    private bool _generating;
-    public bool Generating { get => _generating; set { Set(ref _generating, value); On(nameof(NotGenerating)); } }
+    public bool SmoothFog { get; set => Set(ref field, value); }
+    public bool HdText { get; set => Set(ref field, value); }
+    public bool PlayIntro { get; set => Set(ref field, value); } = true;
+    public bool Generating { get; set { Set(ref field, value); On(nameof(NotGenerating)); } }
     public bool NotGenerating => !Generating;
 
     public void ApplyProfile(string name)
@@ -368,20 +360,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
     // from the options themselves: they can be changed one by one after choosing a profile
     public string ProfileText => (EnhWidescreen, EnhSmooth, HdText, SmoothFog) switch
     {
-        (false, false, false, false) => "Faithful (original look with compatibility fixes)",
-        (true, true, true, true) => "Enhanced (widescreen, 60 fps, HD text and smooth fog)",
-        _ => "Custom",
+        (false, false, false, false) => T("Faithful (original look with compatibility fixes)"),
+        (true, true, true, true) => T("Enhanced (widescreen, 60 fps, HD text and smooth fog)"),
+        _ => T("Custom"),
     };
 
     // audio
-    private bool _audioEnabled = true, _limiter = true;
-    public bool AudioEnabled { get => _audioEnabled; set => Set(ref _audioEnabled, value); }
-    public bool Limiter { get => _limiter; set => Set(ref _limiter, value); }
-    private string _resampler = "sinc";
-    public string Resampler { get => _resampler; set => Set(ref _resampler, value); }
-    private int _volume = 100, _latency = 20;
-    public int Volume { get => _volume; set => Set(ref _volume, value); }
-    public int Latency { get => _latency; set => Set(ref _latency, value); }
+    public bool AudioEnabled { get; set => Set(ref field, value); } = true;
+    public bool Limiter { get; set => Set(ref field, value); } = true;
+    public string Resampler { get; set => Set(ref field, value); } = "sinc";
+    public int Volume { get; set => Set(ref field, value); } = 100;
+    public int Latency { get; set => Set(ref field, value); } = 20;
 
     public MainViewModel()
     {
@@ -404,7 +393,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public void Reload()
     {
         RefreshGames(Prefs.LastGame);
-        if (GameDir == null) { Status = "Game not found. Select its folder."; InstallStateText = ""; On(nameof(CanInstall)); On(nameof(CanUninstall)); return; }
+        if (GameDir == null) { Status = T("Game not found. Select its folder."); InstallStateText = ""; On(nameof(CanInstall)); On(nameof(CanUninstall)); return; }
         Load(new IniFile(IniPath));
         RefreshInstallState();
     }
@@ -433,7 +422,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         MinimapMs = ini.GetInt("Fixes", "MinimapRefreshMs", 100);
         var every = ini.GetString("Fixes", "AutoSaveMinutes", "0");
         if (every != "0" && double.TryParse(every, System.Globalization.CultureInfo.InvariantCulture, out _) && AutoSaveChoices.All(c => c.Value != every))
-            AutoSaveChoices.Add(new Choice(every, $"Every {every} minutes"));      // set by hand
+            AutoSaveChoices.Add(new Choice(every, F($"Every {every} minutes")));      // set by hand
+        _saveBackups = Math.Clamp(ini.GetInt("Fixes", "SaveBackups", 5), 0, 50); On(nameof(KeepSaves));
         AutoSave = Pick(AutoSaveChoices, every, "0");
         IdleCpu = ini.GetBool("Fixes", "IdleCPU", true);
         IsolateVolume = ini.GetBool("Fixes", "IsolateVolume", true);
@@ -454,7 +444,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private static string PickZoom(ObservableCollection<Choice> list, int percent)
     {
         var value = percent.ToString();
-        if (list.All(c => c.Value != value)) list.Add(new Choice(value, $"Up to {value}%"));      // set by hand
+        if (list.All(c => c.Value != value)) list.Add(new Choice(value, F($"Up to {value}%")));      // set by hand
         return value;
     }
 
@@ -466,10 +456,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (GameDir == null) return;
         InstallStateText = new Installer(GameDir).State() switch
         {
-            InstallState.Installed => "Installed and up to date",
-            InstallState.Outdated => "Installed. An update will be applied when you click Play.",
-            InstallState.Damaged => "Some of the mod's files were changed or are missing. Click Install / Repair or Play to fix them.",
-            _ => "Not installed. It will be installed when you click Play.",
+            InstallState.Installed => T("Installed and up to date"),
+            InstallState.Outdated => T("Installed. An update will be applied when you click Play."),
+            InstallState.Damaged => T("Some of the mod's files were changed or are missing. Click Install / Repair or Play to fix them."),
+            _ => T("Not installed. It will be installed when you click Play."),
         };
         On(nameof(CanInstall)); On(nameof(CanUninstall));
     }
@@ -520,6 +510,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ini.Set("Display", "Monitor", Monitor);
         ini.Set("Fixes", "GameFPS", GameFps);
         ini.Set("Fixes", "AutoSaveMinutes", AutoSave);
+        ini.Set("Fixes", "SaveBackups", _saveBackups);
         ini.Set("Fixes", "MinimapRefreshMs", MinimapMs);
         ini.Set("Fixes", "IdleCPU", IdleCpu);
         ini.Set("Fixes", "IsolateVolume", IsolateVolume);

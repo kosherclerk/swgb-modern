@@ -10,7 +10,7 @@ public sealed record GameExecutable(GameVariant Variant, string Name, string Exe
     public string Dir => Path.GetDirectoryName(ExePath)!;
     /// <summary>How the launcher remembers the choice.</summary>
     public string Key => Mod == null ? Variant.ToString() : "mod:" + Mod.Name;
-    public string Kind => Mod == null ? "Original game folder" : $"Mod, runs {VariantName(Variant)}";
+    public string Kind => Mod == null ? T("Original game folder") : F($"Mod, runs {VariantName(Variant)}");
     public static string VariantName(GameVariant v) => v switch
     {
         GameVariant.CloneCampaigns => "Clone Campaigns", GameVariant.BaseGame => "Galactic Battlegrounds", _ => "Expanding Fronts",
@@ -69,7 +69,7 @@ public static class GameLocator
     private static IEnumerable<string?> Candidates(string? preferred)
     {
         yield return preferred;
-        string self = AppContext.BaseDirectory;
+        string self = Path.GetDirectoryName(Environment.ProcessPath) ?? "";      // not BaseDirectory, where the launcher is unpacked
         yield return self;
         yield return Path.GetDirectoryName(self.TrimEnd('\\'));
         foreach (var key in new[]
@@ -137,9 +137,9 @@ public static class GameLocator
             var p = Path.Combine(gameDir, file);
             if (File.Exists(p)) list.Add(new GameExecutable(v, name, p));
         }
-        Add(GameVariant.CloneCampaigns, "Clone Campaigns (original)", "battlegrounds_x1.exe");
-        Add(GameVariant.BaseGame, "Galactic Battlegrounds (original base game)", "Battlegrounds.exe");
-        Add(GameVariant.ExpandingFronts, "Expanding Fronts (community mod)", "battlegrounds_x2.exe");
+        Add(GameVariant.CloneCampaigns, T("Clone Campaigns (original)"), "battlegrounds_x1.exe");
+        Add(GameVariant.BaseGame, T("Galactic Battlegrounds (original base game)"), "Battlegrounds.exe");
+        Add(GameVariant.ExpandingFronts, T("Expanding Fronts (community mod)"), "battlegrounds_x2.exe");
         return list;
     }
 }

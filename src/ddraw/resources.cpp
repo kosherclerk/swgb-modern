@@ -126,7 +126,7 @@ std::string WidenPanel(const uint8_t* data, size_t size, int W, int H) {
     n.px.assign((size_t)n.w * n.h, -1);
     if (g.stretch) {
         LoadPalette();
-        const int lo = std::max(1, std::min(1277, CfgInt("Widescreen", "SeamLeft", 300))), hi = std::max(lo + 1, std::min(1278, CfgInt("Widescreen", "SeamRight", g.zoneR)));
+        const int lo = std::clamp(CfgInt("Widescreen", "SeamLeft", 300), 1, 1277), hi = std::max(lo + 1, std::min(1278, CfgInt("Widescreen", "SeamRight", g.zoneR)));
         const int cw = hi - lo, h = o.h;
         std::vector<int> cost((size_t)cw * h), from((size_t)cw * h);
         for (int y = 0; y < h; y++)
@@ -157,7 +157,7 @@ std::string WidenPanel(const uint8_t* data, size_t size, int W, int H) {
             memcpy(out + s + 1 + extra, row + s + 1, (1280 - s - 1) * sizeof(int16_t));
         }
     } else {
-        const int s0 = std::max(0, std::min(1279, CfgInt("Widescreen", "FillStripX", 236))), sw = std::max(1, std::min(1280 - s0, CfgInt("Widescreen", "FillStripW", 56)));
+        const int s0 = std::clamp(CfgInt("Widescreen", "FillStripX", 236), 0, 1279), sw = std::max(1, std::min(1280 - s0, CfgInt("Widescreen", "FillStripW", 56)));
         for (int y = 0; y < n.h; y++) {
             const int16_t* row = &o.px[(size_t)y * 1280];
             for (int x = 0; x < n.w; x++) {
@@ -302,16 +302,18 @@ void* __fastcall ResGetHook(uint32_t type, uint32_t id, int* allocFlag, int* siz
     void* p = g_orig(type, id, allocFlag, size);
     if (!p) return p;
     if (type == 0x736c7020 /* 'slp ' */ && g_W > 0 && ((id >= 51141 && id <= 51148) || id == kLoadingArt || (IsTreeArt(id) && State().modeH == g_H))) {
-        EnterCriticalSection(&g_lock);
-        uint64_t key = ((uint64_t)type << 32) | id;
-        auto it = g_cache.find(key);
-        if (it == g_cache.end()) {
-            std::string w = IsTreeArt(id) ? FitTreeArt((const uint8_t*)p, (size_t)*size, g_H) : id == kLoadingArt ? FitScreenArt((const uint8_t*)p, (size_t)*size, g_W, g_H) : WidenPanel((const uint8_t*)p, (size_t)*size, g_PW, g_H);
-            LOG("widescreen: %s slp %u -> %s", IsTreeArt(id) ? "technology tree" : id == kLoadingArt ? "loading screen" : "panel", id, w.empty() ? "unchanged (decode failed)" : "fitted");
-            it = g_cache.emplace(key, w).first;
+        std::string copy;
+        {
+            Locked hold(g_lock);
+            uint64_t key = ((uint64_t)type << 32) | id;
+            auto it = g_cache.find(key);
+            if (it == g_cache.end()) {
+                std::string w = IsTreeArt(id) ? FitTreeArt((const uint8_t*)p, (size_t)*size, g_H) : id == kLoadingArt ? FitScreenArt((const uint8_t*)p, (size_t)*size, g_W, g_H) : WidenPanel((const uint8_t*)p, (size_t)*size, g_PW, g_H);
+                LOG("widescreen: %s slp %u -> %s", IsTreeArt(id) ? "technology tree" : id == kLoadingArt ? "loading screen" : "panel", id, w.empty() ? "unchanged (decode failed)" : "fitted");
+                it = g_cache.emplace(key, w).first;
+            }
+            copy = it->second;
         }
-        std::string copy = it->second;
-        LeaveCriticalSection(&g_lock);
         if (copy.empty()) return p;
         if (*allocFlag == 1 && g_gameFree) g_gameFree(p);
         return Fresh(copy, allocFlag, size);
@@ -319,15 +321,17 @@ void* __fastcall ResGetHook(uint32_t type, uint32_t id, int* allocFlag, int* siz
     if (type != 0x62696e61 /* 'bina' */) return p;
     for (uint32_t lid : g_layoutIds) {
         if (id != lid) continue;
-        EnterCriticalSection(&g_lock);
-        uint64_t key = ((uint64_t)type << 32) | id;
-        auto it = g_cache.find(key);
-        if (it == g_cache.end()) {
-            std::string src((const char*)p, (size_t)*size);
-            it = g_cache.emplace(key, RewriteLayout(src, g_W, g_H, g_PW)).first;
+        std::string copy;
+        {
+            Locked hold(g_lock);
+            uint64_t key = ((uint64_t)type << 32) | id;
+            auto it = g_cache.find(key);
+            if (it == g_cache.end()) {
+                std::string src((const char*)p, (size_t)*size);
+                it = g_cache.emplace(key, RewriteLayout(src, g_W, g_H, g_PW)).first;
+            }
+            copy = it->second;
         }
-        std::string copy = it->second;
-        LeaveCriticalSection(&g_lock);
         if (*allocFlag == 1 && g_gameFree) g_gameFree(p);
         return Fresh(copy, allocFlag, size);
     }

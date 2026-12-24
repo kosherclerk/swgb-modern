@@ -21,7 +21,10 @@
           <TextBlock Text="SWGB MODERN" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Accent}"/>
           <TextBlock Text="Star Wars: Galactic Battlegrounds on modern Windows" Foreground="{StaticResource Muted}"/>
         </StackPanel>
-        <TextBlock Text="{Binding Version}" HorizontalAlignment="Right" VerticalAlignment="Top" Foreground="{StaticResource Muted}"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+          <TextBlock Text="{Binding Version}" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,14,0"/>
+          <ComboBox MinWidth="130" Margin="0" AutomationProperties.Name="Language" ItemsSource="{Binding Languages}" SelectedValue="{Binding Language}" SelectionChanged="Language_Changed"/>
+        </StackPanel>
       </Grid>
     </Border>
 
@@ -43,7 +46,7 @@
               <ComboBox Grid.Column="1" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}" DisplayMemberPath="Name" SelectedValuePath="ExePath" HorizontalAlignment="Left" MinWidth="360"/>
             </Grid>
             <TextBlock Style="{StaticResource Hint}" Visibility="{Binding IsExpandingFronts, Converter={StaticResource Vis}}"
-                       Text="To use widescreen, zoom and 60 fps, click 'EF settings...' and choose 'Widescreen and zoom at 60 fps'. SWGB Modern also checks for conflicting settings before each launch."/>
+                       Text="Expanding Fronts has settings of its own. If they keep your resolution and zoom from the Display tab from working, SWGB Modern asks what to do when you click Play. You can change this at any time with 'EF settings...'."/>
             <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
               <Button Content="Hotkeys..." Click="Hotkeys_Click" IsEnabled="{Binding CanInstall}"/>
               <Button Content="Multiplayer check..." Click="PlayCheck_Click" IsEnabled="{Binding CanInstall}"/>
@@ -192,7 +195,7 @@
               <CheckBox Content="Scale only the interface and show more of the map" IsChecked="{Binding NativeMap}"/>
               <TextBlock Style="{StaticResource Hint}" Text="For 1440p and 4K monitors with a scale above 1x. The panel is as large as the scale you chose, while the battlefield starts zoomed out to your monitor's own resolution, so units are smaller. You can zoom in with the mouse wheel. Turn on HD text to keep messages readable. Uses about as much CPU as playing at the native resolution."/>
             </StackPanel>
-            <TextBlock Style="{StaticResource Section}" Text="MOUSE WHEEL ZOOM"/>
+            <TextBlock Style="{StaticResource Section}" Text="ZOOM"/>
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
               <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
@@ -204,7 +207,7 @@
               <CheckBox Grid.Row="2" Grid.Column="1" Content="Stop at 100% and at the starting zoom when zooming past them" IsChecked="{Binding ZoomSnap}"
                        />
             </Grid>
-            <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Text="Zoom the battlefield with the mouse wheel. Requires widescreen. While a menu or window is open, the wheel does nothing and the view is at 100%. Zooming out shows more of the map but uses more CPU."/>
+            <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Text="Zoom the battlefield with the mouse wheel, or with Ctrl+Plus and Ctrl+Minus. Ctrl+Backspace goes back to 100%. Requires widescreen. While a menu or window is open, zooming is off and the view is at 100%. Zooming out shows more of the map but uses more CPU."/>
 
             <TextBlock Style="{StaticResource Section}" Text="SCALING"/>
             <Grid>
@@ -281,6 +284,9 @@
               <ComboBox ItemsSource="{Binding AutoSaveChoices}" SelectedValue="{Binding AutoSave}"/>
             </StackPanel>
             <TextBlock Style="{StaticResource Hint}" Text="The game keeps the last 5 autosaves. To load one, choose Saved Game in the Single Player menu. Multiplayer games aren't autosaved."/>
+            <TextBlock Style="{StaticResource Section}" Text="SAVED GAME BACKUPS"/>
+            <CheckBox Content="Keep the last 5 versions when you save over an existing game" IsChecked="{Binding KeepSaves}"/>
+            <Button Content="Restore a saved game..." HorizontalAlignment="Left" Margin="0,8,0,0" Click="SaveBackups_Click" IsEnabled="{Binding CanInstall}"/>
             <TextBlock Style="{StaticResource Section}" Text="SYSTEM"/>
             <CheckBox Content="Reduce CPU usage (the original game keeps one core at 100%)" IsChecked="{Binding IdleCpu}"/>
             <CheckBox Content="Save a crash dump if the game crashes (never uploaded)" IsChecked="{Binding CrashDumps}"/>
@@ -308,8 +314,9 @@
             <CheckBox Content="Turn on diagnostics (detailed log and capture key)" IsChecked="{Binding Diagnostics}"/>
             <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,6" TextWrapping="Wrap" Text="Press Ctrl+Shift+F12 in game to save a video, screenshots and a log of the 3 seconds before and after. Attach them when you report a bug. Uses slightly more CPU while on."/>
             <TextBlock Style="{StaticResource Section}" Text="TROUBLESHOOTING"/>
-            <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,6" TextWrapping="Wrap" Text="Logs, crash dumps and captures are all in one folder. Attach what is in it when you report a bug."/>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,6" TextWrapping="Wrap" Text="'Create bug report...' puts the logs, your settings and details about your PC into one file that you can attach when you report a bug. Personal data is removed, and nothing is sent anywhere. Logs, crash dumps and captures are all in the logs folder."/>
             <StackPanel Orientation="Horizontal">
+              <Button Content="Create bug report..." Click="Report_Click"/>
               <Button Content="Open logs folder" Click="OpenLogs_Click"/>
               <Button Content="Reset settings" Click="Reset_Click"/>
             </StackPanel>

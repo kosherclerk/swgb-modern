@@ -19,25 +19,25 @@ public partial class MainWindow
         _starting = true;
         PlayButton.IsEnabled = false;
         try { await Play(); }
-        catch (Exception ex) { _vm.Status = "Could not start the game."; Error("Could not start the game", ex); }
+        catch (Exception ex) { _vm.Status = T("Could not start the game."); Error(T("Could not start the game"), ex); }
         finally { _starting = false; PlayButton.IsEnabled = true; }
     }
 
     private async Task Play()
     {
-        if (_vm.ModBusy) { _vm.Status = "Wait until the mod has been copied."; return; }
-        if (_vm.SelectedGame is not { } selected) { Show("No game was found. Select the game folder."); return; }
+        if (_vm.ModBusy) { _vm.Status = T("Wait until the mod has been copied."); return; }
+        if (_vm.SelectedGame is not { } selected) { Show(T("No game was found. Select the game folder.")); return; }
         LauncherLog.Write($"play: {selected.Name}, {selected.ExePath}");
         if (!await NotRunning(selected) || !await DirectPlayReady()) return;
         if (!CheckEf(starting: true) || !TryInstall(silent: true)) return;
         await ConvertIntrosIfNeeded();
         if (Installer.IsSteam(selected.ExePath) && !await SteamReady()) return;
-        _vm.Status = $"Starting {selected.Name}...";
+        _vm.Status = F($"Starting {selected.Name}...");
         bool fourGb = _vm.LargeAddressAware;
         using var game = await Task.Run(() => GameStart.Start(selected.ExePath, fourGb));
         try { AllowSetForegroundWindow(game.Id); } catch (InvalidOperationException) { }
         if (!await WindowIsThere(game, selected)) return;
-        _vm.Status = $"Started {selected.Name}.";
+        _vm.Status = F($"Started {selected.Name}.");
         if (_vm.CloseOnPlay) Close();   // settings are saved on closing
         else WindowState = WindowState.Minimized;
     }
@@ -55,17 +55,16 @@ public partial class MainWindow
             if (r == StartResult.Window) { SetForegroundWindow(game.MainWindowHandle); return true; }
             if (r == StartResult.Ended)
             {
-                _vm.Status = $"{selected.Name} closed before its window opened.";
-                Show($"{selected.Name} closed before its window opened (code {game.ExitCode:x8}).\n\nTo report this, click Open logs folder on the Updates tab.");
+                _vm.Status = F($"{selected.Name} closed before its window opened.");
+                Show(F($"{selected.Name} closed before its window opened (code {game.ExitCode:x8}).\n\nTo report this, click Open logs folder on the Updates tab."));
                 return false;
             }
-            _vm.Status = $"{selected.Name} hasn't opened its window yet.";
+            _vm.Status = F($"{selected.Name} hasn't opened its window yet.");
             await SaveReport(game, selected);
             if (game.HasExited) continue;
-            if (Ask($"{selected.Name} is running but hasn't opened its window after {t.Elapsed.TotalSeconds:0} seconds. It may be stuck. Details were saved to the launcher log.\n\n" +
-                    "Do you want to end it? Click No to keep waiting.", MessageBoxButton.YesNo) != MessageBoxResult.Yes) continue;
+            if (Ask(F($"{selected.Name} is running but hasn't opened its window after {t.Elapsed.TotalSeconds:0} seconds. It may be stuck. Details were saved to the launcher log.\n\nDo you want to end it? Click No to keep waiting."), MessageBoxButton.YesNo) != MessageBoxResult.Yes) continue;
             await End(game);
-            _vm.Status = $"{selected.Name} was ended.";
+            _vm.Status = F($"{selected.Name} was ended.");
             return false;
         }
     }
@@ -79,11 +78,11 @@ public partial class MainWindow
         if (game.MainWindowHandle != IntPtr.Zero)
         {
             AllowSetForegroundWindow(game.Id); SetForegroundWindow(game.MainWindowHandle);
-            _vm.Status = $"{selected.Name} is already running.";
+            _vm.Status = F($"{selected.Name} is already running.");
             return false;
         }
         await SaveReport(game, selected);
-        if (Ask($"{selected.Name} is already running in the background without a window. It is probably stuck.\n\nDo you want to end it and start the game again?", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return false;
+        if (Ask(F($"{selected.Name} is already running in the background without a window. It is probably stuck.\n\nDo you want to end it and start the game again?"), MessageBoxButton.YesNo) != MessageBoxResult.Yes) return false;
         await End(game);
         return true;
     }
@@ -122,13 +121,13 @@ public partial class MainWindow
     private async Task<bool> SteamReady()
     {
         if (Steam.Ready()) return true;
-        if (!Steam.Start()) { Show("This is the Steam version of the game. It needs Steam, but Steam isn't installed on this PC."); return false; }
+        if (!Steam.Start()) { Show(T("This is the Steam version of the game. It needs Steam, but Steam isn't installed on this PC.")); return false; }
         LauncherLog.Write("started Steam");
-        _vm.Status = "Waiting for Steam. Sign in if it asks you to.";
+        _vm.Status = T("Waiting for Steam. Sign in if it asks you to.");
         for (var t = Stopwatch.StartNew(); t.Elapsed < TimeSpan.FromMinutes(2); await Task.Delay(500))
             if (Steam.Ready()) { await Task.Delay(2000); return true; }      // it is not quite ready at once
-        _vm.Status = "Steam isn't ready.";
-        Show("This is the Steam version of the game. Sign in to Steam, then click Play again.");
+        _vm.Status = T("Steam isn't ready.");
+        Show(T("This is the Steam version of the game. Sign in to Steam, then click Play again."));
         return false;
     }
 
@@ -139,9 +138,9 @@ public partial class MainWindow
     private async Task<bool> DirectPlayReady()
     {
         if (SystemInfo.DirectPlayInstalled()) return true;
-        var r = Ask("The game uses DirectPlay, a part of Windows that isn't installed on this PC. Without it, the game may not start.\n\n" +
+        var r = Ask(T("The game uses DirectPlay, a part of Windows that isn't installed on this PC. Without it, the game may not start.\n\n" +
                     "Install DirectPlay now? Windows will ask for administrator rights, and the game starts afterwards.\n\n" +
-                    "Yes: install it, then play\nNo: start the game anyway\nCancel: don't play now", MessageBoxButton.YesNoCancel);
+                    "Yes: install it, then play\nNo: start the game anyway\nCancel: don't play now"), MessageBoxButton.YesNoCancel);
         if (r == MessageBoxResult.Cancel) return false;
         if (r == MessageBoxResult.No) return true;
         return await InstallDirectPlay();
@@ -154,27 +153,27 @@ public partial class MainWindow
         _installingDirectPlay = true;
         try
         {
-            _vm.Status = "Installing DirectPlay. This can take a few minutes...";
+            _vm.Status = T("Installing DirectPlay. This can take a few minutes...");
             using var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "dism.exe"), "/online /enable-feature /featurename:DirectPlay /all /norestart")
             {
                 UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Normal,
             });
-            if (p == null) { _vm.Status = "DirectPlay could not be installed."; return false; }
+            if (p == null) { _vm.Status = T("DirectPlay could not be installed."); return false; }
             await p.WaitForExitAsync();
             LauncherLog.Write($"DirectPlay: dism ended with code {p.ExitCode}, installed: {SystemInfo.DirectPlayInstalled()}");
             _vm.DirectPlayChanged();
             if (p.ExitCode == 3010)      // done, but only after a restart
             {
-                _vm.Status = "Restart your PC to finish installing DirectPlay.";
-                Show("DirectPlay was installed. Restart your PC before you play.");
+                _vm.Status = T("Restart your PC to finish installing DirectPlay.");
+                Show(T("DirectPlay was installed. Restart your PC before you play."));
                 return false;
             }
             bool ok = SystemInfo.DirectPlayInstalled();
-            _vm.Status = ok ? "DirectPlay was installed." : "DirectPlay could not be installed.";
-            if (!ok) Show($"DirectPlay could not be installed (code {p.ExitCode}). You can also turn it on in Windows: search for \"Turn Windows features on or off\" and select Legacy Components > DirectPlay.");
+            _vm.Status = ok ? T("DirectPlay was installed.") : T("DirectPlay could not be installed.");
+            if (!ok) Show(F($"DirectPlay could not be installed (code {p.ExitCode}). You can also turn it on in Windows: search for \"Turn Windows features on or off\" and select Legacy Components > DirectPlay."));
             return ok;
         }
-        catch (Win32Exception) { _vm.Status = "DirectPlay was not installed."; return false; }   // the question about administrator rights was declined
+        catch (Win32Exception) { _vm.Status = T("DirectPlay was not installed."); return false; }   // the question about administrator rights was declined
         finally { _installingDirectPlay = false; }
     }
 
@@ -188,11 +187,11 @@ public partial class MainWindow
         Shell(d);
     }
 
-    private void Show(string text) { LauncherLog.Write("message: " + text); MessageBox.Show(this, text, "SWGB Modern"); }
+    private void Show(string text) { LauncherLog.Write("message: " + English(text)); MessageBox.Show(this, text, "SWGB Modern"); }
     private MessageBoxResult Ask(string text, MessageBoxButton buttons)
     {
         var r = MessageBox.Show(this, text, "SWGB Modern", buttons, MessageBoxImage.Question);
-        LauncherLog.Write($"question: {text}\nanswer: {r}");
+        LauncherLog.Write($"question: {English(text)}\nanswer: {r}");
         return r;
     }
 }

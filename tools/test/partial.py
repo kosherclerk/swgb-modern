@@ -24,8 +24,8 @@ for name in args or ['d3d11', 'd3d12', 'vulkan', 'd3d10', 'opengl', 'software']:
             key(0x72); time.sleep(.8)                    # F3: paused, nothing moves
             a = grab()
             seen = s.log().count('settings reloaded')
-            text = ini_with(open(ini, encoding='utf-8').read(), {'Display.MaxFPS': 200 + n})
-            open(ini, 'w', encoding='utf-8').write(text)
+            text = ini_with(open(ini).read(), {'Display.MaxFPS': 200 + n})
+            open(ini, 'w').write(text)
             for _ in range(40):
                 if s.log().count('settings reloaded') > seen: break
                 time.sleep(.1)

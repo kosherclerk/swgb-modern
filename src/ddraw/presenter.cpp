@@ -93,24 +93,26 @@ void Presenter::GameSize(int& w, int& h) {
 const char* Presenter::BackendName() { return backendName_; }
 
 void Presenter::SetOverlay(const uint32_t* px, int w, int h, float x, float y, float rw, float rh, bool hideFrame, int y0, int y1) {
-    EnterCriticalSection(&ovLock_);
-    Overlay& o = ovShared_;
-    bool resized = o.width != w || o.height != h;
-    if (resized) o.pixels.assign((size_t)w * h, 0);
-    if (y0 < 0 || resized) { y0 = 0; y1 = h; }
-    if (y1 > y0) memcpy(o.pixels.data() + (size_t)y0 * w, px + (size_t)y0 * w, (size_t)(y1 - y0) * w * 4);
-    if (!o.visible || ovChanged_ == false) { o.dirtyY0 = y0; o.dirtyY1 = y1; }
-    else { o.dirtyY0 = std::min(o.dirtyY0, y0); o.dirtyY1 = std::max(o.dirtyY1, y1); }
-    o.visible = true; o.width = w; o.height = h; o.x = x; o.y = y; o.w = rw; o.h = rh; o.hideFrame = hideFrame;
-    ovChanged_ = true;
-    LeaveCriticalSection(&ovLock_);
+    {
+        Locked hold(ovLock_);
+        Overlay& o = ovShared_;
+        bool resized = o.width != w || o.height != h;
+        if (resized) o.pixels.assign((size_t)w * h, 0);
+        if (y0 < 0 || resized) { y0 = 0; y1 = h; }
+        if (y1 > y0) memcpy(o.pixels.data() + (size_t)y0 * w, px + (size_t)y0 * w, (size_t)(y1 - y0) * w * 4);
+        if (!o.visible || ovChanged_ == false) { o.dirtyY0 = y0; o.dirtyY1 = y1; }
+        else { o.dirtyY0 = std::min(o.dirtyY0, y0); o.dirtyY1 = std::max(o.dirtyY1, y1); }
+        o.visible = true; o.width = w; o.height = h; o.x = x; o.y = y; o.w = rw; o.h = rh; o.hideFrame = hideFrame;
+        ovChanged_ = true;
+    }
     if (frameEvent_) SetEvent(frameEvent_);
 }
 
 void Presenter::ClearOverlay() {
-    EnterCriticalSection(&ovLock_);
-    if (ovShared_.visible) { ovShared_.visible = false; ovChanged_ = true; }
-    LeaveCriticalSection(&ovLock_);
+    {
+            Locked hold(ovLock_);
+            if (ovShared_.visible) { ovShared_.visible = false; ovChanged_ = true; }
+    }
     if (frameEvent_) SetEvent(frameEvent_);
 }
 
@@ -275,10 +277,10 @@ Viewport Presenter::ViewportFor(const Frame& f, int cw, int ch) {
 // No primary surface yet (intro videos during startup): the overlay is shown
 // on a black frame of the current mode's size.
 bool Presenter::BlankFrame(Frame& f) {
-    EnterCriticalSection(&ovLock_);
-    const bool ov = ovShared_.visible || ovRender_.visible;
-    LeaveCriticalSection(&ovLock_);
-    if (!ov) return false;
+    {
+            Locked hold(ovLock_);
+            if (!ovShared_.visible && !ovRender_.visible) return false;
+    }
     const int w = std::max(1, State().modeW), h = std::max(1, State().modeH);
     if (f.width != w || f.height != h) { f.width = w; f.height = h; f.pixels.assign((size_t)w * h, 0); }
     memset(f.palette, 0, sizeof(f.palette));
@@ -310,7 +312,7 @@ bool Presenter::UpdateText(const Frame& f, int cw, int ch) {
 // Picks up what SetOverlay/ClearOverlay left (copied, so producers never wait
 // for the GPU). Returns whether there was anything.
 bool Presenter::TakeOverlay() {
-    EnterCriticalSection(&ovLock_);
+    Locked hold(ovLock_);
     const bool changed = ovChanged_;
     if (changed) {
         Overlay &s = ovShared_, &d = ovRender_;
@@ -328,7 +330,6 @@ bool Presenter::TakeOverlay() {
     } else {
         ovRender_.dirtyY0 = ovRender_.dirtyY1 = 0;
     }
-    LeaveCriticalSection(&ovLock_);
     return changed;
 }
 

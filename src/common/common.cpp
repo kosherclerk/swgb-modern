@@ -83,6 +83,22 @@ const std::wstring& LogDir() {
     return dir;
 }
 
+Shortcut CfgShortcut(const char* section, const char* key, const char* def) {
+    std::string s;
+    for (char c : CfgStr(section, key, def)) s += (char)tolower((unsigned char)c);
+    Shortcut r;
+    r.ctrl = s.contains("ctrl+"); r.shift = s.contains("shift+"); r.alt = s.contains("alt+");
+    const std::string k = s.substr(s.rfind('+') == std::string::npos ? 0 : s.rfind('+') + 1);
+    static const struct { const char* name; UINT vk; } names[] = {
+        {"plus", VK_OEM_PLUS}, {"minus", VK_OEM_MINUS}, {"backspace", VK_BACK}, {"printscreen", VK_SNAPSHOT}, {"prtsc", VK_SNAPSHOT},
+        {"pause", VK_PAUSE}, {"scrolllock", VK_SCROLL}, {"insert", VK_INSERT}, {"delete", VK_DELETE}, {"home", VK_HOME}, {"end", VK_END},
+        {"pageup", VK_PRIOR}, {"pagedown", VK_NEXT}};
+    for (auto& n : names) if (k == n.name) r.vk = n.vk;
+    if (k.size() >= 2 && k[0] == 'f' && isdigit((unsigned char)k[1])) { int n = atoi(k.c_str() + 1); if (n >= 1 && n <= 24) r.vk = VK_F1 + n - 1; }
+    if (k.size() == 1 && isalnum((unsigned char)k[0])) r.vk = (UINT)toupper((unsigned char)k[0]);
+    return r;
+}
+
 static CRITICAL_SECTION g_logLock;
 static FILE* g_log = nullptr;
 static int g_logState = -1; // -1 unknown, 0 off, 1 on
@@ -114,7 +130,7 @@ bool LogEnabled() {
 
 void Log(const char* fmt, ...) {
     if (!g_log) return;
-    EnterCriticalSection(&g_logLock);
+    Locked hold(g_logLock);
     fprintf(g_log, "[%8lu] ", GetTickCount());
     va_list ap;
     va_start(ap, fmt);
@@ -122,7 +138,6 @@ void Log(const char* fmt, ...) {
     va_end(ap);
     fputc('\n', g_log);
     fflush(g_log);
-    LeaveCriticalSection(&g_logLock);
 }
 
 GameExe DetectExe() {

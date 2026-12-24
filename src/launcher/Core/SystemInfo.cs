@@ -84,9 +84,9 @@ public static class SystemInfo
         public override string ToString()
         {
             string s = Scale == Math.Floor(Scale) ? $"{Scale:0}x" : $"{Scale:0.##}x";
-            string kind = Integer ? "pixel-perfect" : "fractional, use the Sharp filter";
+            string kind = Integer ? T("pixel-perfect") : T("fractional, use the Sharp filter");
             string ui = $"{W}x{H}";
-            return $"{s} ({ui}, {kind}{(ClosestToOriginal ? ", closest to original size" : "")})";
+            return $"{s} ({ui}, {kind}{(ClosestToOriginal ? T(", closest to original size") : "")})";
         }
     }
 

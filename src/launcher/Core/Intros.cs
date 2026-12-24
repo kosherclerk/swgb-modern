@@ -50,10 +50,10 @@ public static class Intros
                 await dst.WriteAsync(buf.AsMemory(0, n), ct);
                 done += n;
                 int pct = total > 0 ? (int)(done * 100 / total) : -1;
-                if (pct != last) { last = pct; log.Report(total > 0 ? $"Downloading FFmpeg... {pct}%" : $"Downloading FFmpeg... {done / 1048576} MB"); }
+                if (pct != last) { last = pct; log.Report(total > 0 ? F($"Downloading FFmpeg... {pct}%") : F($"Downloading FFmpeg... {done / 1048576} MB")); }
             }
         }
-        log.Report("Checking FFmpeg...");
+        log.Report(T("Checking FFmpeg..."));
         using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) })
         {
             http.DefaultRequestHeaders.UserAgent.ParseAdd("SWGBModern-Launcher");
@@ -63,13 +63,13 @@ public static class Intros
             if (!got.Equals(want, StringComparison.OrdinalIgnoreCase))
             {
                 try { File.Delete(zip); } catch { }
-                throw new InvalidDataException("The FFmpeg download is corrupted. Please try again.");
+                throw new InvalidDataException(T("The FFmpeg download is corrupted. Please try again."));
             }
         }
-        log.Report("Extracting FFmpeg...");
+        log.Report(T("Extracting FFmpeg..."));
         await Task.Run(() => Unpack(zip, FfmpegExe), ct);
         try { File.Delete(zip); } catch { }
-        if (!HaveFfmpeg) throw new InvalidOperationException("FFmpeg could not be installed.");
+        if (!HaveFfmpeg) throw new InvalidOperationException(T("FFmpeg could not be installed."));
     }
 
     /// <summary>Under its own name only once it is complete: a part of it would count as FFmpeg from then on.</summary>
@@ -78,7 +78,7 @@ public static class Intros
         Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
         using var z = ZipFile.OpenRead(zip);
         var e = z.Entries.FirstOrDefault(x => x.FullName.EndsWith("/bin/ffmpeg.exe", StringComparison.OrdinalIgnoreCase))
-                ?? throw new InvalidDataException("The download doesn't contain ffmpeg.exe.");
+                ?? throw new InvalidDataException(T("The download doesn't contain ffmpeg.exe."));
         var temp = exe + ".new";
         try { e.ExtractToFile(temp, overwrite: true); File.Move(temp, exe, true); }
         catch { try { File.Delete(temp); } catch { } throw; }
@@ -90,7 +90,7 @@ public static class Intros
         Directory.CreateDirectory(dstDir);
         foreach (var name in Sources(game).ToList())
         {
-            log.Report($"Converting intro video {name}...");
+            log.Report(F($"Converting intro video {name}..."));
             var tmp = Path.Combine(dstDir, name + ".tmp.mp4");
             await Run(FfmpegExe, $"-hide_banner -loglevel error -y -i \"{Path.Combine(game, name + ".avi")}\" " +
                                  $"-c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac -b:a 128k \"{tmp}\"", ct);
@@ -118,7 +118,7 @@ public static class Intros
         {
             var tail = sb.ToString().Trim();
             if (tail.Length > 600) tail = tail[^600..];
-            throw new InvalidOperationException($"ffmpeg failed ({p.ExitCode}):\n{tail}");
+            throw new InvalidOperationException(F($"ffmpeg failed ({p.ExitCode}):\n{tail}"));
         }
     }
 }

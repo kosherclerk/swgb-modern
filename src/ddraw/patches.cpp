@@ -9,6 +9,7 @@
 #include "netlog.h"
 #include <vector>
 #include <algorithm>
+#include <bit>
 #include <math.h>
 
 namespace swgbm {
@@ -51,9 +52,7 @@ bool Detour(uintptr_t at, std::initializer_list<uint8_t> expect, Cave& c, const 
 bool PatchImm(uintptr_t at, uint32_t oldv, uint32_t newv) {
     auto p = (uint8_t*)at;
     for (int i = 1; i <= 8; i++) {
-        uint32_t v;
-        memcpy(&v, p + i, 4);
-        if (v == oldv) return PatchBytes(p + i, &newv, 4);
+        if (At<uint32_t>(p, i) == oldv) return PatchBytes(p + i, &newv, 4);
     }
     LOG("imm patch at %08x: value %x not found", (unsigned)at, oldv);
     return false;
@@ -132,8 +131,9 @@ void ApplyFrameRate(const ExeLayout& L) {
     if (fps <= 20 || fps > 240) return;
     uint32_t view = (uint32_t)(1000 / fps);
     const uint32_t world = std::max<uint32_t>(16, view);
-    uint32_t map = (uint32_t)std::max(50, std::min(333, CfgInt("Fixes", "MinimapRefreshMs", 100)));
-    for (int i = 1; i <= 8 && !g_viewInterval; i++) { uint32_t v; memcpy(&v, (void*)(L.viewInterval + i), 4); if (v == 0x64) g_viewInterval = (uint32_t*)(L.viewInterval + i); }
+    uint32_t map = (uint32_t)std::clamp(CfgInt("Fixes", "MinimapRefreshMs", 100), 50, 333);
+    for (int i = 1; i <= 8 && !g_viewInterval; i++)
+        if (At<uint32_t>((void*)L.viewInterval, i) == 0x64) g_viewInterval = (uint32_t*)(L.viewInterval + i);
     bool a = PatchImm(L.viewInterval, 0x64, view), b = PatchImm(L.mapInterval, 0x14d, map);
     bool c = false;
     const uint8_t cmp50[] = {0x83, 0xF8, 0x32, 0x73};
@@ -211,24 +211,23 @@ __asm__(
 // time the camera crossed a slope. The flat position follows from the tile's
 // coordinates alone; its origin is the one most tiles of the map agree on.
 extern "C" int __cdecl SwgbmFlatY(const uint8_t* view, int y) {
-    auto s16 = [&](int off) { int16_t v; memcpy(&v, view + off, 2); return (int)v; };
-    const uint8_t* map; memcpy(&map, view + 0x110, 4);
+    auto s16 = [&](int off) { return (int)At<int16_t>(view, off); };
+    const auto map = At<const uint8_t*>(view, 0x110);
     const int tx = s16(0x12E), ty = s16(0x130), half = s16(0x11A), rise = s16(0x11C);
     static const uint8_t* lastMap = nullptr; static uint8_t* const* lastRows = nullptr;
     static int origin = 0, age = 0; static bool known = false;
     if (!map) return y;
-    uint8_t* const* rows; memcpy(&rows, map + 0xBF18, 4);
+    const auto rows = At<uint8_t* const*>(map, 0xBF18);
     if (map != lastMap || rows != lastRows || !known || ++age > 2000) {
         lastMap = map; lastRows = rows; age = 0; known = false;
-        float w, h; memcpy(&w, map + 0xBF24, 4); memcpy(&h, map + 0xBF28, 4);   // map size in tiles
+        const float w = At<float>(map, 0xBF24), h = At<float>(map, 0xBF28);   // map size in tiles
         if (!rows || !(w >= 8 && w <= 1000 && h >= 8 && h <= 1000)) return y;
         int value[256], n = 0;
         for (int i = 0; i < 16; i++)
             for (int j = 0; j < 16; j++) {
                 const int x = (int)(w * (i + 0.5f) / 16), yy = (int)(h * (j + 0.5f) / 16);
                 const uint8_t* t = rows[yy] + x * 32;
-                int16_t py; memcpy(&py, t + 2, 2);
-                value[n++] = py + t[6] * rise - (yy - x) * half;
+                value[n++] = At<int16_t>(t, 2) + t[6] * rise - (yy - x) * half;
             }
         std::sort(value, value + n);
         int best = 0;
@@ -278,7 +277,7 @@ void ApplyViewRounding(const ExeLayout& L) {
 
 void ApplySmoothScroll(const ExeLayout& L) {
     if (!CfgBool("Fixes", "SmoothScroll", true)) return;
-    g_scrollScale = std::max(0.25f, std::min(4.0f, CfgInt("Fixes", "ScrollSpeedPct", 80) / 100.0f));
+    g_scrollScale = std::clamp(CfgInt("Fixes", "ScrollSpeedPct", 80) / 100.0f, 0.25f, 4.0f);
     // Each site: the distance calculation ("fildll elapsed; fidivl interval;
     // fld st0; call ftol" then rounding to half tiles), the "fld [1.0]" of the
     // first step, and the clamp the rounded value flows into. The rounding is
@@ -360,10 +359,9 @@ void KnowProcessorSpeed() {
     const uint8_t *at = base + s->VirtualAddress, *end = at + s->Misc.VirtualSize - sizeof(code);
     for (; at < end; at++) {
         if (memcmp(at, code, 7) || memcmp(at + 11, code + 11, 6) || memcmp(at + 21, code + 21, 2)) continue;
-        uint8_t* known;
-        double *speed, mhz = 0;
-        memcpy(&known, at + 7, 4);
-        memcpy(&speed, at + 17, 4);
+        uint8_t* const known = At<uint8_t*>(at, 7);
+        double* const speed = At<double*>(at, 17);
+        double mhz = 0;
         DWORD v = 0, size = sizeof(v);
         if (RegGetValueW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"~MHz", RRF_RT_REG_DWORD, nullptr, &v, &size) == ERROR_SUCCESS) mhz = v;
         if (mhz < 1000) mhz = 1000;       // the highest level begins at 310
@@ -380,18 +378,13 @@ void KnowProcessorSpeed() {
 const uint8_t* g_panels = nullptr;
 
 const char* PanelName(int field) {
-    const uint8_t* panel = nullptr;
-    const char* name = nullptr;
-    if (g_panels) memcpy(&panel, g_panels + field, sizeof(panel));
-    if (panel) memcpy(&name, panel + 0x1C, sizeof(name));
-    return name;
+    const uint8_t* panel = g_panels ? At<const uint8_t*>(g_panels, field) : nullptr;
+    return panel ? At<const char*>(panel, 0x1C) : nullptr;
 }
 const uint8_t* const* g_game = nullptr;
 // the world being played, null in the menus; +28h: paused
 const uint8_t* World() {
-    const uint8_t* world = nullptr;
-    if (g_game && *g_game) memcpy(&world, *g_game + 0x420, sizeof(world));
-    return world;
+    return g_game && *g_game ? At<const uint8_t*>(*g_game, 0x420) : nullptr;
 }
 const char* ScreenName() { return PanelName(0x10); }
 const char* DialogName() { return PanelName(0x1C); }
@@ -403,9 +396,8 @@ const char* DialogName() { return PanelName(0x1C); }
 // the 1024 set, both brought to the height of the screen (resources.cpp
 // does the art). 600 lines, the menu's size, stays as it is.
 void ApplyTechTree(const ExeLayout& L, int H) {
-    float spacing = H / 600.0f;
-    uint32_t f;
-    memcpy(&f, &spacing, 4);
+    const float spacing = H / 600.0f;
+    const auto f = std::bit_cast<uint32_t>(spacing);
     const uintptr_t m = L.techTree;
     int n = 0;
     for (uintptr_t at : {m, m + 0x562}) n += PatchImm(at, 0x300, 0x3FF);
@@ -433,9 +425,10 @@ void __fastcall PanelDrawHook(uint8_t* panel, void* edx) {
 }
 
 void __fastcall PanelBackHook(uint8_t* panel, void* edx) {
-    int r[4], size[2], picture;
-    const uint8_t* area;
-    memcpy(r, panel + 0x0C, sizeof(r)); memcpy(&area, panel + 0x20, sizeof(area)); memcpy(&picture, panel + 0x15C, sizeof(picture));
+    int r[4], size[2];
+    memcpy(r, panel + 0x0C, sizeof(r));
+    const auto area = At<const uint8_t*>(panel, 0x20);
+    const int picture = At<int>(panel, 0x15C);
     if (g_inPanelDraw && picture && area) {
         memcpy(size, area + 0x18, sizeof(size));
         if (Zoom::Splits(size[0], size[1]) && r[1] + r[3] <= Zoom::InternalH() - Zoom::PanelH() && r[2] > 0 && r[3] > 0) {
@@ -472,10 +465,9 @@ void ClearObjects(uint8_t* view) {
     const int* sizes[2];
     int count[2];
     for (int i : {0, 1}) {
-        const uint8_t* list;
-        memcpy(&list, view + 0x354 + 4 * i, 4);
+        const auto list = At<const uint8_t*>(view, 0x354 + 4 * i);
         if (!list) return;
-        memcpy(&blocks[i], list, 4); memcpy(&sizes[i], list + 4, 4); memcpy(&count[i], list + 8, 4);
+        blocks[i] = At<uint8_t* const*>(list); sizes[i] = At<const int*>(list, 4); count[i] = At<int>(list, 8);
     }
     if (count[0] + count[1] != known) view[0x146] = 0;
     if (view[0x146]) return;
@@ -522,17 +514,14 @@ void PlaceView(uint8_t* view) {
     g_wholeDrawn = EqualRect(&need, &all);   // each time: a new battle starts with a new view
     if (!EqualRect(&now, &need)) {
         if (!g_wholeDrawn) Zoom::Drawn(need);
-        PlaceFn place;
-        memcpy(&place, *(uint8_t**)view + 0x0C, sizeof(place));
+        const auto place = At<PlaceFn>(*(uint8_t**)view, 0x0C);
         place(view, nullptr, need.left, need.top, need.right - need.left, need.bottom - need.top);
         const int edges[4] = {0, 0, (int)all.right - 1, (int)all.bottom - 1};
         memcpy(view + 0x24, edges, sizeof(edges));
         now = need;
     }
-    DDSurface* target = nullptr;
-    const uint8_t* area;
-    memcpy(&area, view + 0x20, sizeof(area));
-    if (area) memcpy(&target, area + 0x3C, sizeof(target));
+    const auto area = At<const uint8_t*>(view, 0x20);
+    DDSurface* target = area ? At<DDSurface*>(area, 0x3C) : nullptr;
     if (!target || EqualRect(&now, &all)) return;
     TextOverlay::Wipe(target, all, now);
 }
@@ -542,8 +531,8 @@ void PlaceView(uint8_t* view) {
 void LearnSize(const uint8_t* view) {
     const char* name = ScreenName();
     int r[4], size[2];
-    const uint8_t* area;
-    memcpy(r, view + 0x0C, sizeof(r)); memcpy(&area, view + 0x20, sizeof(area));
+    memcpy(r, view + 0x0C, sizeof(r));
+    const auto area = At<const uint8_t*>(view, 0x20);
     if (!area || !name || strcmp(name, "Game Screen") != 0) return;
     memcpy(size, area + 0x18, sizeof(size));
     static bool said = false;
@@ -576,14 +565,9 @@ void PaintUnderDialog() {
     if (!ViewPlace(g_view, all, now, need) || EqualRect(&now, &need)) return;
     busy = true;
     for (int field : {0x10, 0x1C}) {
-        uint8_t* panel;
-        memcpy(&panel, g_panels + field, sizeof(panel));
-        RedrawFn redraw;
-        PanelFn paint;
-        memcpy(&redraw, *(uint8_t**)panel + 0x2C, sizeof(redraw));
-        memcpy(&paint, *(uint8_t**)panel + 0x60, sizeof(paint));
-        redraw(panel, nullptr, 2);
-        paint(panel, nullptr);
+        const auto panel = At<uint8_t*>(g_panels, field);
+        At<RedrawFn>(*(uint8_t**)panel, 0x2C)(panel, nullptr, 2);
+        At<PanelFn>(*(uint8_t**)panel, 0x60)(panel, nullptr);
     }
     busy = false;
 }
@@ -609,9 +593,7 @@ void WatchScreens(const ExeLayout& L) {
         LOG("screens: not recognised");
         return;
     }
-    uint32_t sys;
-    memcpy(&sys, (void*)(L.panelSystem + 1), 4);
-    g_panels = (const uint8_t*)(uintptr_t)sys;
+    g_panels = At<const uint8_t*>((void*)L.panelSystem, 1);
     g_game = (const uint8_t* const*)L.game;
 }
 
@@ -699,19 +681,16 @@ int AutoSaveNumber(const char* folder) {
 void __cdecl AutoSaveTick(const uint8_t* game) {
     static const uint8_t* world = nullptr;
     static uint32_t time = 0, tick = 0, played = 0;
-    const uint8_t *w, *options;
-    memcpy(&w, game + 0x420, 4); memcpy(&options, game + 0x24, 4);
+    const auto w = At<const uint8_t*>(game, 0x420), options = At<const uint8_t*>(game, 0x24);
     *g_autoSave.on = 0;
     // the game's multiplayer flag (+B48h) stays 0 in a local network
     if (!w || !options || NetLog::NetworkGame(game)) return;
     // The world's +0Ch is the network part, its +1614h the recorder: first word 1 while it
     // records, second one while a recorded game is watched. Nothing to save then.
-    const uint8_t *net, *recorder = nullptr;
-    memcpy(&net, w + 0x0C, 4);
-    if (net) memcpy(&recorder, net + 0x1614, 4);
+    const auto net = At<const uint8_t*>(w, 0x0C);
+    const auto recorder = net ? At<const uint8_t*>(net, 0x1614) : nullptr;
     if (recorder && *(const int*)(recorder + 4)) return;
-    uint32_t t, now = GetTickCount();
-    memcpy(&t, w + 0x10, 4);
+    const uint32_t t = At<uint32_t>(w, 0x10), now = GetTickCount();
     if (w != world || t < time) played = 0;                          // another battle
     else if (t != time) played += std::min<uint32_t>(now - tick, 1000);  // not while it is paused or in a menu
     world = w; time = t; tick = now;
@@ -728,9 +707,8 @@ void ApplyAutoSave(const ExeLayout& L) {
     if (!(minutes > 0)) return;
     const uintptr_t at = L.autoSave;
     auto is = [&](int offset, std::initializer_list<uint8_t> bytes) { return PatchCheck(at + offset, bytes.begin(), bytes.size()); };
-    auto address = [&](int offset) { uint32_t v; memcpy(&v, (const void*)(at + offset), 4); return v; };
-    int32_t getter;
-    memcpy(&getter, (const void*)(at + 0x55), 4);
+    auto address = [&](int offset) { return At<uint32_t>((const void*)at, offset); };
+    const int32_t getter = At<int32_t>((const void*)at, 0x55);
     static const uint8_t multiplayer[] = {0x8B, 0x81, 0x48, 0x0B, 0, 0, 0xC3};     // mov eax,[ecx+B48h]; ret
     if (!is(0, {0x39, 0x1D}) || !is(0x0C, {0x8B, 0x95, 0x20, 0x04, 0, 0, 0x8B, 0x0D}) || !is(0x18, {0x8B, 0x42, 0x10, 0x8B, 0x15}) ||
         !is(0x2B, {0x8B, 0x3D}) || !is(0x54, {0xE8}) || !is(0x6D, {0x51, 0x68}) || !PatchCheck(at + 0x59 + getter, multiplayer, sizeof(multiplayer))) {
@@ -862,9 +840,7 @@ void Patches::TraceCamera() {
     if (!f) return;
     LARGE_INTEGER t;
     QueryPerformanceCounter(&t);
-    int x, y;
-    memcpy(&x, SwgbmMapView + 0xF8, 4); memcpy(&y, SwgbmMapView + 0xFC, 4);
-    fprintf(f, "%.2f,%d,%d\n", t.QuadPart * 1000.0 / q.QuadPart, x, y);
+    fprintf(f, "%.2f,%d,%d\n", t.QuadPart * 1000.0 / q.QuadPart, At<int>(SwgbmMapView, 0xF8), At<int>(SwgbmMapView, 0xFC));
     fflush(f);
 }
 

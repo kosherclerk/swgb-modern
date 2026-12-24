@@ -18,8 +18,6 @@
 namespace swgbm { namespace NetLog {
 namespace {
 
-template <class T> T At(const uint8_t* p, int offset) { T v; memcpy(&v, p + offset, sizeof(v)); return v; }
-
 struct Sums { uint32_t player, time, turn, of[6]; };
 const char* const kOf[6] = {"world", "players 1", "players 2", "players 3", "settings", "extra"};
 

@@ -11,14 +11,14 @@ public static class LauncherLog
     public static string Folder { get; set; } = Home;
     public static string FilePath => Path.Combine(Folder, "launcher.log");
     private const long Limit = 1 << 20;
-    private static readonly object Lock = new();
+    private static readonly Lock Door = new();
 
     public static void Write(string text)
     {
         // a log that cannot be written must never stop the launcher
         try
         {
-            lock (Lock)
+            lock (Door)
             {
                 Directory.CreateDirectory(Folder);
                 if (File.Exists(FilePath) && new FileInfo(FilePath).Length > Limit) File.Move(FilePath, Path.Combine(Folder, "launcher.previous.log"), true);
@@ -31,7 +31,7 @@ public static class LauncherLog
     /// <summary>Goes on in another folder and takes the lines written so far along.</summary>
     public static void MoveTo(string folder)
     {
-        lock (Lock)
+        lock (Door)
         {
             if (string.Equals(folder, Folder, StringComparison.OrdinalIgnoreCase)) return;
             var old = FilePath;

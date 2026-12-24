@@ -61,8 +61,8 @@ for name in names:
         ok &= 'fallback' not in used
         ini = os.path.join(GAME, 'SWGBModern.ini')
         for f in ('nearest', 'sharp', 'bilinear', 'bicubic', 'lanczos'):
-            text = ini_with(open(ini, encoding='utf-8').read(), {'Display.Filter': f})
-            open(ini + '.new', 'w', encoding='utf-8').write(text)
+            text = ini_with(open(ini).read(), {'Display.Filter': f})
+            open(ini + '.new', 'w').write(text)
             for _ in range(20):                      # in one step: the game may be reading it
                 try: os.replace(ini + '.new', ini); break
                 except PermissionError: time.sleep(.05)

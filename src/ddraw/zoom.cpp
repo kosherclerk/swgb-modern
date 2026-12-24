@@ -25,6 +25,7 @@ double g_lastAnim = 0;
 volatile float g_zCopied = 0;      // how far out the game's last picture reaches (Zoom::Drawn)
 volatile float g_zDrawn = 0;       // the same for the picture being presented
 double g_lastChange = -100;
+Shortcut g_keyIn, g_keyOut, g_keyReset;
 
 double Seconds() {
     static LARGE_INTEGER f = [] { LARGE_INTEGER x; QueryPerformanceFrequency(&x); return x; }();
@@ -34,11 +35,14 @@ double Seconds() {
 }
 
 void ReadSettings() {
-    g_zMin = std::max(40, std::min(100, CfgInt("Zoom", "MaxOut", 70))) / 100.0f;
-    g_zMax = std::max(100, std::min(200, CfgInt("Zoom", "MaxIn", 125))) / 100.0f;
-    g_step = 1.0f + std::max(3, std::min(30, CfgInt("Zoom", "StepPct", 10))) / 100.0f;
+    g_zMin = std::clamp(CfgInt("Zoom", "MaxOut", 70), 40, 100) / 100.0f;
+    g_zMax = std::clamp(CfgInt("Zoom", "MaxIn", 125), 100, 200) / 100.0f;
+    g_step = 1.0f + std::clamp(CfgInt("Zoom", "StepPct", 10), 3, 30) / 100.0f;
     g_detent = CfgBool("Zoom", "SnapAt100", true);
-    g_start = std::max(g_zMin, std::min(g_zMax, CfgInt("Zoom", "Start", 100) / 100.0f));
+    g_start = std::clamp(CfgInt("Zoom", "Start", 100) / 100.0f, g_zMin, g_zMax);
+    g_keyIn = CfgShortcut("Zoom", "KeyIn", "ctrl+plus");
+    g_keyOut = CfgShortcut("Zoom", "KeyOut", "ctrl+minus");
+    g_keyReset = CfgShortcut("Zoom", "KeyReset", "ctrl+backspace");
 }
 } // namespace
 
@@ -123,6 +127,18 @@ bool Zoom::OnWheel(int notches) {
     return true;
 }
 
+bool Zoom::OnKey(UINT vk) {
+    if (!g_on || g_menu) return false;
+    if (vk == VK_ADD) vk = VK_OEM_PLUS;            // the number pad's
+    if (vk == VK_SUBTRACT) vk = VK_OEM_MINUS;
+    auto down = [](int k) { return (GetKeyState(k) & 0x8000) != 0; };
+    // Shift may be held as well: on some keyboards the plus needs it
+    auto is = [&](const Shortcut& s) { return s.vk && s.vk == vk && s.ctrl == down(VK_CONTROL) && s.alt == down(VK_MENU) && (!s.shift || down(VK_SHIFT)); };
+    if (is(g_keyReset)) { g_target = 1; g_lastChange = Seconds(); return true; }
+    if (is(g_keyIn)) return OnWheel(1);
+    return is(g_keyOut) && OnWheel(-1);
+}
+
 bool Zoom::Animate() {
     if (!g_on) return false;
     double now = Seconds();
@@ -156,7 +172,8 @@ RECT Zoom::Needed() {
 
 void Zoom::Drawn(const RECT& part) {
     if (part.left <= 0 && part.top <= 0) { g_zCopied = 0; return; }   // counts from Latch() on
-    g_zDrawn = g_zCopied = std::max((float)g_dw / (part.right - part.left), (float)(g_dh - g_panel) / (part.bottom - part.top));
+    g_zCopied = std::max((float)g_dw / (part.right - part.left), (float)(g_dh - g_panel) / (part.bottom - part.top));
+    g_zDrawn = (float)g_zCopied;
 }
 
 void Zoom::Latch() { g_zDrawn = (float)g_zCopied; }

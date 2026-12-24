@@ -67,10 +67,7 @@ std::vector<int> g_rowHead;                // display row -> first RowRef (-1 no
 std::vector<RowRef> g_rowRefs;
 std::vector<uint8_t> g_rowBuf;
 
-struct Guard {
-    Guard() { EnterCriticalSection(&State().lock); }
-    ~Guard() { LeaveCriticalSection(&State().lock); }
-};
+struct Guard : Locked { Guard() : Locked(State().lock) {} };
 
 // Pixel rows. Texts are copied and compared in every frame, so these have no
 // branches: the compiler makes 16 pixels at a time of them.

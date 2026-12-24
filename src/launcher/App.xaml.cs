@@ -51,6 +51,7 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        Core.Lang.Use(LauncherPrefs.Load().Language);
         // Some GPU drivers fail WPF's hardware path (blank white windows); the
         // launcher UI is simple, so software rendering is always fast enough.
         if (Environment.GetEnvironmentVariable("SWGBM_HWRENDER") != "1")

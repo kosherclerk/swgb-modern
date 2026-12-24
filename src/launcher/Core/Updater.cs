@@ -92,9 +92,9 @@ public static class Updater
     /// </summary>
     public static async Task DownloadAndRestartAsync(ReleaseInfo r, IProgress<double>? progress)
     {
-        if (string.IsNullOrEmpty(r.DownloadUrl)) throw new InvalidOperationException("This release doesn't include SWGBModern.exe.");
-        if (r.Sha256.Length != 64) throw new InvalidDataException("GitHub didn't provide a checksum for this release, so the download can't be verified. Nothing was changed.");
-        string self = Environment.ProcessPath ?? throw new InvalidOperationException("Could not find the launcher executable.");
+        if (string.IsNullOrEmpty(r.DownloadUrl)) throw new InvalidOperationException(T("This release doesn't include SWGBModern.exe."));
+        if (r.Sha256.Length != 64) throw new InvalidDataException(T("GitHub didn't provide a checksum for this release, so the download can't be verified. Nothing was changed."));
+        string self = Environment.ProcessPath ?? throw new InvalidOperationException(T("Could not find the launcher executable."));
         string dir = Path.GetDirectoryName(self)!;
         string tmp = Path.Combine(dir, "SWGBModern.update.tmp");
         try
@@ -135,7 +135,7 @@ public static class Updater
         // never start a file that is not exactly the published one
         string got;
         await using (var f = File.OpenRead(tmp)) got = Convert.ToHexString(await SHA256.HashDataAsync(f));
-        if (!got.Equals(r.Sha256, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("The download is corrupted. Nothing was changed. Please try again.");
+        if (!got.Equals(r.Sha256, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException(T("The download is corrupted. Nothing was changed. Please try again."));
     }
 
     /// <summary>Removes the previous launcher left behind by an update.</summary>
@@ -150,5 +150,6 @@ public static class Updater
             }
         }
         catch { }
+        Unpacked.DeleteOld(AppContext.BaseDirectory);
     }
 }

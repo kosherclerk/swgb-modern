@@ -114,7 +114,7 @@ struct Engine {
 };
 Engine g_eng;
 
-class Buffer : public IDirectSoundBuffer, public IDirectSoundNotify {
+class Buffer final : public IDirectSoundBuffer, public IDirectSoundNotify {
 public:
     Buffer(bool primary, const DSBUFFERDESC* d) : primary_(primary) {
         flags_ = d->dwFlags;
@@ -151,10 +151,10 @@ public:
     STDMETHOD_(ULONG, Release)() override {
         LONG r = InterlockedDecrement(&refs_);
         if (r == 0) {
-            EnterCriticalSection(&g_eng.lock);
-            auto& v = g_eng.buffers;
-            v.erase(std::remove(v.begin(), v.end(), this), v.end());
-            LeaveCriticalSection(&g_eng.lock);
+            {
+                Locked hold(g_eng.lock);
+                std::erase(g_eng.buffers, this);
+            }
             delete this;
         }
         return r;
@@ -170,9 +170,11 @@ public:
     }
     STDMETHOD(GetCurrentPosition)(LPDWORD play, LPDWORD write) override {
         if (primary_) { if (play) *play = 0; if (write) *write = 0; return DS_OK; }
-        EnterCriticalSection(&g_eng.lock);
-        DWORD p = (DWORD)pos_ * fmt_.nBlockAlign;
-        LeaveCriticalSection(&g_eng.lock);
+        DWORD p;
+        {
+            Locked hold(g_eng.lock);
+            p = (DWORD)pos_ * fmt_.nBlockAlign;
+        }
         if (p >= size_) p = 0;
         // write cursor: ~15 ms ahead of the play cursor (data already committed to the mix)
         DWORD lead = ((fmt_.nAvgBytesPerSec * 15 / 1000) / fmt_.nBlockAlign) * fmt_.nBlockAlign;
@@ -207,39 +209,36 @@ public:
     }
     STDMETHOD(Play)(DWORD, DWORD, DWORD flags) override {
         if (primary_) return DS_OK;
-        EnterCriticalSection(&g_eng.lock);
+        Locked hold(g_eng.lock);
         looping_ = (flags & DSBPLAY_LOOPING) != 0;
         if (!playing_) {
             playing_ = true;
             if (std::find(g_eng.buffers.begin(), g_eng.buffers.end(), this) == g_eng.buffers.end()) g_eng.buffers.push_back(this);
         }
-        LeaveCriticalSection(&g_eng.lock);
         return DS_OK;
     }
     STDMETHOD(SetCurrentPosition)(DWORD p) override {
         if (primary_) return DS_OK;
-        EnterCriticalSection(&g_eng.lock);
+        Locked hold(g_eng.lock);
         pos_ = std::min<DWORD>(p, size_) / fmt_.nBlockAlign;
         frac_ = 0;
-        LeaveCriticalSection(&g_eng.lock);
         return DS_OK;
     }
     STDMETHOD(SetFormat)(LPCWAVEFORMATEX f) override { if (primary_ && f) fmt_ = *f; return DS_OK; }
     STDMETHOD(SetVolume)(LONG v) override {
-        volume_ = std::max<LONG>(DSBVOLUME_MIN, std::min<LONG>(DSBVOLUME_MAX, v));
+        volume_ = std::clamp<LONG>(v, DSBVOLUME_MIN, DSBVOLUME_MAX);
         if (primary_) g_eng.master = Gain(volume_);
         return DS_OK;
     }
-    STDMETHOD(SetPan)(LONG p) override { pan_ = std::max<LONG>(DSBPAN_LEFT, std::min<LONG>(DSBPAN_RIGHT, p)); return DS_OK; }
+    STDMETHOD(SetPan)(LONG p) override { pan_ = std::clamp<LONG>(p, DSBPAN_LEFT, DSBPAN_RIGHT); return DS_OK; }
     STDMETHOD(SetFrequency)(DWORD f) override {
-        freq_ = f == DSBFREQUENCY_ORIGINAL ? fmt_.nSamplesPerSec : std::max<DWORD>(100, std::min<DWORD>(200000, f));
+        freq_ = f == DSBFREQUENCY_ORIGINAL ? fmt_.nSamplesPerSec : std::clamp<DWORD>(f, 100, 200000);
         return DS_OK;
     }
     STDMETHOD(Stop)() override {
-        EnterCriticalSection(&g_eng.lock);
+        Locked hold(g_eng.lock);
         if (playing_) FireStop();
         playing_ = false;
-        LeaveCriticalSection(&g_eng.lock);
         return DS_OK;
     }
     STDMETHOD(Unlock)(LPVOID, DWORD, LPVOID, DWORD) override { return DS_OK; }
@@ -247,9 +246,8 @@ public:
     // IDirectSoundNotify
     STDMETHOD(SetNotificationPositions)(DWORD n, LPCDSBPOSITIONNOTIFY p) override {
         if (n && !p) return DSERR_INVALIDPARAM;
-        EnterCriticalSection(&g_eng.lock);
+        Locked hold(g_eng.lock);
         notify_.assign(p, p + n);
-        LeaveCriticalSection(&g_eng.lock);
         return DS_OK;
     }
 
@@ -349,7 +347,7 @@ public:
     std::vector<DSBPOSITIONNOTIFY> notify_;
 };
 
-class DSound : public IDirectSound {
+class DSound final : public IDirectSound {
 public:
     STDMETHOD(QueryInterface)(REFIID riid, void** ppv) override {
         if (riid == IID_IUnknown || riid == IID_IDirectSound) { *ppv = this; AddRef(); return S_OK; }
@@ -413,15 +411,14 @@ void Engine::Start() {
 
 // The next `frames` frames of everything that plays; false: nothing does.
 bool Engine::Mix(std::vector<float>& mix, int frames) {
-    EnterCriticalSection(&lock);
+    Locked hold(lock);
     const bool any = !buffers.empty();
     if (any) {
         mix.assign((size_t)frames * channels, 0.0f);
         for (Buffer* b : buffers) b->Mix(mix.data(), frames, channels, rate);
         // Play() puts a finished sound back
-        buffers.erase(std::remove_if(buffers.begin(), buffers.end(), [](Buffer* b) { return !b->playing_; }), buffers.end());
+        std::erase_if(buffers, [](const Buffer* b) { return !b->playing_; });
     }
-    LeaveCriticalSection(&lock);
     return any;
 }
 
@@ -520,9 +517,10 @@ void Engine::Run() {
                 static float peak = 0;
                 static int maxVoices = 0;
                 for (auto s : mix) peak = std::max(peak, fabsf(s));
-                EnterCriticalSection(&lock);
-                maxVoices = std::max(maxVoices, (int)buffers.size());
-                LeaveCriticalSection(&lock);
+                {
+                    Locked hold(lock);
+                    maxVoices = std::max(maxVoices, (int)buffers.size());
+                }
                 if (GetTickCount() - lastStat > 5000) {
                     LOG("audio: max %d voices, peak %.2f dBFS", maxVoices, peak > 0 ? 20 * log10f(peak) : -120.0f);
                     lastStat = GetTickCount(); peak = 0; maxVoices = 0;

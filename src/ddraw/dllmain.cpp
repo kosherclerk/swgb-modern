@@ -4,6 +4,7 @@
 #include "patches.h"
 #include "audiofix.h"
 #include "netfix.h"
+#include "savebackup.h"
 #include "crash.h"
 #include "textlayer.h"
 #include "hook.h"
@@ -55,6 +56,7 @@ static void Init() {
     Window::InstallHooks();
     AudioFix::Install();
     NetFix::Install();
+    SaveBackup::Install();
     if (CodeThere(exe)) { g_patched = true; Patches::Apply(exe); }
     else {
         oGetVersion = (decltype(oGetVersion))HookIAT(nullptr, "KERNEL32.dll", "GetVersion", (void*)H_GetVersion);

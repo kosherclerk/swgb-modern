@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net11.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -14,11 +14,16 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- .NET 11.0 cannot load WPF's DirectWriteForwarder.dll from inside the file, and the launcher ends at once
+         (github.com/dotnet/wpf/issues/11842). So all of it is unpacked, 130 MB in %TEMP%\.net at the first start.
+         With that fixed, IncludeNativeLibrariesForSelfExtract is enough. -->
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <NoWarn>$(NoWarn);NETSDK1244</NoWarn>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <DebugType>none</DebugType>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Lang\*.json" LogicalName="lang/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Payload\ddraw.dll" LogicalName="payload/ddraw.dll" Condition="Exists('Payload\ddraw.dll')" />
     <EmbeddedResource Include="Payload\dsound.dll" LogicalName="payload/dsound.dll" Condition="Exists('Payload\dsound.dll')" />
     <EmbeddedResource Include="Payload\SWGBModern.ini" LogicalName="payload/SWGBModern.ini" Condition="Exists('Payload\SWGBModern.ini')" />

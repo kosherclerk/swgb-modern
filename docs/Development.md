@@ -5,7 +5,8 @@
 You need:
 
 - [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) with the i686 target
-- The .NET 10 SDK
+- The .NET 11 SDK. The scripts also find one in `~/.dotnet`, where it installs without administrator rights.
+- Python 3.15
 - Git Bash
 - The Vulkan SDK (optional, for compiling the SPIR-V shaders)
 
@@ -17,14 +18,14 @@ You need:
 ## Testing
 
 ```bash
-python tools/test/run.py quick   # under a minute, doesn't need the game
-python tools/test/run.py all     # about 15 minutes, takes over your mouse and screen
-python tools/test/run.py changed # quick, plus the game tests for the files you changed
-python tools/test/run.py fog     # only the tests with this word in their name
-python tools/test/run.py failed  # only the tests that failed last time
-python tools/test/run.py ef      # only the Expanding Fronts part, about 5 minutes
-python tools/test/run.py all --free   # leaves out the tests that need the mouse and screen
-python tools/test/run.py all --version=steam     # the game tests as another version: steam, gog-old or steam-real
+py -3.15 tools/test/run.py quick   # under a minute, doesn't need the game
+py -3.15 tools/test/run.py all     # about 15 minutes, takes over your mouse and screen
+py -3.15 tools/test/run.py changed # quick, plus the game tests for the files you changed
+py -3.15 tools/test/run.py fog     # only the tests with this word in their name
+py -3.15 tools/test/run.py failed  # only the tests that failed last time
+py -3.15 tools/test/run.py ef      # only the Expanding Fronts part, about 5 minutes
+py -3.15 tools/test/run.py all --free   # leaves out the tests that need the mouse and screen
+py -3.15 tools/test/run.py all --version=steam     # the game tests as another version: steam, gog-old or steam-real
 ```
 
 **`quick`** runs the DLLs against a small stand-in for the game whose correct output is known. It covers maps, fog, scrolling, panels and overlapping text. It also feeds corrupted data to the sprite reader, tests the mod manager on a fake game folder and checks that failing renderers get disabled.
@@ -43,8 +44,8 @@ python tools/test/run.py all --version=steam     # the game tests as another ver
 ### Network games
 
 ```bash
-python tools/test/multiplayer.py               # every scenario except Expanding Fronts, about 12 minutes
-python tools/test/multiplayer.py line vanished # only these
+py -3.15 tools/test/multiplayer.py               # every scenario except Expanding Fronts, about 12 minutes
+py -3.15 tools/test/multiplayer.py line vanished # only these
 ```
 
 Two hidden copies of the game play each other on one PC through DirectPlay. They run in `../_test_net`, and their connections never leave the computer. Both players give orders while the test reads the sums that the engine makes of its world in each game and compares them.

@@ -39,6 +39,6 @@ public static class GameStart
             Arguments = "NOSTARTUP",
         };
         if (steam) Steam.Name(start);
-        return Process.Start(start) ?? throw new InvalidOperationException("Windows did not start the program.");
+        return Process.Start(start) ?? throw new InvalidOperationException(T("Windows did not start the program."));
     }
 }

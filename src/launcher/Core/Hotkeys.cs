@@ -50,11 +50,11 @@ public sealed class Hotkeys
             using var r = new BinaryReader(new DeflateStream(new MemoryStream(file), CompressionMode.Decompress));
             var h = new Hotkeys { _version = r.ReadSingle() };
             int groups = r.ReadInt32();
-            if (groups is < 1 or > 100) throw new InvalidDataException("This is not a hotkey file.");
+            if (groups is < 1 or > 100) throw new InvalidDataException(T("This is not a hotkey file."));
             for (int g = 0; g < groups; g++)
             {
                 int n = r.ReadInt32();
-                if (n is < 0 or > 1000) throw new InvalidDataException("The hotkey file is damaged.");
+                if (n is < 0 or > 1000) throw new InvalidDataException(T("The hotkey file is damaged."));
                 var list = new List<Hotkey>(n);
                 for (int i = 0; i < n; i++)
                     list.Add(new Hotkey { Key = r.ReadInt32(), Name = r.ReadInt32(), Ctrl = r.ReadByte() != 0, Alt = r.ReadByte() != 0, Shift = r.ReadByte() != 0, Rest = r.ReadByte() });
@@ -62,7 +62,7 @@ public sealed class Hotkeys
             }
             return h;
         }
-        catch (EndOfStreamException) { throw new InvalidDataException("The hotkey file is damaged."); }
+        catch (EndOfStreamException) { throw new InvalidDataException(T("The hotkey file is damaged.")); }
     }
 
     public void Save(string path)
@@ -87,7 +87,7 @@ public sealed class Hotkeys
         var numbers = Directory.EnumerateFiles(dir, "player*" + extension)
             .Select(f => int.TryParse(Path.GetFileNameWithoutExtension(f)["player".Length..], out var n) ? n : 0).Where(n => n > 0).Append(1).Distinct().Order();
         var only = OnlyPlayer(Path.Combine(dir, variant == GameVariant.BaseGame ? "player.nfx" : "player.nf1"));
-        return numbers.Select(n => (only.Number == n ? $"{only.Name} (player {n})" : $"Player {n}", Path.Combine(dir, $"player{n}{extension}"))).ToList();
+        return numbers.Select(n => (only.Number == n ? F($"{only.Name} (player {n})") : F($"Player {n}"), Path.Combine(dir, $"player{n}{extension}"))).ToList();
     }
 
     // The list of players: "1.06", a number, how many, which one, then for each its
@@ -160,7 +160,7 @@ public sealed class HotkeyNames : IDisposable
         return null;
     }
 
-    public string Command(Hotkey k) => Text(k.Name) ?? $"Command {k.Name}";
-    public string Group(int g) => (g < GroupNames.Length ? Text(GroupNames[g]) : null) ?? $"Group {g + 1}";
+    public string Command(Hotkey k) => Text(k.Name) ?? F($"Command {k.Name}");
+    public string Group(int g) => (g < GroupNames.Length ? Text(GroupNames[g]) : null) ?? F($"Group {g + 1}");
     public void Dispose() { foreach (var m in _files) FreeLibrary(m); _files.Clear(); }
 }

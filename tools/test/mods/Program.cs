@@ -13,6 +13,7 @@ var quiet = new Progress<double>();
 
 if (args.Length == 2 && args[0] == "install") { new Installer(args[1]).Install(); return 0; }
 if (args.Length == 2 && args[0] == "uninstall") { new Installer(args[1]).Uninstall(true); return 0; }
+if (args.Length == 3 && args[0] == "restore") { SaveBackups.Restore(SaveBackups.List(args[1]).Single(v => Path.GetFileName(v.File) == args[2])); return 0; }
 if (args.Length == 2 && args[0] == "start")      // which program really runs
 {
     using var started = GameStart.Start(args[1], false); started.Kill(); Console.WriteLine(Path.GetFileName(started.StartInfo.FileName)); return 0;
@@ -125,6 +126,47 @@ try
         inst.Uninstall(false);
         Check("... or deleted with them (and the logs)", !Directory.Exists(P("Inst", "SWGBModern")) && !File.Exists(P("Inst", Installer.IniName)));
 
+        // older versions of saved games, as savebackup.cpp names them
+        string kept = P("Inst", "SWGBModern", "save backups", "my game (2026-01-02 03.04.05).ga1"), save = P("Inst", "SaveGame", "my game.ga1");
+        Text(kept, "old"); Text(P("Inst", "SWGBModern", "save backups", "Multi", "net (2026-01-03 03.04.05).gax"), "net"); Text(P("Inst", "SWGBModern", "save backups", "notes.txt"), "x"); Text(save, "new");
+        File.SetLastWriteTime(save, new DateTime(2026, 2, 3, 4, 5, 6));
+        inst.Install(); inst.Uninstall(false);
+        Check("saved game backups stay when the mod is removed", File.Exists(kept));
+        var versions = SaveBackups.List(P("Inst"));
+        Check("saved game backups are listed, the latest first", versions.Count == 2 && versions[0] is { Name: "net", Multiplayer: true } && versions[1] is { Name: "my game", Multiplayer: false } && versions[1].Target == save);
+        SaveBackups.Restore(versions[1]);
+        Check("restored, and the replaced one is kept", Read(save) == "old" && File.GetLastWriteTime(save) == versions[1].Saved && Read(P("Inst", "SWGBModern", "save backups", "my game (2026-02-03 04.05.06).ga1")) == "new");
+
+        // what .NET unpacked for older versions of the launcher
+        foreach (var d in new[] { "new", "old" }) { Text(P("Temp", ".net", "SWGBModern", d, "a.dll"), "x"); Text(P("Temp", "elsewhere", d, "a.dll"), "x"); }
+        Text(P("Temp", ".net", "Another", "old", "a.dll"), "x");
+        Unpacked.DeleteOld(P("Temp", ".net", "SWGBModern", "new") + "\\"); Unpacked.DeleteOld(P("Temp", "elsewhere", "new"));
+        Check("only the launcher's older unpacked files are deleted", Directory.Exists(P("Temp", ".net", "SWGBModern", "new")) && !Directory.Exists(P("Temp", ".net", "SWGBModern", "old")) && Directory.Exists(P("Temp", ".net", "Another", "old")) && Directory.Exists(P("Temp", "elsewhere", "old")));
+
+        // a bug report names nobody
+        string user = Environment.UserName, pc = Environment.MachineName;
+        Text(P("Inst", "SWGBModern", "logs", "SWGBModern.log"), $"path C:\\{"Users"}\\{user}\\Games\r\nother D:/{"users"}/Somebody Else/x\r\non {pc}, {user.ToUpperInvariant()}, mail some.body@example.com\r\nthe fact");
+        Text(P("Inst", "SWGBModern", "logs", "crash dumps", "a.dmp"), "dump"); Text(P("Inst", Installer.IniName), "[Display]\r\n");
+        var zip = P("Inst", "report.zip"); BugReport.Create(zip, P("Inst"), null, $"game: C:\\{"Users"}\\{user}\\x", null, null);
+        using (var z = ZipFile.OpenRead(zip))
+        {
+            string All() => string.Join("\n", z.Entries.Select(e => { using var r = new StreamReader(e.Open()); return r.ReadToEnd(); }));
+            var text = All();
+            Check("bug report: log, settings and facts", z.Entries.Any(e => e.Name == "report.txt") && z.Entries.Any(e => e.Name == Installer.IniName) && text.Contains("the fact") && text.Contains("SWGB Modern "));
+            Check("bug report: no names or addresses", !text.Contains("Somebody") && !text.Contains("@example") && !System.Text.RegularExpressions.Regex.IsMatch(text, $@"\b({System.Text.RegularExpressions.Regex.Escape(user)}|{System.Text.RegularExpressions.Regex.Escape(pc)})\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+            Check("bug report: no crash dump unless asked for", z.Entries.All(e => e.Name != "a.dmp"));
+        }
+        BugReport.Create(zip, P("Inst"), null, "", BugReport.LatestDump(P("Inst")), null);
+        using (var z = ZipFile.OpenRead(zip)) Check("bug report: ... with it when asked for", z.Entries.Any(e => e.Name == "a.dmp"));
+
+        // other languages: values and line breaks fit, and the log stays English
+        foreach (var (code, _) in Lang.All)
+        {
+            Lang.Use(code); var shown = Lang.F($"Starting {"X"}...");
+            Check($"language {code}", Lang.Current == code && shown.Contains('X') && (code == "en") == (shown == "Starting X...") && Lang.English(shown) == "Starting X...");
+        }
+        Lang.Use("en");
+
         var ini = P("Inst", "a.ini"); Text(ini, "[A]\r\n#x=1\r\nx=2 ; note\r\nmine=7\r\n");
         var i = new IniFile(ini); i.Set("A", "x", 5); i.Save();
         Check("settings: comments and own keys stay", Read(ini) == "[A]\r\n#x=1\r\nx=5   ; note\r\nmine=7\r\n" && !File.Exists(ini + ".new"));
@@ -193,6 +235,7 @@ try
     int? Value(string n) { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(efKey); return k?.GetValue(n) as int?; }
     void SetValue(string n, int v) { using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(efKey); k.SetValue(n, v, Microsoft.Win32.RegistryValueKind.DWord); }
     var ef = new EfSettings(efDir, efKey);
+    Check("EF sets the resolution unless told otherwise", ef.OwnResolution);
     Check("EF never started: nothing to say, nothing written", ef.Conflicts(true).Count == 0 && ef.Apply(EfPreset.Fix, true).Count == 0 && Value("Window Mode") == null);
     SetValue("Window Mode", 1); SetValue("Alternative Text Rendering", 1); SetValue("Large Text", 1); SetValue("Screen Size X", 1366);
     Check("window mode and EF's text found", ef.Conflicts(true).Count == 2 && ef.Conflicts(true)[0].Stops);
@@ -202,7 +245,7 @@ try
     ef.Write(efOld);
     Check("put back", Value("Window Mode") == 1 && Value("Alternative Text Rendering") == 1);
     efOld = ef.Apply(EfPreset.Widescreen, true);
-    Check("widescreen preset", Value("Screen Size X") == 1366 && Value("Enable FPS") == 1 && Value("Resolution Patch Enabled") == 0 && ef.Conflicts(true).Count == 0);
+    Check("widescreen preset", Value("Screen Size X") == 1366 && Value("Enable FPS") == 1 && Value("Resolution Patch Enabled") == 0 && !ef.OwnResolution && ef.Conflicts(true).Count == 0);
     ef.Write(efOld);
     Check("put back, new values gone", Value("Enable FPS") == null && Value("Resolution Patch Enabled") == null);
     ef.Apply(EfPreset.EfText, true);

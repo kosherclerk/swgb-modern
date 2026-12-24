@@ -13,10 +13,10 @@ public partial class MainWindow
     {
         if (_vm.SelectedGame is not { } game) return;
         try { new HotkeysDialog(this, game).ShowDialog(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { FileError("Could not open the hotkeys", ex); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { FileError(T("Could not open the hotkeys"), ex); }
     }
 
-    internal void HotkeysNotSaved(Exception ex) => FileError("Could not save the hotkeys", ex);
+    internal void HotkeysNotSaved(Exception ex) => FileError(T("Could not save the hotkeys"), ex);
 }
 
 /// <summary>Changes the hotkeys in the game's own file, for one player of the selected game.</summary>
@@ -44,7 +44,7 @@ public sealed class HotkeysDialog : Window
         _names = new HotkeyNames(game.Dir, game.Variant);
         Closed += (_, _) => _names.Dispose();
 
-        Title = "Hotkeys: " + game.Name; Width = 760; Height = 740; MinWidth = 640; MinHeight = 420;
+        Title = F($"Hotkeys: {game.Name}"); Width = 760; Height = 740; MinWidth = 640; MinHeight = 420;
         Background = Of("Bg"); Foreground = Of("Text"); FontSize = 13;
         if (owner != null) { Owner = owner; FontFamily = owner.FontFamily; WindowStartupLocation = WindowStartupLocation.CenterOwner; }
 
@@ -60,7 +60,7 @@ public sealed class HotkeysDialog : Window
         _groups.SelectionChanged += (_, _) => ShowRows();
 
         var top = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12), Visibility = players.Count > 1 ? Visibility.Visible : Visibility.Collapsed };
-        top.Children.Add(new TextBlock { Text = "Player", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
+        top.Children.Add(new TextBlock { Text = T("Player"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
         top.Children.Add(_player);
 
         var bottom = new DockPanel { Margin = new Thickness(0, 10, 0, 0), LastChildFill = false };
@@ -71,10 +71,10 @@ public sealed class HotkeysDialog : Window
             DockPanel.SetDock(b, side);
             bottom.Children.Add(b);
         }
-        Add("Reset this group", Dock.Left, () => Reset(_groups.SelectedIndex));
-        Add("Reset all", Dock.Left, () => Reset(-1));
-        Add("Cancel", Dock.Right, () => { _changed = false; Close(); });
-        Add("Save", Dock.Right, () => { if (Save()) Close(); });
+        Add(T("Reset this group"), Dock.Left, () => Reset(_groups.SelectedIndex));
+        Add(T("Reset all"), Dock.Left, () => Reset(-1));
+        Add(T("Cancel"), Dock.Right, () => { _changed = false; Close(); });
+        Add(T("Save"), Dock.Right, () => { if (Save()) Close(); });
 
         var root = new DockPanel { Margin = new Thickness(18) };
         void Put(UIElement e, Dock side) { DockPanel.SetDock(e, side); root.Children.Add(e); }
@@ -87,7 +87,7 @@ public sealed class HotkeysDialog : Window
         Closing += (_, e) =>
         {
             if (!_changed) return;
-            var answer = MessageBox.Show(this, "Save the changed hotkeys?", "SWGB Modern", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            var answer = MessageBox.Show(this, T("Save the changed hotkeys?"), "SWGB Modern", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             e.Cancel = answer == MessageBoxResult.Cancel || (answer == MessageBoxResult.Yes && !Save());
         };
         FillGroups();
@@ -106,9 +106,9 @@ public sealed class HotkeysDialog : Window
     private bool Open(string path)
     {
         if (path == _path) return true;
-        if (_changed && MessageBox.Show(this, "Save the changed hotkeys of the other player first?", "SWGB Modern", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes && !Save()) return false;
+        if (_changed && MessageBox.Show(this, T("Save the changed hotkeys of the other player first?"), "SWGB Modern", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes && !Save()) return false;
         try { _keys = Hotkeys.Load(path, _game.Variant); _path = path; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { MessageBox.Show(this, "Could not read " + path + "\n\n" + ex.Message, "SWGB Modern"); return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { MessageBox.Show(this, F($"Could not read {path}\n\n") + ex.Message, "SWGB Modern"); return false; }
         _changed = false;
         FillGroups();
         return true;
@@ -143,9 +143,9 @@ public sealed class HotkeysDialog : Window
             twice |= same;
             var row = new Grid { Margin = new Thickness(0, 1, 8, 1) };
             foreach (var w in new[] { new GridLength(1, GridUnitType.Star), new GridLength(190), GridLength.Auto }) row.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
-            var key = new Button { Content = KeyName(k), Focusable = false, Padding = new Thickness(8, 4, 8, 4), Foreground = same ? Of("Accent") : Foreground, ToolTip = "Click, then press the new key" };
+            var key = new Button { Content = KeyName(k), Focusable = false, Padding = new Thickness(8, 4, 8, 4), Foreground = same ? Of("Accent") : Foreground, ToolTip = T("Click, then press the new key") };
             key.Click += (_, _) => { ShowRows(); Wait(k); };
-            var none = new Button { Content = "✕", Focusable = false, Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0), ToolTip = "Remove this hotkey", IsEnabled = k.Key != 0 };
+            var none = new Button { Content = "✕", Focusable = false, Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0), ToolTip = T("Remove this hotkey"), IsEnabled = k.Key != 0 };
             none.Click += (_, _) => Set(k, 0, ModifierKeys.None);
             Grid.SetColumn(key, 1); Grid.SetColumn(none, 2);
             row.Children.Add(new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
@@ -153,7 +153,7 @@ public sealed class HotkeysDialog : Window
             row.Tag = k;
             _rows.Children.Add(row);
         }
-        Note(twice ? "The highlighted keys are used more than once in this group. Only one of the commands will work." : "Click a key to change it. The game reads the hotkeys when it starts.", twice);
+        Note(twice ? T("The highlighted keys are used more than once in this group. Only one of the commands will work.") : T("Click a key to change it. The game reads the hotkeys when it starts."), twice);
     }
 
     private void Note(string text, bool important = false) { _note.Text = text; _note.Foreground = Of(important ? "Accent" : "Muted"); }
@@ -161,8 +161,8 @@ public sealed class HotkeysDialog : Window
     private void Wait(Hotkey k)
     {
         _waiting = k;
-        foreach (Grid row in _rows.Children) if (row.Tag == k) ((Button)row.Children[1]).Content = "Press a key...";
-        Note("Press the new key, alone or with Ctrl, Alt or Shift. The middle and side mouse buttons work too. Esc cancels.");
+        foreach (Grid row in _rows.Children) if (row.Tag == k) ((Button)row.Children[1]).Content = T("Press a key...");
+        Note(T("Press the new key, alone or with Ctrl, Alt or Shift. The middle and side mouse buttons work too. Esc cancels."));
         Focus();
     }
 
@@ -184,7 +184,7 @@ public sealed class HotkeysDialog : Window
         // The game keeps these for itself: control groups, its menu; and Windows for the others.
         if (key is >= Key.D0 and <= Key.D9 || key is Key.F10 or Key.LWin or Key.RWin or Key.None || (key == Key.F4 && with == ModifierKeys.Alt) || (key == Key.Tab && with == ModifierKeys.Alt))
         {
-            Note("The game or Windows uses this key for something else. Press another one, or Esc to cancel.", true);
+            Note(T("The game or Windows uses this key for something else. Press another one, or Esc to cancel."), true);
             return;
         }
         Set(k, KeyInterop.VirtualKeyFromKey(key), with);
@@ -199,11 +199,11 @@ public sealed class HotkeysDialog : Window
 
     public static string KeyName(Hotkey k)
     {
-        if (k.Key == 0) return "None";
+        if (k.Key == 0) return T("None");
         var name = k.Key switch
         {
-            251 => "Mouse button 5", 252 => "Mouse button 4", 253 => "Middle mouse button", 254 => "Mouse wheel down", 255 => "Mouse wheel up",
-            8 => "Backspace", 13 => "Enter", 19 => "Pause", 20 => "Caps Lock", 32 => "Space", 33 => "Page Up", 34 => "Page Down", 37 => "Left arrow", 38 => "Up arrow", 39 => "Right arrow", 40 => "Down arrow",
+            251 => T("Mouse button 5"), 252 => T("Mouse button 4"), 253 => T("Middle mouse button"), 254 => T("Mouse wheel down"), 255 => T("Mouse wheel up"),
+            8 => T("Backspace"), 13 => T("Enter"), 19 => T("Pause"), 20 => T("Caps Lock"), 32 => T("Space"), 33 => T("Page Up"), 34 => T("Page Down"), 37 => T("Left arrow"), 38 => T("Up arrow"), 39 => T("Right arrow"), 40 => T("Down arrow"),
             >= 48 and <= 90 => ((char)k.Key).ToString(), >= 96 and <= 105 => $"Numpad {k.Key - 96}",
             106 => "Numpad *", 107 => "Numpad +", 109 => "Numpad -", 110 => "Numpad .", 111 => "Numpad /",
             186 => ";", 187 => "=", 188 => ",", 189 => "-", 190 => ".", 191 => "/", 192 => "`", 219 => "[", 220 => "\\", 221 => "]", 222 => "'",

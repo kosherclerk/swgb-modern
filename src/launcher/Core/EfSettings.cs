@@ -34,15 +34,21 @@ public sealed class EfSettings
     private string Marker => Path.Combine(_dir, "Data", "palette");
     private bool FilesBroken => File.Exists(Marker) && Made.Any(f => !(new FileInfo(Path.Combine(_dir, "Data", f)) is { Exists: true, Length: > 0 }));
 
+    /// <summary>EF sets the size of the picture itself, as it does unless told otherwise: this mod's resolution isn't used and the zoom only goes closer.</summary>
+    public bool OwnResolution => Get(Patch) is not 0;
+
+    /// <summary>For a bug report.</summary>
+    public string Describe() => string.Join(", ", new[] { WindowMode, OwnText, Patch, Fps }.Select(n => $"{n}: {Get(n)?.ToString() ?? "not set"}")) + (FilesBroken ? ", converted files incomplete" : "");
+
     public List<EfConflict> Conflicts(bool hdText)
     {
         var l = new List<EfConflict>();
         if (Get(WindowMode) is > 0)
-            l.Add(new("Window Mode is on", "The game will close on startup. To play in a window, use the Display tab in this launcher instead.", true));
+            l.Add(new(T("Window Mode is on"), T("The game will close on startup. To play in a window, use the Display tab in this launcher instead."), true));
         if (FilesBroken)
-            l.Add(new("Some of EF's converted graphics files are missing or empty", "The game will show a graphics error. EF can create the files again, which takes about 10 seconds on the next launch.", true));
+            l.Add(new(T("Some of EF's converted graphics files are missing or empty"), T("The game will show a graphics error. EF can create the files again, which takes about 10 seconds on the next launch."), true));
         if (hdText && Get(OwnText) is > 0)
-            l.Add(new("Alternative Text Rendering is on", "HD text in SWGB Modern has no effect while this is on.", false));
+            l.Add(new(T("Alternative Text Rendering is on"), T("HD text in SWGB Modern has no effect while this is on."), false));
         return l;
     }
 

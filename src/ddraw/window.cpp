@@ -522,6 +522,9 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             ApplyWindowMode();
             return 0;
         }
+        [[fallthrough]];               // zoom keys with Alt
+    case WM_KEYDOWN:
+        if (Zoomed() && Zoom::OnKey((UINT)wp)) { Presenter::Get().FrameReady(false); return 0; }
         break;
     case WM_SYSCOMMAND:
         if ((wp & 0xFFF0) == SC_MAXIMIZE && g_windowed) { g_windowed = false; ApplyWindowMode(); return 0; }

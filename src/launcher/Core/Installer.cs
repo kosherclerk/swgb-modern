@@ -92,7 +92,7 @@ public sealed class Installer
         Directory.CreateDirectory(BackupDir);
         foreach (var f in PayloadFiles)
         {
-            var data = Payload(f) ?? throw new InvalidOperationException($"This launcher build does not contain {f}.");
+            var data = Payload(f) ?? throw new InvalidOperationException(F($"This launcher build does not contain {f}."));
             var target = Path.Combine(GameDir, f);
             // also another wrapper put there after ours was installed
             if (File.Exists(target) && !IsOurs(target) && ShaFile(target) != m.Files.GetValueOrDefault(f))
@@ -141,7 +141,8 @@ public sealed class Installer
             {
                 foreach (var f in Directory.GetFiles(ModDir)) File.Delete(f);
                 foreach (var d in Directory.GetDirectories(ModDir))
-                    if (!keepSettings || Path.GetFileName(d).ToLowerInvariant() is not ("logs" or LogFolder.Captures)) Directory.Delete(d, true);
+                    if (!d.Equals(SaveBackups.Folder(GameDir), StringComparison.OrdinalIgnoreCase) &&      // the player's saved games
+                        (!keepSettings || Path.GetFileName(d).ToLowerInvariant() is not ("logs" or LogFolder.Captures))) Directory.Delete(d, true);
                 if (!Directory.EnumerateFileSystemEntries(ModDir).Any()) Directory.Delete(ModDir);
             }
         }

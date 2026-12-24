@@ -17,25 +17,29 @@ public partial class MainWindow
         {
             var ef = new EfSettings(dir);
             var conflicts = ef.Conflicts(_vm.HdText);
-            if (starting && conflicts.Count == 0) return true;
+            // the settings of the Display tab don't reach EF: ask once whether they should
+            bool ownSize = ef.OwnResolution && _vm.EnhWidescreen;
+            if (starting && conflicts.Count == 0 && (!ownSize || _vm.Prefs.EfOwnResolution)) return true;
             var (w, h) = _vm.EffectiveResolution();
-            var dlg = new EfDialog(this, conflicts, $"{w}x{h}", starting, _vm.Prefs.EfBefore is { Count: > 0 });
+            var dlg = new EfDialog(this, conflicts, $"{w}x{h}", starting, _vm.Prefs.EfBefore is { Count: > 0 }, ownSize);
             dlg.ShowDialog();
             switch (dlg.Answer)
             {
                 case EfAnswer.Cancel: return false;
-                case EfAnswer.Leave: return true;
+                case EfAnswer.Leave: if (ownSize) _vm.Prefs.EfOwnResolution = true; return true;
                 case EfAnswer.Undo:
                     ef.Write(_vm.Prefs.EfBefore!);
                     _vm.Prefs.EfBefore = null;
-                    _vm.Status = "The previous Expanding Fronts settings were restored.";
+                    _vm.Prefs.EfOwnResolution = ef.OwnResolution;
+                    _vm.Status = T("The previous Expanding Fronts settings were restored.");
                     break;
                 case EfAnswer.Apply:
+                    if (ownSize) _vm.Prefs.EfOwnResolution = dlg.Preset != EfPreset.Widescreen;
                     var old = ef.Apply(dlg.Preset, _vm.HdText);
                     var kept = _vm.Prefs.EfBefore ??= new();
                     foreach (var (n, v) in old) kept.TryAdd(n, v);      // the player's own values, not those of an earlier preset
                     if (dlg.Preset == EfPreset.EfText) _vm.HdText = false;
-                    _vm.Status = "The Expanding Fronts settings were changed.";
+                    _vm.Status = T("The Expanding Fronts settings were changed.");
                     break;
             }
             _vm.SaveAll();
@@ -43,7 +47,7 @@ public partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            Error("Could not check the Expanding Fronts settings", ex);
+            Error(T("Could not check the Expanding Fronts settings"), ex);
             return true;
         }
     }

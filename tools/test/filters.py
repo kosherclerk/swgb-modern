@@ -12,8 +12,8 @@ ini = os.path.join(GAME, 'SWGBModern.ini')
 
 
 def use(f):
-    text = ini_with(open(ini, encoding='utf-8').read(), {'Display.Filter': f})
-    open(ini + '.new', 'w', encoding='utf-8').write(text)
+    text = ini_with(open(ini).read(), {'Display.Filter': f})
+    open(ini + '.new', 'w').write(text)
     for _ in range(20):
         try: os.replace(ini + '.new', ini); break
         except PermissionError: time.sleep(.05)

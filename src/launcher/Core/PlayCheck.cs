@@ -76,15 +76,15 @@ public sealed record PlayCheck(GameVariant Variant, IReadOnlyList<string> Parts)
         var m = Regex.Match(Regex.Replace(message, @"\s+", "").ToUpperInvariant(), @"SWGBM(\d+)-([A-Z]{2})-([0-9A-F]+)-([0-9A-F]{4})");
         if (!m.Success)
         {
-            if (message.Trim() != "") problem = "This isn't a complete code. Copy the whole line that starts with SWGBM.";
+            if (message.Trim() != "") problem = T("This isn't a complete code. Copy the whole line that starts with SWGBM.");
             return null;
         }
         var variant = Short.FirstOrDefault(s => s.Value == m.Groups[2].Value);
-        if (m.Groups[1].Value != "1" || variant.Value == null) { problem = "This code comes from another version of SWGB Modern. Both players need the same version to compare."; return null; }
+        if (m.Groups[1].Value != "1" || variant.Value == null) { problem = T("This code comes from another version of SWGB Modern. Both players need the same version to compare."); return null; }
         var parts = m.Groups[3].Value.Chunk(6).Select(c => new string(c)).ToList();
         if (Digits($"SWGBM1-{m.Groups[2].Value}-{m.Groups[3].Value}") != m.Groups[4].Value || parts.Count != Files(variant.Key).Length)
         {
-            problem = "This code is incomplete or has a typo. Copy it again.";
+            problem = T("This code is incomplete or has a typo. Copy it again.");
             return null;
         }
         return new PlayCheck(variant.Key, parts);
@@ -94,7 +94,7 @@ public sealed record PlayCheck(GameVariant Variant, IReadOnlyList<string> Parts)
     public List<string> Differences(PlayCheck other)
     {
         if (Variant != other.Variant)
-            return [$"You selected {GameExecutable.VariantName(Variant)}, but the other player uses {GameExecutable.VariantName(other.Variant)}. All players need the same game."];
+            return [F($"You selected {GameExecutable.VariantName(Variant)}, but the other player uses {GameExecutable.VariantName(other.Variant)}. All players need the same game.")];
         var list = new List<string>();
         var files = Files(Variant);
         for (int i = 0; i < files.Length; i++)
@@ -103,15 +103,15 @@ public sealed record PlayCheck(GameVariant Variant, IReadOnlyList<string> Parts)
             if (mine == theirs) continue;
             var what = n switch
             {
-                "efpatch.dll" => "Your versions of Expanding Fronts are different",
-                _ when n.EndsWith(".exe") => "Your game programs are different, usually because one of you has another version of the game",
-                _ when n.EndsWith(".dat") => $"The units and rules are different ({n})",
-                _ => $"The AI and map data is different ({n})",
+                "efpatch.dll" => T("Your versions of Expanding Fronts are different"),
+                _ when n.EndsWith(".exe") => T("Your game programs are different, usually because one of you has another version of the game"),
+                _ when n.EndsWith(".dat") => F($"The units and rules are different ({n})"),
+                _ => F($"The AI and map data is different ({n})"),
             };
             Originals.TryGetValue(n, out var original);
-            var who = mine == Missing ? " The file is missing on your PC." : theirs == Missing ? " The file is missing on the other PC."
+            var who = mine == Missing ? T(" The file is missing on your PC.") : theirs == Missing ? T(" The file is missing on the other PC.")
                 : original == null || (mine != original && theirs != original) ? ""
-                : mine == original ? " Yours is the original file, the other player's is changed." : " The other player has the original file, yours is changed.";
+                : mine == original ? T(" Yours is the original file, the other player's is changed.") : T(" The other player has the original file, yours is changed.");
             list.Add(what + "." + who);
         }
         return list;

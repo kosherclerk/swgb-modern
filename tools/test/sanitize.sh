@@ -10,7 +10,7 @@ OUT=$S OBJ=$S/obj LINK_KIND="-g -fsanitize=address,undefined" \
   ./build.sh > $S.log 2>&1 || { tail -20 $S.log; exit 2; }
 cp "$LLVM"/i686-w64-mingw32/bin/{libc++,libclang_rt.asan_dynamic-i386,libunwind,libwinpthread-1}.dll $S/
 for t in apifuzz fakegame; do
-  "$LLVM/bin/i686-w64-mingw32-clang++" -O1 -g -std=c++17 -w -fsanitize=address tools/test/$t.cpp -o $S/$t.exe -lgdi32 -luser32 -ldxguid || exit 2
+  "$LLVM/bin/i686-w64-mingw32-clang++" -O1 -g -std=c++23 -w -fsanitize=address tools/test/$t.cpp -o $S/$t.exe -lgdi32 -luser32 -ldxguid || exit 2
 done
 export UBSAN_OPTIONS=print_stacktrace=1
 run() {   # name, renderer, program and arguments

@@ -22,9 +22,9 @@ EF's resolution patch and SWGB Modern's widescreen change the same parts of the 
 | *Resolution patch* in EF's Configurator | Result |
 |---|---|
 | Off | SWGB Modern sets the resolution. Widescreen, zoom and the full-height technology tree work as they do in Clone Campaigns. |
-| On (EF's default) | EF sets the resolution and uses its own redrawn panel. You can zoom in with the mouse wheel, but not out past 100%. |
+| On (EF's default) | EF sets the resolution and uses its own redrawn panel. You can zoom in, but not out past 100%. |
 
-To switch in the launcher, click *EF settings...* on the Play tab and choose *Widescreen and zoom at 60 fps*. The frame rate always comes from EF's own 60 FPS option.
+If EF sets the resolution, the launcher asks once what you want when you click Play. To switch later, click *EF settings...* on the Play tab and choose *Widescreen and zoom at 60 fps*. The frame rate always comes from EF's own 60 FPS option.
 
 ## Compatible settings
 

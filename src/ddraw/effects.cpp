@@ -371,7 +371,7 @@ void Effects::InstallEngineHooks(uintptr_t blitter, uintptr_t blitState) {
     g_fast = CfgBool("Fixes", "FastSprites", false);
     g_check = CfgBool("Debug", "SpriteCheck", false);
     if (!g_enabled && !g_fast && !g_check) return;
-    int pct = std::max(30, std::min(100, CfgInt("Enhancements", "FogBrightness", 73)));
+    int pct = std::clamp(CfgInt("Enhancements", "FogBrightness", 73), 30, 100);
     g_shade = (uint8_t)(pct * 128 / 100);
     g_state = (uint32_t*)blitState;
     g_rowTable = (uint8_t***)blitState;

@@ -40,6 +40,7 @@ Changes to the filter, scaling, window mode, VSync and frame rate limit apply as
 | `PauseOnFocusLoss` | `1` | Open the game menu when you switch to another program. This pauses single-player games. |
 | `AutoSaveMinutes` | `0` | Save single-player games every so many minutes of play, as *Autosave 1*, *Autosave 2* and so on. `0` turns it off. |
 | `AutoSaveFiles` | `5` | How many autosaves to keep. The oldest one is replaced. |
+| `SaveBackups` | `5` | When you save over an existing game, keep this many older versions of it in `SWGBModern\save backups`. To get one back, use *Restore a saved game...* on the Fixes tab. `0` turns it off. |
 | `FastNetworkCheck` | `1` | Remove the 2–3 second freeze when returning to the main menu |
 | `IdleCPU` | `1` | Stop the game from using 100% of a CPU core while idle |
 | `IdleWaitMs` | `2` | Longest time the game sleeps when idle, from 1 to 16 ms. Used by `IdleCPU`. |
@@ -67,17 +68,19 @@ Changes to the filter, scaling, window mode, VSync and frame rate limit apply as
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Enabled` | `0` | Zoom the battlefield with the mouse wheel. Requires widescreen. In Expanding Fronts [with its own resolution patch](ExpandingFronts.md#widescreen-and-zoom), you can only zoom in. |
+| `Enabled` | `0` | Zoom the battlefield with the mouse wheel or the keys below. Requires widescreen. In Expanding Fronts [with its own resolution patch](ExpandingFronts.md#widescreen-and-zoom), you can only zoom in. |
 | `MaxOut` | `70` | How far you can zoom out, from 40 to 100 percent. Lower values show more of the map but use more CPU. |
 | `MaxIn` | `125` | How far you can zoom in, from 100 to 200 percent |
 | `Start` | `100` | Zoom at the start of a battle, in percent, between `MaxOut` and `MaxIn` |
 | `ChosenMaxOut` | not set | Used by the launcher only. While `Start` is below 100, it remembers the zoom-out limit you chose. |
 | `SnapAt100` | `1` | Stop at 100% and at `Start` when zooming past them |
-| `StepPct` | `10` | Zoom step per wheel notch, in percent |
+| `KeyIn`, `KeyOut` | `ctrl+plus`, `ctrl+minus` | Keys that zoom in and out one step. The keys on the number pad work too. Leave one empty to turn it off. |
+| `KeyReset` | `ctrl+backspace` | Key that returns to 100% |
+| `StepPct` | `10` | Zoom step per wheel notch or key press, in percent |
 
 **A large interface with a detailed battlefield.** On a 4K monitor, set `GameWidth` and `GameHeight` to 1920 × 1080 and set `MaxOut` and `Start` to `50`. The interface is twice as large as at 3840 × 2160, but the battlefield shows just as much detail. In the launcher, this is *Scale only the interface and show more of the map* on the Display tab.
 
-Zoom only works while you play. When you open a menu or a window such as the objectives, the view goes to 100% and the wheel does nothing. Your zoom comes back when you close it. While you type a chat message, the view stays as it is.
+Zoom only works while you play. When you open a menu or a window such as the objectives, the view goes to 100% and the wheel and keys do nothing. Your zoom comes back when you close it. While you type a chat message, the view stays as it is.
 
 ## [Video]
 

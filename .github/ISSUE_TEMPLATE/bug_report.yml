@@ -56,7 +56,7 @@ body:
   - type: textarea
     id: log
     attributes:
-      label: Log file
+      label: Bug report file
       description: |
-        In the launcher, turn on *Write a log file* on the Fixes tab, repeat the problem, then click *Open logs folder* on the Updates tab and drag `SWGBModern.log` here.
-        Reports are public. The log contains folder names, so check it for your name first.
+        In the launcher, turn on *Diagnostics* on the Updates tab and repeat the problem. Then click *Create bug report...* on the same tab and drag the ZIP file here.
+        Reports are public. Your user name is removed from the logs, but they contain folder names, so check them first.

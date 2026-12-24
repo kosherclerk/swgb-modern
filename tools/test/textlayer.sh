@@ -7,7 +7,7 @@
 cd "$(dirname "$0")/../.."
 LLVM="${LLVM_MINGW:-$(ls -d /c/Users/*/AppData/Local/Microsoft/WinGet/Packages/MartinStorsjo.LLVM-MinGW*/llvm-mingw-* 2>/dev/null | head -1)}"
 T=build/fakegame-${2:-1}; [ "$1" = cut ] && T=build/fakegame-cut; mkdir -p $T
-"$LLVM/bin/i686-w64-mingw32-clang++" -O2 -std=c++17 -static -Wno-writable-strings tools/test/fakegame.cpp -o $T/fakegame.exe -lgdi32 -luser32 || exit 2
+"$LLVM/bin/i686-w64-mingw32-clang++" -O2 -std=c++23 -static -Wno-writable-strings tools/test/fakegame.cpp -o $T/fakegame.exe -lgdi32 -luser32 || exit 2
 cp "${DLLS:-build/out}/ddraw.dll" $T/ || exit 2
 if [ "$1" = cut ]; then
   [ -n "$2" ] && { cp "$2/ddraw.dll" $T/ || exit 2; }

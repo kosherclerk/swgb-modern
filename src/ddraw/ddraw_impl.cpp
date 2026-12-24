@@ -35,10 +35,7 @@ DDState& State() {
     return *s;
 }
 
-struct Lock_ {
-    Lock_() { EnterCriticalSection(&State().lock); }
-    ~Lock_() { LeaveCriticalSection(&State().lock); }
-};
+struct Lock_ : Locked { Lock_() : Locked(State().lock) {} };
 
 static void NotifyPrimaryChanged(bool flip) {
     if (flip) Capture::OnGameFrame();
@@ -76,23 +73,21 @@ __attribute__((target("sse2"))) static bool CopyRowIfChanged(uint8_t* d, const u
 // Above row part.bottom only the columns of part, if it is not empty.
 static void MarkPrimaryRows(const std::vector<int>& rows, int h, const RECT& part) {
     auto& st = State();
-    EnterCriticalSection(&st.lock);
+    Locked hold(st.lock);
     if (st.changedY1 <= st.changedY0 && st.dirtyY1 <= st.dirtyY0) { st.partY = part.bottom; st.partX0 = part.left; st.partX1 = part.right; }   // the first since the last snapshot
     else if (!part.bottom) st.partY = 0;
     else { st.partY = std::min<int>(st.partY, part.bottom); st.partX0 = std::min<int>(st.partX0, part.left); st.partX1 = std::max<int>(st.partX1, part.right); }
     if ((int)st.rowsChanged.size() != h) st.rowsChanged.assign(h, 0);
     for (int y : rows) { st.rowsChanged[y] = 1; st.changedY0 = std::min(st.changedY0, y); st.changedY1 = std::max(st.changedY1, y + 1); }
     InterlockedIncrement(&st.version);
-    LeaveCriticalSection(&st.lock);
 }
 
 void MarkPrimaryDirty(int y0, int y1, bool palette) {
     auto& st = State(); // caller may or may not hold the (recursive) lock
-    EnterCriticalSection(&st.lock);
+    Locked hold(st.lock);
     if (y1 > y0) { st.partY = 0; st.dirtyY0 = std::min(st.dirtyY0, y0); st.dirtyY1 = std::max(st.dirtyY1, y1); }
     if (palette) st.paletteDirty = true;
     InterlockedIncrement(&st.version);
-    LeaveCriticalSection(&st.lock);
 }
 
 // ------------------------------------------------------------------ palette

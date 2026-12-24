@@ -20,7 +20,7 @@ def start(s, crash):
     s.wait_log('Renderer: using', 15) if not crash else None
     end = time.time() + 15
     while time.time() < end:
-        text = open(logged('SWGBModern.log'), encoding='utf-8', errors='replace').read() if os.path.exists(logged('SWGBModern.log')) else ''
+        text = open(logged('SWGBModern.log'), errors='replace').read() if os.path.exists(logged('SWGBModern.log')) else ''
         if 'Renderer: using' in text: break
         time.sleep(.005)
     if crash: s.p.kill()
@@ -39,8 +39,8 @@ with Session() as s:
     fourth = start(s, False)
     if fourth != third: bad.append('tried again at once')
     s.p.kill(); s.p.wait()
-    text = ini_with(open(INI, encoding='utf-8').read(), {'Display.Renderer': 'd3d11'})
-    open(INI, 'w', encoding='utf-8').write(text)
+    text = ini_with(open(INI).read(), {'Display.Renderer': 'd3d11'})
+    open(INI, 'w').write(text)
     chosen = start(s, False)
     if chosen != 'Direct3D 11': bad.append('a new choice is not used')
     print('starts: %s, %s, then %s, %s; chosen: %s' % (first, again, third, fourth, chosen))

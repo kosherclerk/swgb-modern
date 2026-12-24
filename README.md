@@ -52,7 +52,7 @@ The mod only adds files and never changes the game's own. If you already use ano
 - **True widescreen** with a rebuilt command panel that fits the wider screen.
 - **HD text** that is redrawn at your screen's resolution.
 - **Smooth fog of war** instead of the original checkerboard pattern.
-- **Mouse wheel zoom** from 200% down to 60%. The interface stays the same size.
+- **Zoom** from 200% down to 60%, with the mouse wheel or the keyboard. The interface stays the same size.
 - **Large interface on 1440p and 4K.** Scale up only the panel and keep the wide view of the map.
 - **Smooth scrolling** at 60 fps, or up to 165 fps on faster monitors.
 - **Five upscaling filters**, from pixel-perfect to smooth.
@@ -72,7 +72,8 @@ Prefer the original look? Choose the *Faithful* profile to get only the compatib
 - New audio engine with better sound quality. It follows your default Windows audio device.
 - The mouse stays inside the game while you play, but not in menus or when the game is paused.
 - Intro videos work again. If Windows lacks the old codec, the launcher can convert them for you.
-- Autosave for single-player games.
+- Autosave for single-player games, and backups when you save over an existing game.
+- Launcher in English, German, Polish and Ukrainian.
 - Hotkey editor in the launcher.
 - Multiplayer check that finds different game files before they cause an out-of-sync error.
 - Optional 4 GB memory mode.
@@ -118,7 +119,7 @@ For Expanding Fronts, see [its own page](docs/ExpandingFronts.md).
 
 See [Troubleshooting](docs/Troubleshooting.md) for more.
 
-**Shortcuts:** Alt+Enter toggles windowed mode. The mouse wheel zooms, if zoom is turned on. Any key skips an intro video, and Esc skips all of them.
+**Shortcuts:** Alt+Enter toggles windowed mode. The mouse wheel or Ctrl+Plus and Ctrl+Minus zoom, if zoom is turned on, and Ctrl+Backspace returns to 100%. Any key skips an intro video, and Esc skips all of them.
 
 ## Documentation
 

@@ -9,19 +9,19 @@ SWGB_BACKGROUND=1: the game runs beside the visible screen with a pointer and
 keys of its own (agent.cpp), so that several run at once and the PC stays free.
 """
 import ctypes as C
-import glob
-import json
-import mmap
+lazy import glob
+lazy import json
+lazy import mmap
 import os
-import re
-import shutil
-import struct
-import subprocess
+lazy import re
+lazy import shutil
+lazy import struct
+lazy import subprocess
 import sys
-import tempfile
+lazy import tempfile
 import time
-import winreg
-import zlib
+lazy import winreg
+lazy import zlib
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 GAME = os.environ.get('SWGB_GAME') or (os.path.join(ROOT, '..', '_test_ef', 'Game') if any('_x2' in a for a in sys.argv) else os.path.join(ROOT, '..', 'Game'))
@@ -98,14 +98,14 @@ class Agent:
         llvm = os.environ.get('LLVM_MINGW') or glob.glob(os.path.expandvars(r'%LOCALAPPDATA%\Microsoft\WinGet\Packages\MartinStorsjo.LLVM-MinGW*\llvm-mingw-*'))[0]
         os.makedirs(cls.DIR, exist_ok=True)
         for s, o, more in zip(src, out, (['-shared', '-luser32', '-ldxguid', '-luuid'], ['-municode'])):
-            subprocess.run([os.path.join(llvm, 'bin', 'i686-w64-mingw32-clang++.exe'), '-O1', '-std=c++17', '-static', '-s', s, '-o', o, *more], check=True)
+            subprocess.run([os.path.join(llvm, 'bin', 'i686-w64-mingw32-clang++.exe'), '-O1', '-std=c++23', '-static', '-s', s, '-o', o, *more], check=True)
 
     def __init__(self, exe):
         """starts the game; the methods are those of subprocess.Popen that tests use"""
         self.build()
         env = dict(os.environ, **({} if BACKGROUND else {'SWGBM_AGENT': 'lock'}))
         out = subprocess.run([os.path.join(self.DIR, 'agent_start.exe'), os.path.join(self.DIR, 'agent.dll'), os.path.abspath(exe), 'NOSTARTUP'],
-                             capture_output=True, text=True, cwd=GAME, env=env).stdout.strip()
+                             capture_output=True, text=True, errors='replace', cwd=GAME, env=env).stdout.strip()
         if not out.isdigit(): raise RuntimeError(out)
         self.pid = Agent.pid = int(out)
         kernel.OpenProcess.restype = C.c_void_p
@@ -294,8 +294,9 @@ def put(source, name):
 
 
 def launcher(*args):
+    import userdotnet
     built = ['--no-build'] if os.environ.get('SWGB_BUILT') else []
-    r = subprocess.run(['dotnet', 'run', *built, '--project', os.path.join(ROOT, 'tools', 'test', 'mods'), '--', *args], capture_output=True, text=True)
+    r = subprocess.run(['dotnet', 'run', *built, '--project', os.path.join(ROOT, 'tools', 'test', 'mods'), '--', *args], capture_output=True, text=True, errors='replace')
     if r.returncode: raise RuntimeError(r.stdout + r.stderr)
     return r.stdout.strip()
 
@@ -347,7 +348,7 @@ def copies(top, ef=False):
 
 def running():
     if BESIDE: return False
-    out = subprocess.run(['tasklist', '/fo', 'csv', '/nh'], capture_output=True, text=True).stdout.lower()
+    out = subprocess.run(['tasklist', '/fo', 'csv', '/nh'], capture_output=True, text=True, errors='replace').stdout.lower()
     return 'battlegrounds' in out
 
 
@@ -454,8 +455,8 @@ class Session:
                     if not n: raise ValueError('no %s in ddraw.ini' % k)
                 open(ini, 'w', encoding='latin-1').write(text)
             if not self.wrapper:
-                base = open(os.path.join(ROOT, 'config', 'SWGBModern.ini'), encoding='utf-8').read()
-                open(os.path.join(GAME, 'SWGBModern.ini'), 'w', encoding='utf-8').write(ini_with(base, self.settings))
+                base = open(os.path.join(ROOT, 'config', 'SWGBModern.ini')).read()
+                open(os.path.join(GAME, 'SWGBModern.ini'), 'w').write(ini_with(base, self.settings))
             no_log()                                        # not the last run's
             move(SW // 2, SH - 4)
             self.start()
@@ -516,7 +517,7 @@ class Session:
         user.SetForegroundWindow(C.c_void_p(found[0]))
 
     def log(self):
-        return open(logged('SWGBModern.log'), encoding='utf-8', errors='replace').read()
+        return open(logged('SWGBModern.log'), errors='replace').read()
 
     def wait_log(self, pattern, seconds):
         if self.wrapper:                        # writes no log: long enough for any step

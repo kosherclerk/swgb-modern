@@ -61,7 +61,7 @@ The scripts run the real game and take control of your mouse and screen while th
 
 ```bash
 cd tools/test
-python compare.py <folder with cnc-ddraw's ddraw.dll and ddraw.ini> 3   # compare with cnc-ddraw
-python perf.py --dlls <folder with an older build> Enhancements.HDText=1 # compare two builds
-python profile.py scroll Enhancements.HDText=1                           # profile the game
+py -3.15 compare.py <folder with cnc-ddraw's ddraw.dll and ddraw.ini> 3   # compare with cnc-ddraw
+py -3.15 perf.py --dlls <folder with an older build> Enhancements.HDText=1 # compare two builds
+py -3.15 profile.py scroll Enhancements.HDText=1                           # profile the game
 ```

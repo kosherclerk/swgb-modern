@@ -14,6 +14,16 @@ if exe.startswith('Battle') and not dlls:           # as for a copy of the game 
     import gamelib
     away = os.path.join(GAME, 'other logs'); os.makedirs(away, exist_ok=True)
     more['Debug__LogFolder'] = os.path.abspath(away); gamelib.logged = lambda name: os.path.join(away, name)
+
+
+def loose():
+    """what versions before 2.0.4 wrote beside the game; a copy of the game can hold some of it already"""
+    dumps = os.path.join(GAME, 'CrashDumps')
+    files = [os.path.join(GAME, f) for f in ('SWGBModern.log', 'SWGBModern.previous.log')] + ([os.path.join(dumps, f) for f in os.listdir(dumps)] if os.path.isdir(dumps) else [])
+    return {os.path.relpath(f, GAME): os.path.getmtime(f) for f in files if os.path.exists(f)}
+
+
+before = loose()
 with Session(exe=exe, dlls=dlls, **more) as s:
     log = s.log()
     at = lambda text: int(re.search(r'\[ *(\d+)\][^\n]*' + text, log).group(1))
@@ -21,8 +31,8 @@ with Session(exe=exe, dlls=dlls, **more) as s:
     print('window after %d ms; %s' % (wait, (re.findall('processor speed: .*', log) or ['no line about the processor'])[0]))
     if wait > (3000 if 'x2' in exe else 1500): bad.append('the window comes late')
     if not s.alive(): bad.append('ended')
-    loose = [f for f in os.listdir(GAME) if f.lower() in ('swgbmodern.log', 'swgbmodern.previous.log', 'crashdumps')]
-    if not dlls and loose and os.path.getmtime(os.path.join(GAME, loose[0])) > time.time() - 60: bad.append('outside the logs folder: %s' % loose)
+    new = {f: t for f, t in loose().items() if before.get(f) != t}
+    if not dlls and new: bad.append('outside the logs folder: %s' % sorted(new))
 if more:
     if os.listdir(away) != ['SWGBModern.log']: bad.append('in the other folder: %s' % os.listdir(away))
     shutil.rmtree(away)

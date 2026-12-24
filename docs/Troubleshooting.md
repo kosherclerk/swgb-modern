@@ -41,11 +41,11 @@ Windows protects `Program Files`. Run the launcher once as administrator, or mov
 
 1. Turn on *Diagnostics* on the Updates tab.
 2. Play until the problem appears, then press **Ctrl+Shift+F12**.
-3. Click *Open logs folder* on the Updates tab. The folder `captures` holds a short video, screenshots and a `summary.txt`. Attach them to a [GitHub issue](../../../issues).
+3. Click *Create bug report...* on the Updates tab and include the latest capture. It holds a short video, screenshots and a `summary.txt`. Attach the ZIP file to a [GitHub issue](../../../issues).
 
-If the game doesn't start, click *Open logs folder* on the Updates tab and attach `launcher.log`. It lists your Windows version, processor, graphics card, settings and what happened at the start. Your Windows user name is left out.
+If the game doesn't start, click *Create bug report...* right away. The file lists your Windows version, processor, graphics card, settings and what happened at the start. Your Windows user name, the PC's name and e-mail addresses are removed. The launcher only saves the file. It doesn't send it anywhere.
 
-If the game crashed or got stuck, attach the latest file from the folder `crash dumps` too. Crash dumps contain part of the game's memory, which can include your player name and folder paths. The mod keeps the 10 newest and never uploads anything.
+If the game crashed or got stuck, include the latest crash dump too. Crash dumps contain part of the game's memory, which can include your player name and folder paths. The mod keeps the 10 newest and never uploads anything.
 
 ## Files added to the game folder
 
@@ -55,10 +55,10 @@ If the game crashed or got stuck, attach the latest file from the folder `crash 
 | `SWGBModern.ini` | [Settings](Settings.md) |
 | `SWGBModern.start` | Keeps track of renderers that crashed. Usually only exists while the game is starting. |
 | `SWGBModern\logs` | `launcher.log`, the game's `SWGBModern.log` (if logging or diagnostics are on) and the one from the start before, crash dumps and captures |
-| `SWGBModern` | The logs folder, backups and converted videos |
+| `SWGBModern` | The logs folder, replaced files, `save backups` with older versions of your saved games, and converted videos |
 | `*.4gb.exe`, `*.swgbm.exe` | Copies of the game executable, if you use the 4 GB option or your version of the game [needs one](HowItWorks.md#game-versions) |
 | `swgbm.dll`, `SWGBModern.Music`, `battlegrounds_x1.exe.manifest` | Corrected music file and what makes the game load it, only for GOG's old version |
 
-The launcher keeps its own settings in `%APPDATA%\SWGBModern`. Its log is there too until it has found the game, or if it can't write to the game folder.
+The launcher keeps its own settings in `%APPDATA%\SWGBModern` and unpacks itself into `%TEMP%\.net\SWGBModern` (about 130 MB) at its first start. Its log is there too until it has found the game, or if it can't write to the game folder.
 
-*Uninstall* on the Play tab removes these files and restores anything they replaced. It asks whether you want to keep your settings, logs, crash dumps and captures. Your saved games are never touched, and versions on the Mods tab keep their own copy of the mod.
+*Uninstall* on the Play tab removes these files and restores anything they replaced. It asks whether you want to keep your settings, logs, crash dumps and captures. Your saved games and their backups are never touched, and versions on the Mods tab keep their own copy of the mod.

@@ -20,10 +20,10 @@ with Session() as s:
     threading.Thread(target=scroll).start()
     try:
         for f in sys.argv[1:] or ['nearest', 'sharp', 'bilinear', 'bicubic', 'lanczos']:
-            text = ini_with(open(ini, encoding='utf-8').read(), {'Display.Filter': f})
-            open(ini + '.new', 'w', encoding='utf-8').write(text); os.replace(ini + '.new', ini); time.sleep(1.5)
+            text = ini_with(open(ini).read(), {'Display.Filter': f})
+            open(ini + '.new', 'w').write(text); os.replace(ini + '.new', ini); time.sleep(1.5)
             c = "(Get-Counter '\\GPU Engine(pid_%d*engtype_3D)\\Utilization Percentage' -SampleInterval 1 -MaxSamples 3).CounterSamples | Measure-Object CookedValue -Sum | %% { $_.Sum / 3 }" % s.p.pid
-            r = subprocess.run(['powershell', '-NoProfile', '-Command', c], capture_output=True, text=True)
+            r = subprocess.run(['powershell', '-NoProfile', '-Command', c], capture_output=True, text=True, errors='replace')
             print('%-9s %s %%' % (f, r.stdout.strip()[:5] or r.stderr[:200]), flush=True)
     finally:
         stop.set(); time.sleep(.7)

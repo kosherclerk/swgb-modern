@@ -20,8 +20,7 @@ namespace swgbm {
 namespace {
 
 bool g_on = false;
-UINT g_vk = VK_F12;
-bool g_ctrl = true, g_shift = false, g_alt = false;
+Shortcut g_key;
 double g_pre = 3, g_post = 3;   // seconds before / after the key press
 int g_fps = 30;
 
@@ -76,9 +75,10 @@ DWORD WINAPI RecorderThread(LPVOID) {
         WaitForSingleObject(g_qEvent, 100);
         for (;;) {
             Raw* r = nullptr;
-            EnterCriticalSection(&g_qLock);
-            if (!g_queue.empty()) { r = g_queue.front(); g_queue.pop_front(); }
-            LeaveCriticalSection(&g_qLock);
+            {
+                Locked hold(g_qLock);
+                if (!g_queue.empty()) { r = g_queue.front(); g_queue.pop_front(); }
+            }
             if (!r) break;
             Rec rec;
             rec.t = r->t; rec.w = r->w; rec.h = r->h;
@@ -102,9 +102,10 @@ DWORD WINAPI RecorderThread(LPVOID) {
             prev.swap(r->px);
             pw = r->w; ph = r->h;
             r->px.resize(n);
-            EnterCriticalSection(&g_qLock);
-            g_free.push_back(r);
-            LeaveCriticalSection(&g_qLock);
+            {
+                Locked hold(g_qLock);
+                g_free.push_back(r);
+            }
             g_ring.push_back(std::move(rec));
         }
         double now = Now(), trig = g_trigger.load();
@@ -117,15 +118,17 @@ DWORD WINAPI RecorderThread(LPVOID) {
         if (trig > 0 && now >= trig + g_post) {
             auto* job = new Job;
             job->t0 = trig;
-            EnterCriticalSection(&g_qLock);
-            job->shot = g_shot; g_shot = nullptr;
-            LeaveCriticalSection(&g_qLock);
+            {
+                Locked hold(g_qLock);
+                job->shot = g_shot; g_shot = nullptr;
+            }
             for (auto& r : g_ring) if (r.t <= trig + g_post) job->recs.push_back(std::move(r));
             g_ring.clear();
             lastKey = -1e9;   // the next frame starts a fresh keyframe chain
-            EnterCriticalSection(&g_statLock);
-            job->stats.assign(g_stats.begin(), g_stats.end());
-            LeaveCriticalSection(&g_statLock);
+            {
+                Locked hold(g_statLock);
+                job->stats.assign(g_stats.begin(), g_stats.end());
+            }
             g_trigger = 0;
             HANDLE th = CreateThread(nullptr, 0, SaveThread, job, CREATE_SUSPENDED, nullptr);
             if (th) { SetThreadPriority(th, THREAD_PRIORITY_LOWEST); ResumeThread(th); CloseHandle(th); }
@@ -353,29 +356,15 @@ ULONGLONG Ticks(const FILETIME& a, const FILETIME& b) {
     return (((ULONGLONG)a.dwHighDateTime << 32) | a.dwLowDateTime) + (((ULONGLONG)b.dwHighDateTime << 32) | b.dwLowDateTime);
 }
 
-UINT ParseKey(const std::string& s0, bool& ctrl, bool& shift, bool& alt) {
-    std::string s;
-    for (char c : s0) s += (char)tolower((unsigned char)c);
-    ctrl = s.find("ctrl+") != std::string::npos; shift = s.find("shift+") != std::string::npos; alt = s.find("alt+") != std::string::npos;
-    std::string k = s.substr(s.rfind('+') == std::string::npos ? 0 : s.rfind('+') + 1);
-    if (k.size() >= 2 && k[0] == 'f' && isdigit((unsigned char)k[1])) { int n = atoi(k.c_str() + 1); if (n >= 1 && n <= 24) return VK_F1 + n - 1; }
-    if (k == "printscreen" || k == "prtsc") return VK_SNAPSHOT;
-    if (k == "pause") return VK_PAUSE;
-    if (k == "scrolllock") return VK_SCROLL;
-    if (k == "insert") return VK_INSERT;
-    if (k == "home") return VK_HOME;
-    if (k.size() == 1 && isalnum((unsigned char)k[0])) return (UINT)toupper((unsigned char)k[0]);
-    return VK_F12;
-}
-
 } // namespace
 
 void Capture::Init() {
     g_on = CfgBool("Debug", "Diagnostics", false);
     if (!g_on) return;
-    g_vk = ParseKey(CfgStr("Debug", "CaptureKey", "ctrl+shift+f12"), g_ctrl, g_shift, g_alt);
-    g_pre = g_post = std::max(1, std::min(10, CfgInt("Debug", "CaptureSeconds", 3)));
-    g_fps = std::max(5, std::min(60, CfgInt("Debug", "CaptureFps", 30)));
+    g_key = CfgShortcut("Debug", "CaptureKey", "ctrl+shift+f12");
+    if (!g_key.vk) g_key.vk = VK_F12;
+    g_pre = g_post = std::clamp(CfgInt("Debug", "CaptureSeconds", 3), 1, 10);
+    g_fps = std::clamp(CfgInt("Debug", "CaptureFps", 30), 5, 60);
     InitializeCriticalSection(&g_qLock);
     InitializeCriticalSection(&g_statLock);
     g_qEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
@@ -389,10 +378,10 @@ void Capture::Init() {
 bool Capture::Enabled() { return g_on; }
 
 bool Capture::IsHotkeyMessage(UINT msg, WPARAM wp) {
-    if (!g_on || (UINT)wp != g_vk) return false;
+    if (!g_on || (UINT)wp != g_key.vk) return false;
     if (msg != WM_KEYDOWN && msg != WM_KEYUP && msg != WM_SYSKEYDOWN && msg != WM_SYSKEYUP) return false;
-    return (!g_ctrl || (GetKeyState(VK_CONTROL) & 0x8000)) && (!g_shift || (GetKeyState(VK_SHIFT) & 0x8000)) &&
-           (!g_alt || (GetKeyState(VK_MENU) & 0x8000));
+    return (!g_key.ctrl || (GetKeyState(VK_CONTROL) & 0x8000)) && (!g_key.shift || (GetKeyState(VK_SHIFT) & 0x8000)) &&
+           (!g_key.alt || (GetKeyState(VK_MENU) & 0x8000));
 }
 
 void Capture::OnFrame(const Frame& f) {
@@ -401,9 +390,10 @@ void Capture::OnFrame(const Frame& f) {
     if (now - g_lastQueued < 1.0 / g_fps - 0.002) return;
     g_lastQueued = now;
     Raw* r = nullptr;
-    EnterCriticalSection(&g_qLock);
-    if (!g_free.empty()) { r = g_free.front(); g_free.pop_front(); }
-    LeaveCriticalSection(&g_qLock);
+    {
+        Locked hold(g_qLock);
+        if (!g_free.empty()) { r = g_free.front(); g_free.pop_front(); }
+    }
     if (!r) return;   // recorder busy: skip this frame
     r->t = now; r->w = f.width; r->h = f.height;
     memcpy(r->pal, f.palette, sizeof(r->pal));
@@ -411,19 +401,21 @@ void Capture::OnFrame(const Frame& f) {
     // the key was just pressed: keep this frame as the screenshot. Before the
     // recorder gets it, which takes its pixels away at once.
     if (g_trigger.load() > 0) {
-        EnterCriticalSection(&g_qLock);
-        bool need = g_shot == nullptr && g_trigger.load() > 0;
-        LeaveCriticalSection(&g_qLock);
+        bool need;
+        {
+            Locked hold(g_qLock);
+            need = g_shot == nullptr && g_trigger.load() > 0;
+        }
         if (need) {
             Raw* s = new Raw(*r);
-            EnterCriticalSection(&g_qLock);
+            Locked hold(g_qLock);
             if (!g_shot) g_shot = s; else delete s;
-            LeaveCriticalSection(&g_qLock);
         }
     }
-    EnterCriticalSection(&g_qLock);
-    g_queue.push_back(r);
-    LeaveCriticalSection(&g_qLock);
+    {
+        Locked hold(g_qLock);
+        g_queue.push_back(r);
+    }
     SetEvent(g_qEvent);
 }
 
@@ -447,9 +439,9 @@ void Capture::Tick(HWND hwnd, int presented, int newContent, double presentMs) {
     g_st.presentMs += presentMs; g_st.presentCount++;
     // hotkey (edge-triggered, only while the game window is in front)
     static bool down = false;
-    bool k = hwnd && GetForegroundWindow() == hwnd && (GetAsyncKeyState(g_vk) & 0x8000) &&
-             (!g_ctrl || (GetAsyncKeyState(VK_CONTROL) & 0x8000)) && (!g_shift || (GetAsyncKeyState(VK_SHIFT) & 0x8000)) &&
-             (!g_alt || (GetAsyncKeyState(VK_MENU) & 0x8000));
+    bool k = hwnd && GetForegroundWindow() == hwnd && (GetAsyncKeyState(g_key.vk) & 0x8000) &&
+             (!g_key.ctrl || (GetAsyncKeyState(VK_CONTROL) & 0x8000)) && (!g_key.shift || (GetAsyncKeyState(VK_SHIFT) & 0x8000)) &&
+             (!g_key.alt || (GetAsyncKeyState(VK_MENU) & 0x8000));
     if (k && !down && g_trigger.load() == 0) {
         g_trigger = now;
         LOG("capture: key pressed, saving %g s before and after", g_pre);
@@ -477,10 +469,11 @@ void Capture::Tick(HWND hwnd, int presented, int newContent, double presentMs) {
     GetLocalTime(&lt);
     char stamped[300];
     snprintf(stamped, sizeof(stamped), "%02d:%02d:%02d %s", lt.wHour, lt.wMinute, lt.wSecond, line + 6);
-    EnterCriticalSection(&g_statLock);
-    g_stats.push_back(stamped);
-    while (g_stats.size() > 60) g_stats.pop_front();
-    LeaveCriticalSection(&g_statLock);
+    {
+        Locked hold(g_statLock);
+        g_stats.push_back(stamped);
+        while (g_stats.size() > 60) g_stats.pop_front();
+    }
     g_st.secStart = now; g_st.lastPresented = presented; g_st.lastNew = newContent;
     g_st.presentMs = 0; g_st.presentCount = 0;
     g_st.lastProcCpu = proc; g_st.lastGameCpu = game;

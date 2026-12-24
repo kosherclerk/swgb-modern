@@ -10,7 +10,7 @@ class DDClipper;
 
 // Emulated 8-bit DirectDraw surface backed by a DIB section so the game can
 // draw text into it with GDI (GetDC).
-class DDSurface : public IDirectDrawSurface {
+class DDSurface final : public IDirectDrawSurface {
 public:
     DDSurface(int w, int h, DWORD caps);
     virtual ~DDSurface();
@@ -82,7 +82,7 @@ public:
     std::vector<DDSurface*> chain_;   // primary: [front, back1, back2...]
 };
 
-class DDPalette : public IDirectDrawPalette {
+class DDPalette final : public IDirectDrawPalette {
 public:
     explicit DDPalette(DWORD flags, const PALETTEENTRY* entries);
     STDMETHOD(QueryInterface)(REFIID riid, void** ppv) override;
@@ -99,7 +99,7 @@ public:
     RGBQUAD rgbq_[256];
 };
 
-class DDClipper : public IDirectDrawClipper {
+class DDClipper final : public IDirectDrawClipper {
 public:
     STDMETHOD(QueryInterface)(REFIID riid, void** ppv) override;
     STDMETHOD_(ULONG, AddRef)() override;
@@ -115,7 +115,7 @@ public:
     std::vector<RECT> rects_;
 };
 
-class DDraw : public IDirectDraw {
+class DDraw final : public IDirectDraw {
 public:
     DDraw();
     STDMETHOD(QueryInterface)(REFIID riid, void** ppv) override;

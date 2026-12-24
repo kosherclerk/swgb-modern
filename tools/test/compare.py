@@ -65,7 +65,7 @@ def scroll(seconds, see=None):
 
 def gpu(pid):
     c = r"(Get-Counter '\GPU Engine(pid_%d*engtype_3D)\Utilization Percentage' -SampleInterval 1 -MaxSamples 3).CounterSamples | Measure-Object CookedValue -Sum | %% { ($_.Sum / 3).ToString([cultureinfo]::InvariantCulture) }" % pid
-    p = subprocess.Popen(['powershell', '-NoProfile', '-Command', c], stdout=subprocess.PIPE, text=True)
+    p = subprocess.Popen(['powershell', '-NoProfile', '-Command', c], stdout=subprocess.PIPE, text=True, errors='replace')
     while p.poll() is None: scroll(.1)
     try: return float(p.stdout.read().strip())
     except ValueError: return float('nan')

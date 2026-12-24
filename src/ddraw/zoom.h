@@ -46,6 +46,9 @@ float Current();
 void SetMenu(bool open, bool keepView);
 // wheel: +1 per notch towards zooming in, -1 out; returns true if consumed
 bool OnWheel(int notches);
+// The same from the keyboard ([Zoom] KeyIn, KeyOut, KeyReset), only on the open battlefield;
+// true if the key was one of them.
+bool OnKey(UINT vk);
 // advance the animation; true while it is still moving
 bool Animate();
 bool Animating();

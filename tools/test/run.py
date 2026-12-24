@@ -20,6 +20,9 @@ import sys
 import threading
 import time
 
+if sys.version_info < (3, 15): sys.exit('The tests need Python 3.15, this is %d.%d: py -3.15 tools/test/run.py' % sys.version_info[:2])
+import userdotnet
+
 here = os.path.dirname(os.path.abspath(__file__))
 bash = r'C:\Program Files\Git\bin\bash.exe'
 args = [a for a in sys.argv[1:] if not a.startswith('--')] or ['quick']
@@ -31,10 +34,11 @@ offline = [('text layer, screens like the game', script('textlayer.sh', 500, 2, 
            ('renderers left out after failures', script('guard.sh')),
            ('sprite reader with damaged data', script('slpfuzz.sh', 10)),
            ('personal data check', [sys.executable, os.path.join(here, '..', 'check_personal.py'), '--test']),
+           ('launcher texts in other languages', [sys.executable, os.path.join(here, '..', 'check_lang.py')]),
            ('mod manager', ['dotnet', 'run', '--project', os.path.join(here, 'mods')])]
 # no game either, but only when a part of the DLLs is tested: small windows, and all cores for half a minute
 nogame = [('random calls with sanitizers', script('sanitize.sh')), ('Vulkan validation', script('vkcheck.sh'))]
-ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', game('camera.py', 1)), ('camera, 120 Hz', game('camera.py', 1, 'auto', 120)), ('camera, 120 Hz option at 60 Hz', game('camera.py', 1, 'auto', 60)), ('zoom', game('zoom.py', 0)), ('zoom with HD text', game('zoom.py', 1)), ('battle that starts zoomed out', game('zoomstart.py')),
+ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', game('camera.py', 1)), ('camera, 120 Hz', game('camera.py', 1, 'auto', 120)), ('camera, 120 Hz option at 60 Hz', game('camera.py', 1, 'auto', 60)), ('zoom', game('zoom.py', 0)), ('zoom with HD text', game('zoom.py', 1)), ('battle that starts zoomed out', game('zoomstart.py')), ('zoom keys', game('zoomkeys.py')), ('zoom keys, base game', game('zoomkeys.py', 'Battlegrounds.exe')),
           ('only the visible part is drawn', game('zoomview.py', 1)), ('only the visible part is drawn, base game', game('zoomview.py', 'Battlegrounds.exe', 0)),
           ('smooth fog while scrolling', game('fog.py')), ('smooth fog while scrolling, base game', game('fog.py', 'Battlegrounds.exe')), ('HD text: databank, cards, scores', game('hdtext.py')), ('zoom and menus', game('dialog.py')),
           ('tooltip while zoomed', game('tooltip.py')), ('tooltip while zoomed, base game', game('tooltip.py', 'Battlegrounds.exe', 0)),
@@ -47,6 +51,7 @@ ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', 
           ('menus without freezes', game('menus.py')), ('menus without freezes, base game', game('menus.py', 'Battlegrounds.exe')),
           ('first start without a wait', game('start.py')), ('first start without a wait, base game', game('start.py', 'Battlegrounds.exe')),
           ('autosave', game('autosave.py')), ('autosave, base game', game('autosave.py', 'Battlegrounds.exe')),
+          ('saved game backups', game('savebackup.py')), ('saved game backups, base game', game('savebackup.py', 'Battlegrounds.exe')),
           ("GOG's old version", game('versions.py', 'gog')), ('Steam version (stand-in)', game('versions.py', 'steam')),
           ('4 GB option', game('fourgb.py')), ('4 GB option, base game', game('fourgb.py', 'Battlegrounds.exe')),
           ('driver that crashes at the start', game('safestart.py')), ('network games', game('multiplayer.py')),
@@ -55,7 +60,7 @@ ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', 
 ef = 'battlegrounds_x2.exe'
 has_ef = os.path.exists(os.path.join(os.environ.get('SWGB_GAME') or os.path.join(here, '..', '..', '..', '_test_ef', 'Game'), ef))
 eftests = [('Expanding Fronts: ' + n, game(*a)) for n, a in (
-    ('smooth fog', ('fog.py', ef)), ('zoom', ('zoom.py', ef, 0)), ('zoom with HD text', ('zoom.py', ef, 1)), ('zoom and menus', ('dialog.py', ef)), ("zoom at EF's resolution", ('efzoom.py', ef, 0)), ("zoom at EF's resolution, HD text", ('efzoom.py', ef, 1)), ('battle that starts zoomed out', ('zoomstart.py', ef)),
+    ('smooth fog', ('fog.py', ef)), ('zoom', ('zoom.py', ef, 0)), ('zoom with HD text', ('zoom.py', ef, 1)), ('zoom and menus', ('dialog.py', ef)), ("zoom at EF's resolution", ('efzoom.py', ef, 0)), ("zoom at EF's resolution, HD text", ('efzoom.py', ef, 1)), ('battle that starts zoomed out', ('zoomstart.py', ef)), ('zoom keys', ('zoomkeys.py', ef)), ("zoom keys at EF's resolution", ('zoomkeys.py', ef, 'own')), ('saved game backups', ('savebackup.py', ef)),
     ('only the visible part is drawn', ('zoomview.py', ef, 1)),
     ('tooltip while zoomed', ('tooltip.py', ef)), ('technology tree', ('techtree.py', ef, 1)), ('HD text', ('hdtext.py', ef)),
     ('4 GB option', ('fourgb.py', ef)), ('network game', ('multiplayer.py', 'ef')),
@@ -63,17 +68,17 @@ eftests = [('Expanding Fronts: ' + n, game(*a)) for n, a in (
 everything = offline + nogame + ingame + eftests
 
 # which tests a source file needs (the first that fits); a file not listed here needs all of them
-NEEDS = [(r'src/launcher/Core/(Installer|CdMusic|GameStart)', 'versions fourgb'), (r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/launcher\.ps1', ''),
+NEEDS = [(r'src/launcher/Core/(Installer|CdMusic|GameStart)', 'versions fourgb'), (r'SaveBackups|ddraw/savebackup', 'savebackup autosave'), (r'src/launcher/Lang|tools/(check_lang|cstext)', ''), (r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/(launcher\.ps1|userdotnet)', ''),
          (r'ddraw/text(layer|overlay)', 'hdtext zoom zoomview dialog tooltip techtree'), (r'ddraw/effects', 'fog camera'),
-         (r'ddraw/zoom', 'zoom efzoom zoomstart zoomview dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'techtree tooltip'),
+         (r'ddraw/zoom', 'zoom zoomkeys efzoom zoomstart zoomview dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'techtree tooltip'),
          (r'ddraw/patches', 'camera fog zoom zoomview dialog tooltip techtree screens mouse autosave start menus multiplayer'), (r'ddraw/netlog', 'multiplayer autosave mouse'), (r'test/(peer|netstate)\.py', 'multiplayer'),
-         (r'ddraw/(presenter|backends/)|shaders', 'vkcheck partial renderers safestart'), (r'ddraw/window', 'keys mouse screens window dialog'),
+         (r'ddraw/(presenter|backends/)|shaders', 'vkcheck partial renderers safestart'), (r'ddraw/window', 'keys zoomkeys mouse screens window dialog'),
          (r'ddraw/(audiofix|netfix)|src/dsound/', 'sanitize menus versions multiplayer'), (r'ddraw/video', 'window'),
          (r'ddraw/(capture|diag|crash)', 'sanitize renderers'), (r'ddraw/dllmain', 'versions menus start autosave sanitize')]
 
 
 def changed():
-    git = lambda *a: subprocess.run(['git', '-C', here, *a], capture_output=True, text=True).stdout.split('\n')
+    git = lambda *a: subprocess.run(['git', '-C', here, *a], capture_output=True, text=True, errors='replace').stdout.split('\n')
     root = git('rev-parse', '--show-toplevel')[0]
     files = [f for f in git('-C', root, 'diff', '--name-only', 'HEAD') + git('-C', root, 'ls-files', '--others', '--exclude-standard') if f]
     words = set()
@@ -99,7 +104,7 @@ if mode == 'quick': chosen = offline
 elif mode == 'all': chosen = everything
 elif mode == 'ef': chosen = offline + eftests
 elif mode == 'failed':
-    names = open(LAST, encoding='utf-8').read().split('\n') if os.path.exists(LAST) else []
+    names = open(LAST).read().split('\n') if os.path.exists(LAST) else []
     chosen = [t for t in everything if t[0] in names]
 elif mode == 'changed':
     words = changed()
@@ -153,7 +158,7 @@ def report(name, code, text, t):
 
 t0 = time.time()
 beside = [t for t in chosen if t in offline + nogame]        # they need neither mouse nor screen: at the same time
-runs = [(n, subprocess.Popen(c, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for n, c in beside]
+runs = [(n, subprocess.Popen(c, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')) for n, c in beside]
 for n, p in runs:
     out = p.communicate()[0]; report(n, p.returncode, out, time.time() - t0)
 lock, count = threading.Lock(), len(games)
@@ -170,18 +175,18 @@ def play(tests, n, own=False):
         env = dict(os.environ, SWGB_BESIDE='1', SWGB_EF_HELD='1')
         if n: env.update(SWGB_BACKGROUND='1', SWGBM_AWAY=str(-4000 - 4000 * n))
         if top: env.update(SWGB_GAME=os.path.join(top, 'EF' if (name, c) in eftests else 'Game'))
-        t = time.time(); r = subprocess.run(c, capture_output=True, text=True, env=env)
+        t = time.time(); r = subprocess.run(c, capture_output=True, text=True, errors='replace', env=env)
         with lock: report(name, r.returncode, r.stdout + r.stderr, time.time() - t)
     if top: shutil.rmtree(top)
 
 
 if '--single' in sys.argv:
     for n, c in games:
-        t = time.time(); r = subprocess.run(c, capture_output=True, text=True); report(n, r.returncode, r.stdout + r.stderr, time.time() - t)
+        t = time.time(); r = subprocess.run(c, capture_output=True, text=True, errors='replace'); report(n, r.returncode, r.stdout + r.stderr, time.time() - t)
 elif games:
     os.environ['SWGB_BESIDE'] = '1'; import importlib; importlib.reload(gamelib); gamelib.Agent.build()
     # Expanding Fronts has one set of settings for all copies: the tests with others come last
-    last = [t for t in games if t[1][1].endswith(('fog.py', 'efzoom.py')) and t in eftests]
+    last = [t for t in games if (t[1][1].endswith(('fog.py', 'efzoom.py')) or 'own' in t[1]) and t in eftests]
     # and these measure when each picture comes: not beside the busy ones (software renderer)
     timed = [t for t in games if t[1][1].endswith('camera.py')]
     first = sorted((t for t in games if t not in last + timed), key=lambda t: -('renderers' in t[1][1] or 'partial' in t[1][1]))     # the long ones first
@@ -203,6 +208,6 @@ elif games:
     finally:
         if with_ef: gamelib.EfRegistry.restore()
 os.makedirs(os.path.dirname(LAST), exist_ok=True)
-open(LAST, 'w', encoding='utf-8').write('\n'.join(failed))
+open(LAST, 'w').write('\n'.join(failed))
 print(('all ok' if not failed else 'FAILED: ' + ', '.join(failed)) + ' (%d tests, %.0f min)' % (len(beside) + count, (time.time() - t0) / 60))
 sys.exit(1 if failed else 0)

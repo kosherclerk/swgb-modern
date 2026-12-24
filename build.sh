@@ -6,7 +6,7 @@ LLVM="${LLVM_MINGW:-$(ls -d /c/Users/*/AppData/Local/Microsoft/WinGet/Packages/M
 CXX="$LLVM/bin/i686-w64-mingw32-clang++"
 OUT="${OUT:-build/out}"; OBJ="${OBJ:-build/obj}"   # sanitize.sh builds beside the normal build
 mkdir -p $OUT $OBJ
-CXXFLAGS="-O2 -std=c++17 -Wall -Wno-unused-function -Wno-missing-braces -fno-exceptions -DUNICODE_CFG ${EXTRA_CXXFLAGS}"
+CXXFLAGS="-O2 -std=c++23 -Wall -Wno-unused-function -Wno-missing-braces -Wno-missing-exception-spec -fno-exceptions -DUNICODE_CFG ${EXTRA_CXXFLAGS}"
 LDFLAGS="-shared ${LINK_KIND:--static -s} -Wl,--enable-stdcall-fixup -Wl,--kill-at"
 VKSDK="${VULKAN_SDK:-$(ls -d /c/VulkanSDK/*/ 2>/dev/null | head -1)}"
 DDRAW_SRC="src/common/common.cpp $(ls src/ddraw/*.cpp src/ddraw/backends/*.cpp | grep -v novulkan)"

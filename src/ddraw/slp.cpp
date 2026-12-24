@@ -1,10 +1,11 @@
 #include "slp.h"
+#include "../common/common.h"
 #include <string.h>
 
 namespace swgbm {
 
-static uint32_t U32(const uint8_t* p) { uint32_t v; memcpy(&v, p, 4); return v; }
-static int16_t S16(const uint8_t* p) { int16_t v; memcpy(&v, p, 2); return v; }
+static uint32_t U32(const uint8_t* p) { return At<uint32_t>(p); }
+static int16_t S16(const uint8_t* p) { return At<int16_t>(p); }
 
 bool SlpDecode(const uint8_t* d, size_t size, std::vector<SlpFrame>& out) {
     if (size < 32) return false;
