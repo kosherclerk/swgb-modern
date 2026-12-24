@@ -70,7 +70,7 @@ everything = offline + nogame + ingame + eftests
 # which tests a source file needs (the first that fits); a file not listed here needs all of them
 NEEDS = [(r'src/launcher/Core/(Installer|CdMusic|GameStart)', 'versions fourgb'), (r'SaveBackups|ddraw/savebackup', 'savebackup autosave'), (r'src/launcher/Lang|tools/(check_lang|cstext)', ''), (r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/(launcher\.ps1|userdotnet)', ''),
          (r'ddraw/text(layer|overlay)', 'hdtext zoom zoomview dialog tooltip techtree'), (r'ddraw/effects', 'fog camera'),
-         (r'ddraw/zoom', 'zoom zoomkeys efzoom zoomstart zoomview dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'techtree tooltip'),
+         (r'ddraw/zoom', 'zoom zoomkeys efzoom zoomstart zoomview dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'techtree tooltip savebackup'),
          (r'ddraw/patches', 'camera fog zoom zoomview dialog tooltip techtree screens mouse autosave start menus multiplayer'), (r'ddraw/netlog', 'multiplayer autosave mouse'), (r'test/(peer|netstate)\.py', 'multiplayer'),
          (r'ddraw/(presenter|backends/)|shaders', 'vkcheck partial renderers safestart'), (r'ddraw/window', 'keys zoomkeys mouse screens window dialog'),
          (r'ddraw/(audiofix|netfix)|src/dsound/', 'sanitize menus versions multiplayer'), (r'ddraw/video', 'window'),
@@ -179,6 +179,13 @@ def play(tests, n, own=False):
         with lock: report(name, r.returncode, r.stdout + r.stderr, time.time() - t)
     if top: shutil.rmtree(top)
 
+
+if games:
+    # a screen that is off shows no pictures, not even those of the hidden games: wake it, and keep it on until the end
+    import ctypes
+    ctypes.windll.kernel32.SetThreadExecutionState(0x80000003)
+    for d in (1, -1): ctypes.windll.user32.mouse_event(1, d, 0, 0, 0)
+    time.sleep(3)
 
 if '--single' in sys.argv:
     for n, c in games:

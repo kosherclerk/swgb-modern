@@ -89,15 +89,17 @@ with Session(exe=exe, dlls=sys.argv[1] if len(sys.argv) > 1 else None, Display__
     mid = (SW // 2, SH // 2 - 200); move(*mid); key(0x73); time.sleep(.6)            # F4: scores
     for i in range(6): wheel(1); time.sleep(.25)
     time.sleep(2.2)
-    area = (int(SW * .87), int(SH * .66), SW - int(SW * .87), int(SH * .1))
+    area = (int(SW * .87), int(SH * .66), SW - int(SW * .87), int(SH * .107))
     def go(keys, seconds, shots):
         for v in keys: key(v, True)
         end = time.time() + seconds
         while time.time() < end: shots.append(grab(*area)); time.sleep(.02)
         for v in keys: key(v, False)
-    still = []
-    for v in (0x25, 0x26, 0x27): go((v,), .5, []); time.sleep(.3); still.append(memoryview(grab(*area).data).cast('I'))
-    fixed = [i for i, v in enumerate(still[0]) if v == still[1][i] == still[2][i] and v & 0xFFFFFF]         # the same over any ground: letters
+    for turn in range(6):                                # again if somebody overtook meanwhile: the lines change places
+        still = []
+        for v in (0x25, 0x26, 0x27): go((v,), .5, []); time.sleep(.3); still.append(memoryview(grab(*area).data).cast('I'))
+        fixed = [i for i, v in enumerate(still[0]) if v == still[1][i] == still[2][i] and v & 0xFFFFFF]     # the same over any ground: letters
+        if len(fixed) > 3000: break
     shots = []
     for keys in ((0x26,), (0x28,), (0x27, 0x28), (0x25, 0x26), (0x25,), (0x27,)): go(keys, .9, shots)
     # The players' colours are the most common ones in the letters. Their pixels are counted, because the

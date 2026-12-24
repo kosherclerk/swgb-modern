@@ -31,7 +31,7 @@ public static class GameLocator
 {
     /// <summary>All installations, the preferred one first. known: folders the player chose before.</summary>
     public static List<GameInstall> FindAll(string? preferred, IEnumerable<string> known) =>
-        Installs(Candidates(preferred).Concat(known));
+        Installs(Candidates(preferred, Path.GetDirectoryName(Environment.ProcessPath) ?? "").Concat(known));      // not BaseDirectory, where the launcher is unpacked
 
     /// <summary>Those of the folders that hold the game, each once.</summary>
     public static List<GameInstall> Installs(IEnumerable<string?> folders) =>
@@ -66,10 +66,10 @@ public static class GameLocator
     public static bool IsGameDir(string dir) =>
         File.Exists(Path.Combine(dir, "battlegrounds_x1.exe")) || File.Exists(Path.Combine(dir, "Battlegrounds.exe"));
 
-    private static IEnumerable<string?> Candidates(string? preferred)
+    /// <summary>Where to look. self: the launcher's own folder; it can lie in the game's or beside it.</summary>
+    public static IEnumerable<string?> Candidates(string? preferred, string self)
     {
         yield return preferred;
-        string self = Path.GetDirectoryName(Environment.ProcessPath) ?? "";      // not BaseDirectory, where the launcher is unpacked
         yield return self;
         yield return Path.GetDirectoryName(self.TrimEnd('\\'));
         foreach (var key in new[]

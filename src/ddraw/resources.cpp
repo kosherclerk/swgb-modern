@@ -12,7 +12,6 @@
 #include <string>
 #include <vector>
 #include <map>
-#include <sstream>
 #include <algorithm>
 
 namespace swgbm {
@@ -169,22 +168,29 @@ std::string WidenPanel(const uint8_t* data, size_t size, int W, int H) {
     return SlpEncode({n});
 }
 
-// Full-screen art of the 1280x1024 mode (background of the loading screens).
-// The engine draws it unscaled and repeats it to fill a larger screen: with
-// 1920x1080 the picture sat at the left with a second, cut-off copy beside it.
-// Scaled to the height of the screen in the 4:3 shape the menus have (whole
-// width with ScaleMode=stretch), black at the sides, it looks like the menu it
-// replaces.
-constexpr uint32_t kLoadingArt = 50102, kLoadingPalette = 50532;
+// Full-screen art of the 1024x768 and 1280x1024 modes. The engine draws it
+// unscaled: with 1920x1080 the picture sat at the left, with a second, cut-off
+// copy beside it (loading screens) or with nothing (Save Game).
+// - The loading screens' is scaled to the height of the screen in the 4:3 shape the
+//   menus have (whole width with ScaleMode=stretch), black at the sides: it looks
+//   like the menu it replaces.
+// - The one behind Save Game in a battle fills the screen, because the engine
+//   spreads the buttons and the list over all of it.
+struct ScreenArt { uint32_t id, palette; bool whole; };
+const ScreenArt* FindScreenArt(uint32_t id) {
+    static constexpr ScreenArt art[] = {{50102, 50532, false}, {50033, 50031, true}, {50034, 50031, true}};
+    for (const ScreenArt& a : art) if (a.id == id) return &a;
+    return nullptr;
+}
 
-std::string FitScreenArt(const uint8_t* data, size_t size, int W, int H) {
+std::string FitScreenArt(const uint8_t* data, size_t size, const ScreenArt& art, int W, int H) {
     std::vector<SlpFrame> fr;
-    if (!SlpDecode(data, size, fr) || fr.size() != 1 || fr[0].w != 1280 || fr[0].h != 1024) return std::string();
-    const std::vector<uint32_t> pal = ReadPalette(kLoadingPalette);
+    if (!SlpDecode(data, size, fr) || fr.size() != 1 || fr[0].w < 1024 || fr[0].h < 768 || (fr[0].w == W && fr[0].h == H)) return std::string();
+    const std::vector<uint32_t> pal = ReadPalette(art.palette);
     if (pal.empty()) return std::string();
     SlpFrame& o = fr[0];
     int w = W, h = H;
-    if (CfgStr("Display", "ScaleMode", "aspect") != "stretch") { w = std::min(W, H * 4 / 3); h = std::min(H, W * 3 / 4); }
+    if (!art.whole && CfgStr("Display", "ScaleMode", "aspect") != "stretch") { w = std::min(W, H * 4 / 3); h = std::min(H, W * 3 / 4); }
     const int x0 = (W - w) / 2, y0 = (H - h) / 2;
     std::vector<int16_t> cache(1 << 18, -1);   // colour (6 bits each) -> nearest palette entry
     auto nearest = [&](int r, int g, int b) {
@@ -272,14 +278,22 @@ std::vector<uint32_t> ReadPalette(uint32_t id) {
     int alloc = 0, size = 0;
     const char* p = (const char*)g_orig(0x62696e61 /* 'bina' */, id, &alloc, &size);
     if (!p || size <= 0) return out;
-    std::istringstream in(std::string(p, (size_t)size));
-    std::string magic, ver; int count = 0;
-    in >> magic >> ver >> count;
-    if (magic == "JASC-PAL" && count == 256) {
-        std::vector<uint32_t> pal(256);
-        bool ok = true;
-        for (int i = 0; i < 256 && ok; i++) { int r, g, b; ok = (bool)(in >> r >> g >> b); pal[i] = (uint32_t)(r << 16 | g << 8 | b); }
-        if (ok) out = pal;
+    // "JASC-PAL", a version, the number of colours, then red, green and blue of each. strtol,
+    // because a string stream would bring 0.5 MB of the C++ library into the DLL.
+    const std::string text(p, (size_t)size);
+    char* at = nullptr;
+    if (text.starts_with("JASC-PAL")) {
+        strtol(text.c_str() + 8, &at, 10);
+        if (strtol(at, &at, 10) == 256) {
+            out.resize(256);
+            for (uint32_t& colour : out)
+                for (int i = 0; i < 3 && at; i++) {
+                    char* end;
+                    colour = colour << 8 | (uint32_t)strtol(at, &end, 10);
+                    at = end == at ? nullptr : end;
+                }
+            if (!at) out.clear();
+        }
     }
     if (alloc == 1 && g_gameFree) g_gameFree((void*)p);
     return out;
@@ -301,41 +315,27 @@ void* __fastcall ResGetHook(uint32_t type, uint32_t id, int* allocFlag, int* siz
     if (type == 0x736c7020 /* 'slp ' */ && g_W > 0 && id >= 51151 && id <= 51158) id -= 10;
     void* p = g_orig(type, id, allocFlag, size);
     if (!p) return p;
-    if (type == 0x736c7020 /* 'slp ' */ && g_W > 0 && ((id >= 51141 && id <= 51148) || id == kLoadingArt || (IsTreeArt(id) && State().modeH == g_H))) {
-        std::string copy;
-        {
-            Locked hold(g_lock);
-            uint64_t key = ((uint64_t)type << 32) | id;
-            auto it = g_cache.find(key);
-            if (it == g_cache.end()) {
-                std::string w = IsTreeArt(id) ? FitTreeArt((const uint8_t*)p, (size_t)*size, g_H) : id == kLoadingArt ? FitScreenArt((const uint8_t*)p, (size_t)*size, g_W, g_H) : WidenPanel((const uint8_t*)p, (size_t)*size, g_PW, g_H);
-                LOG("widescreen: %s slp %u -> %s", IsTreeArt(id) ? "technology tree" : id == kLoadingArt ? "loading screen" : "panel", id, w.empty() ? "unchanged (decode failed)" : "fitted");
-                it = g_cache.emplace(key, w).first;
+    const bool layout = type == 0x62696e61 /* 'bina' */ && std::ranges::find(g_layoutIds, id) != g_layoutIds.end();
+    const bool panel = id >= 51141 && id <= 51148, tree = IsTreeArt(id) && State().modeH == g_H;
+    const ScreenArt* screen = FindScreenArt(id);
+    if (!layout && !(type == 0x736c7020 && g_W > 0 && (panel || tree || screen))) return p;
+    std::string copy;
+    {
+        Locked hold(g_lock);
+        const auto [it, isNew] = g_cache.try_emplace((uint64_t)type << 32 | id);
+        if (isNew) {
+            const auto data = (const uint8_t*)p;
+            if (layout) it->second = RewriteLayout(std::string((const char*)p, (size_t)*size), g_W, g_H, g_PW);
+            else {
+                it->second = tree ? FitTreeArt(data, (size_t)*size, g_H) : screen ? FitScreenArt(data, (size_t)*size, *screen, g_W, g_H) : WidenPanel(data, (size_t)*size, g_PW, g_H);
+                LOG("widescreen: %s slp %u -> %s", tree ? "technology tree" : screen ? "screen" : "panel", id, it->second.empty() ? "unchanged" : "fitted");
             }
-            copy = it->second;
         }
-        if (copy.empty()) return p;
-        if (*allocFlag == 1 && g_gameFree) g_gameFree(p);
-        return Fresh(copy, allocFlag, size);
+        copy = it->second;
     }
-    if (type != 0x62696e61 /* 'bina' */) return p;
-    for (uint32_t lid : g_layoutIds) {
-        if (id != lid) continue;
-        std::string copy;
-        {
-            Locked hold(g_lock);
-            uint64_t key = ((uint64_t)type << 32) | id;
-            auto it = g_cache.find(key);
-            if (it == g_cache.end()) {
-                std::string src((const char*)p, (size_t)*size);
-                it = g_cache.emplace(key, RewriteLayout(src, g_W, g_H, g_PW)).first;
-            }
-            copy = it->second;
-        }
-        if (*allocFlag == 1 && g_gameFree) g_gameFree(p);
-        return Fresh(copy, allocFlag, size);
-    }
-    return p;
+    if (copy.empty()) return p;
+    if (*allocFlag == 1 && g_gameFree) g_gameFree(p);
+    return Fresh(copy, allocFlag, size);
 }
 
 } // namespace

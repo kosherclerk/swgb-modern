@@ -59,6 +59,6 @@ If the game crashed or got stuck, include the latest crash dump too. Crash dumps
 | `*.4gb.exe`, `*.swgbm.exe` | Copies of the game executable, if you use the 4 GB option or your version of the game [needs one](HowItWorks.md#game-versions) |
 | `swgbm.dll`, `SWGBModern.Music`, `battlegrounds_x1.exe.manifest` | Corrected music file and what makes the game load it, only for GOG's old version |
 
-The launcher keeps its own settings in `%APPDATA%\SWGBModern` and unpacks itself into `%TEMP%\.net\SWGBModern` (about 130 MB) at its first start. Its log is there too until it has found the game, or if it can't write to the game folder.
+The launcher keeps its own settings in `%APPDATA%\SWGBModern` and unpacks itself into `%TEMP%\.net\SWGBModern` (about 120 MB) at its first start. Its log is there too until it has found the game, or if it can't write to the game folder.
 
 *Uninstall* on the Play tab removes these files and restores anything they replaced. It asks whether you want to keep your settings, logs, crash dumps and captures. Your saved games and their backups are never touched, and versions on the Mods tab keep their own copy of the mod.

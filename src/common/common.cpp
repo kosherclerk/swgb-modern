@@ -183,3 +183,10 @@ const char* ExeName(GameExe e) {
 }
 
 } // namespace swgbm
+
+// The C++ library decodes the names of uncaught exceptions for a message on the console.
+// There is none here, and the decoder adds 160 KB to each DLL: this takes its place.
+extern "C" char* __cxa_demangle(const char*, char*, size_t*, int* status) {
+    if (status) *status = -1;       // "no memory": the name is shown as it is
+    return nullptr;
+}

@@ -1,11 +1,11 @@
 """No step between the menus may freeze the game: battle settings, a battle,
 its score, the main menu, a campaign mission.
-usage: menus.py [exe]"""
+usage: menus.py [exe] [folder with an older build]"""
 import sys
 import threading
 from gamelib import *
 
-exe = sys.argv[1] if len(sys.argv) > 1 else 'battlegrounds_x1.exe'
+exe, dlls = sys.argv[1] if len(sys.argv) > 1 else 'battlegrounds_x1.exe', sys.argv[2] if len(sys.argv) > 2 else None
 LIMIT = .8 if 'x2' in ' '.join(sys.argv) else .6
 bad = []
 
@@ -38,7 +38,7 @@ def step(s, name, do, to):
 
 
 user.GetForegroundWindow.restype = C.c_void_p
-with Session(exe=exe) as s:
+with Session(exe=exe, dlls=dlls) as s:
     s.settle(3, .8); s.player()
     standard = (600, 228) if '_x' in exe else (600, 170)
     single = lambda: (s.menu(364, 214), s.settle(2, .4))
@@ -46,7 +46,9 @@ with Session(exe=exe) as s:
     step(s, 'to battle settings', lambda: s.menu(*standard), 'MP Setup Screen')
     step(s, 'back to main menu', lambda: s.menu(298, 568), 'Main Menu')
     single(); step(s, 'to battle settings again', lambda: s.menu(*standard), 'MP Setup Screen')
-    s.menu(119, 566); s.wait_log('screen: Game Screen', 25); time.sleep(1.5)
+    t = time.time(); s.menu(119, 566); s.wait_log('screen: Game Screen', 25); t = time.time() - t; time.sleep(1.5)
+    print('%s battle starts after the click: %.2f s' % ('ok    ' if t < 4 else 'WRONG ', t))      # the original plays 6-9 s of music first
+    if t >= 4: bad.append('battle start')
     quit_(); step(s, 'battle to score', lambda: key(0x0D), 'Achievements Screen')
     step(s, 'score to main menu', lambda: s.menu(708, 515), 'Main Menu')
     single(); step(s, 'to battle settings after a battle', lambda: s.menu(*standard), 'MP Setup Screen')

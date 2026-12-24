@@ -8,6 +8,8 @@
 #include "effects.h"
 #include "netlog.h"
 #include <vector>
+#include <span>
+#include <functional>
 #include <algorithm>
 #include <bit>
 #include <math.h>
@@ -345,6 +347,28 @@ void __fastcall FadeHook(void* self, int direction, int colour, float seconds, c
     g_fade(self, direction, colour, blank || loading ? 0.0f : seconds, target, first, last);
 }
 
+// The first place in the program's code that looks like this; -1 matches any byte.
+uint8_t* FindCode(std::span<const int16_t> code) {
+    auto base = (uint8_t*)GetModuleHandleW(nullptr);
+    const IMAGE_SECTION_HEADER* s = IMAGE_FIRST_SECTION((IMAGE_NT_HEADERS*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew));
+    const std::span<uint8_t> text(base + s->VirtualAddress, s->Misc.VirtualSize);
+    const auto at = std::ranges::search(text, code, [](uint8_t is, int16_t wanted) { return wanted < 0 || is == wanted; });
+    return at.empty() ? nullptr : at.data();
+}
+
+// "Start Game" in the battle settings plays the music of the chosen civilization
+// (stream\civ1.mp3 ..., random.mp3), and the battle begins only when it has ended:
+// 6 to 9 s in which the screen stands still. With the music turned off the game
+// skips both and starts at once: now it always takes that way.
+void SkipStartMusic() {
+    if (!CfgBool("Fixes", "FastBattleStart", true)) return;
+    // cmp [esi+7E8h],edi (already waiting); jne start; cmp eax,-9000 (the music's volume); jle start
+    static const int16_t code[] = {0x39, 0xBE, 0xE8, 0x07, 0x00, 0x00, 0x75, 0x46, 0x3D, 0xD8, 0xDC, 0xFF, 0xFF, 0x7E, 0x3F};
+    uint8_t* at = FindCode(code);
+    const uint8_t jmp = 0xEB;
+    LOG("battle start: %s", at && PatchBytes(at + 6, &jmp, 1) ? "does not wait for the music" : "not recognised");
+}
+
 // Before its window opens, the game chooses its graphics detail level by the speed
 // of the processor. With neither of them saved it measures: 5 s of waiting with
 // the highest priority. That is every program's first start on a PC, and each
@@ -352,25 +376,15 @@ void __fastcall FadeHook(void* self, int direction, int colour, float seconds, c
 // returns the last result at once if there is one: here it gets one from Windows.
 void KnowProcessorSpeed() {
     // push ebp; mov ebp,esp; sub esp,20h; mov al,[known]; test al,al; je; fld [speed]; fcomp
-    static const uint8_t code[] = {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x20, 0xA0, 0, 0, 0, 0, 0x84, 0xC0, 0x74, 0x1D, 0xDD, 0x05, 0, 0, 0, 0, 0xDC, 0x1D};
-    auto base = (uint8_t*)GetModuleHandleW(nullptr);
-    auto nt = (IMAGE_NT_HEADERS*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew);
-    const IMAGE_SECTION_HEADER* s = IMAGE_FIRST_SECTION(nt);
-    const uint8_t *at = base + s->VirtualAddress, *end = at + s->Misc.VirtualSize - sizeof(code);
-    for (; at < end; at++) {
-        if (memcmp(at, code, 7) || memcmp(at + 11, code + 11, 6) || memcmp(at + 21, code + 21, 2)) continue;
-        uint8_t* const known = At<uint8_t*>(at, 7);
-        double* const speed = At<double*>(at, 17);
-        double mhz = 0;
-        DWORD v = 0, size = sizeof(v);
-        if (RegGetValueW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"~MHz", RRF_RT_REG_DWORD, nullptr, &v, &size) == ERROR_SUCCESS) mhz = v;
-        if (mhz < 1000) mhz = 1000;       // the highest level begins at 310
-        *speed = mhz;
-        *known = 1;
-        LOG("processor speed: %.0f MHz, not measured", mhz);
-        return;
-    }
-    LOG("processor speed: not recognised");
+    static const int16_t code[] = {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x20, 0xA0, -1, -1, -1, -1, 0x84, 0xC0, 0x74, 0x1D, 0xDD, 0x05, -1, -1, -1, -1, 0xDC, 0x1D};
+    const uint8_t* at = FindCode(code);
+    if (!at) { LOG("processor speed: not recognised"); return; }
+    DWORD mhz = 0, size = sizeof(mhz);
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"~MHz", RRF_RT_REG_DWORD, nullptr, &mhz, &size) != ERROR_SUCCESS || mhz < 1000)
+        mhz = 1000;                       // the highest level begins at 310
+    *At<double*>(at, 17) = mhz;
+    *At<uint8_t*>(at, 7) = 1;
+    LOG("processor speed: %lu MHz, not measured", mhz);
 }
 
 // The engine's panel system: the screen shown (+10h) and the dialog over it
@@ -790,7 +804,7 @@ void SetDisplayRate(int hz) {
     LOG("frame rate: %.0f per second at %d Hz", 1000 / period, hz);
 }
 void Apply(GameExe exe) {
-    if (exe != GameExe::Unknown) KnowProcessorSpeed();
+    if (exe != GameExe::Unknown) { KnowProcessorSpeed(); SkipStartMusic(); }
     if (exe == GameExe::CloneCampaigns) ApplyEngine(kCloneCampaigns);
     else if (exe == GameExe::BaseGame) ApplyEngine(kBaseGame);
     else if (exe == GameExe::ExpandingFronts) ApplyExpandingFronts(kCloneCampaigns);

@@ -42,6 +42,7 @@ Changes to the filter, scaling, window mode, VSync and frame rate limit apply as
 | `AutoSaveFiles` | `5` | How many autosaves to keep. The oldest one is replaced. |
 | `SaveBackups` | `5` | When you save over an existing game, keep this many older versions of it in `SWGBModern\save backups`. To get one back, use *Restore a saved game...* on the Fixes tab. `0` turns it off. |
 | `FastNetworkCheck` | `1` | Remove the 2–3 second freeze when returning to the main menu |
+| `FastBattleStart` | `1` | Start a battle as soon as you click *Start Game*. The original game plays a tune first, and the screen stands still for 6–9 seconds. |
 | `IdleCPU` | `1` | Stop the game from using 100% of a CPU core while idle |
 | `IdleWaitMs` | `2` | Longest time the game sleeps when idle, from 1 to 16 ms. Used by `IdleCPU`. |
 | `IsolateVolume` | `1` | Keep the in-game sliders from changing the Windows volume |

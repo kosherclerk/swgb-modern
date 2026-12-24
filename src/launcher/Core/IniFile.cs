@@ -62,8 +62,6 @@ public sealed class IniFile
 
     public string GetString(string section, string key, string def) => Get(section, key) ?? def;
     public int GetInt(string section, string key, int def) => int.TryParse(Get(section, key), out var v) ? v : def;
-    public double GetDouble(string section, string key, double def) =>
-        double.TryParse(Get(section, key), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : def;
     public bool GetBool(string section, string key, bool def)
     {
         string? v = Get(section, key);

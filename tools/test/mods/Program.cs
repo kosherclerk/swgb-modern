@@ -304,6 +304,8 @@ try
 
     // several installations on one PC
     Put(Path.Combine(own2, "Game", "battlegrounds_x1.exe"), Exe(".bind")); Put(P("Gog two", "Game", "battlegrounds_x1.exe"), Exe(".text")); Text(P("Gog two", "goggame-1421404646.info"), "x"); Put(P("Copy", "Battlegrounds.exe"), Exe(".text"));
+    bool Finds(string self) => GameLocator.Installs(GameLocator.Candidates(null, self)).Any(i => i.Dir.Equals(P("Gog two", "Game"), StringComparison.OrdinalIgnoreCase));
+    Check("the game the launcher lies in", Finds(P("Gog two", "Game")) && Finds(P("Gog two")) && Finds(P("Gog two", "Game", "launcher")) && !Finds(P("Temp")));
     var installs = GameLocator.Installs([null, P("Gog two"), own1, own2, P("Gog two", "Game").ToUpperInvariant() + @"\", P("Copy"), P("nowhere")]);
     Check("each installation once, in order", installs.Select(x => x.Dir).SequenceEqual([P("Gog two", "Game"), Path.Combine(own2, "Game"), P("Copy")]));
     Check("... and where it comes from", installs.Select(x => x.Kind).SequenceEqual(["GOG", "Steam", "Other"]));
