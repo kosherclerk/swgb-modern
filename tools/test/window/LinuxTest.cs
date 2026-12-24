@@ -8,10 +8,10 @@ public static class LinuxTest
         #!/bin/bash
         linux() { tr '\\' / <<< "${1#Z:}"; }
         case "$1" in
-          --version) echo wine-test ;;
+          --version) echo "wine-${FAKE_VERSION:-11.23 (Staging)}" ;;
           wineboot) mkdir -p "$WINEPREFIX"; echo > "$WINEPREFIX/system.reg" ;;
           regedit) cp "$(linux "$3")" "$WINEPREFIX/given.reg" ;;
-          *) echo "$WINEDLLOVERRIDES in $PWD"; name="Z:${1//\//\\}"; (exec -a "$name" sleep 20) & [ -n "$LEAVES" ] || wait ;;
+          *) [ -n "$NO_WAYLAND" ] && [ -z "$DISPLAY" ] && exit 1; echo "$WINEDLLOVERRIDES in $PWD, display: ${DISPLAY-none}"; [ -n "$NO_WINDOW" ] || (sleep 1; : > "$(linux "$SWGBM_READY")") & name="Z:${1//\//\\}"; (exec -a "$name" sleep 20) & [ -n "$LEAVES" ] || wait ;;
         esac
         """;
 
@@ -22,8 +22,9 @@ public static class LinuxTest
         Directory.CreateDirectory(P("Game", "DATA"));
         try
         {
-            File.WriteAllText(P("wine"), FakeWine.ReplaceLineEndings("\n") + "\n"); File.SetUnixFileMode(P("wine"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            Environment.SetEnvironmentVariable("WINE", P("wine")); Environment.SetEnvironmentVariable("WINEPREFIX", P("prefix"));
+            Directory.CreateDirectory(P("wine11", "bin")); Directory.CreateDirectory(P("wine11", "lib", "wine", "x86_64-unix"));
+            var fake = P("wine11", "bin", "wine"); File.WriteAllText(fake, FakeWine.ReplaceLineEndings("\n") + "\n"); File.SetUnixFileMode(fake, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Environment.SetEnvironmentVariable("WINE", fake); Environment.SetEnvironmentVariable("WINEPREFIX", P("prefix"));
             LauncherLog.Home = LauncherLog.Folder = P("settings");
 
             // names in another spelling than the launcher's
@@ -50,8 +51,37 @@ public static class LinuxTest
                     GameProcess.End(game, exe).Wait();
                     check("ending it ends both", GameProcess.Running(exe) == null && game.HasExited);
                 }
+
+            // Wayland for the game if there is one and Wine can use it, otherwise X11
+            string? desktop = Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"), x = Environment.GetEnvironmentVariable("DISPLAY");
+            string Started(bool x11 = false)
+            {
+                using var game = GameStart.Start(exe, false, x11);
+                var r = GameProcess.WaitForWindow(game, exe, TimeSpan.FromSeconds(6)).Result;
+                GameProcess.End(game, exe).Wait();
+                var log = File.ReadAllText(Path.Combine(LogFolder.Of(P("Game")), "wine.log"));
+                return (log.Contains("display: none") ? "Wayland" : log.Contains("display: :77") ? "X11" : log) + (GameStart.OnWayland ? ", Wayland" : ", X11") + ", " + r;
+            }
+            Environment.SetEnvironmentVariable("DISPLAY", ":77"); Environment.SetEnvironmentVariable("WAYLAND_DISPLAY", "wayland-77");
+            var got = Started(); check("a Wine without its Wayland part: " + got, got == "X11, X11, Window");
+            File.WriteAllText(P("wine11", "lib", "wine", "x86_64-unix", "winewayland.so"), "x");
+            got = Started(); check("the game on Wayland by default: " + got, got == "Wayland, Wayland, Window");
+            got = Started(x11: true); check("... on X11 when that is asked for: " + got, got == "X11, X11, Window");
+            Environment.SetEnvironmentVariable("NO_WAYLAND", "1");
+            using (var game = GameStart.StartWithFallback(exe, false).Result)
+            {
+                check("... and on X11 when it ends on Wayland", !GameStart.OnWayland && GameProcess.WaitForWindow(game, exe, TimeSpan.FromSeconds(6)).Result == StartResult.Window);
+                GameProcess.End(game, exe).Wait();
+            }
+            Environment.SetEnvironmentVariable("NO_WAYLAND", null);
+            Environment.SetEnvironmentVariable("FAKE_VERSION", "9.0"); got = Started(); check("... and with an old Wine: " + got, got == "X11, X11, Window");
+            Environment.SetEnvironmentVariable("FAKE_VERSION", null);
+            Environment.SetEnvironmentVariable("WAYLAND_DISPLAY", ""); got = Started(); check("... and on an X11 desktop: " + got, got == "X11, X11, Window");
+            Environment.SetEnvironmentVariable("DISPLAY", x); Environment.SetEnvironmentVariable("WAYLAND_DISPLAY", desktop);
+            check("version numbers", Wine.Major("wine-11.23") == 11 && Wine.Major("wine-9.0 (Ubuntu 9.0~repack-4build3)") == 9 && Wine.Major("") == 0);
+
             // Wine may leave before the game does
-            Environment.SetEnvironmentVariable("LEAVES", "1");
+            Environment.SetEnvironmentVariable("LEAVES", "1"); Environment.SetEnvironmentVariable("NO_WINDOW", "1");
             using (var game = GameStart.Start(exe, false))
             {
                 game.WaitForExit(5000);

@@ -35,7 +35,7 @@ public partial class MainWindow
         if (Installer.IsSteam(selected.ExePath) && !await SteamReady()) return;
         _vm.Status = F($"Starting {selected.Name}...");
         bool fourGb = _vm.LargeAddressAware;
-        using var game = await Task.Run(() => GameStart.Start(selected.ExePath, fourGb));
+        using var game = await GameStart.StartWithFallback(selected.ExePath, fourGb);
         try { if (OperatingSystem.IsWindows()) AllowSetForegroundWindow(game.Id); } catch (InvalidOperationException) { }
         if (!await WindowIsThere(game, selected)) return;
         _vm.Status = F($"Started {selected.Name}.");

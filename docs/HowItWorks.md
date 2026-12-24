@@ -58,8 +58,9 @@ Scores, chat and messages are first drawn to small off-screen surfaces and then 
 
 The launcher is a self-contained .NET 11 app with both DLLs built in. Its window is made with [Avalonia](https://avaloniaui.net/), so the same code runs on Windows and Linux.
 
-On Linux, the window uses Wayland, or X11 if there is no Wayland. The launcher starts the game with Wine:
+On Linux, the launcher and the game use Wayland, or X11 if there is no Wayland. To use X11 on a Wayland desktop, start the launcher with `WAYLAND_DISPLAY= ./SWGBModern-linux-x64`. The launcher starts the game with Wine:
 
+- The game uses Wayland with Wine 11 or newer, if Wine includes its Wayland driver. If the game closes before its window opens, the launcher tries again on X11.
 - The game gets a Wine folder of its own, `~/.local/share/SWGBModern/wine`. Your other Wine folders are not touched. Set `WINEPREFIX` or `WINE` to use another folder or another Wine.
 - Wine has its own `ddraw` and `dsound`. The launcher makes sure that the ones in the game folder are used.
 - What Wine prints is saved in `wine.log`, next to the other logs.

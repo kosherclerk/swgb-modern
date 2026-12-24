@@ -80,6 +80,8 @@ This builds both DLLs with AddressSanitizer and UndefinedBehaviorSanitizer. It t
 | `tools/test/play.ps1` | Clicks PLAY in the launcher for one or more test copies of the game. Uses settings of its own. |
 | `tools/test/window` | Draws every tab and dialog of the launcher without a screen, in every language, and saves pictures. On Linux it also tests how the launcher uses Wine, with a stand-in for it. Part of `quick`. |
 | `tools/test/linux.sh <file>` | Starts the finished launcher on Linux, on Wayland and on X11 |
+| `tools/test/wine.sh <python> <game> wayland` | Runs the game tests on Linux. Windows' Python drives the game inside Wine, on Wayland or `x11`. The game folder must be a copy. |
+| `tools/test/winekit.sh <file>` | Packs the tests and the built DLLs for `wine.sh` on another PC |
 | `tools/test/perf.py` | Measures CPU usage |
 | `tools/test/compare.py <folder>` | Benchmarks the mod against another `ddraw.dll`, such as cnc-ddraw. See [Performance](Performance.md). |
 | `tools/test/vkcheck.sh` | Runs the Vulkan renderer with the Vulkan validation layer |

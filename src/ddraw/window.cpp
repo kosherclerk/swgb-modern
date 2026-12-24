@@ -237,6 +237,33 @@ void ApplyWindowMode() {
 // A minimized window keeps the place it had, so it gets the new one when it is restored.
 void PlaceOrLater() { if (IsIconic(g_hwnd)) g_stale = true; else ApplyWindowMode(); }
 
+// Wine on X11: the window manager may shrink the new window to the desktop without
+// its panel (KDE: 1920x1036 of 1920x1080), and it stayed that way until the game
+// changed its resolution. Once the window is there, the same request is granted.
+bool g_wine = false;
+void KeepMonitorSize() {
+    static int off = 0, tries = 0;
+    RECT r;
+    if (!g_wine || g_windowed || !g_active || IsIconic(g_hwnd) || !pGetWindowRect(g_hwnd, &r)) { off = 0; return; }
+    MONITORINFO mi = {sizeof(mi)};
+    GetMonitorInfoW(ChosenMonitor(), &mi);
+    if (EqualRect(&r, &mi.rcMonitor)) { off = tries = 0; return; }
+    if (++off < 3 || tries >= 10) return;      // time for the window manager to answer; it may insist
+    off = 0;
+    LOG("window: %ldx%ld at %ld,%ld instead of the whole monitor, asking again (%d)", r.right - r.left, r.bottom - r.top, r.left, r.top, ++tries);
+    ApplyWindowMode();
+}
+
+// The launcher on Linux can't see the windows of a Wayland desktop. It names a
+// file (SWGBM_READY) that is made once the window is there.
+void TellLauncher() {
+    wchar_t file[1024];
+    const DWORD n = GetEnvironmentVariableW(L"SWGBM_READY", file, 1024);
+    if (!n || n >= 1024) return;
+    HANDLE f = CreateFileW(file, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS, 0, nullptr);
+    if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+}
+
 // Focus at start. Windows gives a new window the focus only if nothing else
 // took it in the meantime, and the launcher closing or minimising hands it to
 // the window behind. Asked for until we have it, for the first seconds only.
@@ -431,7 +458,7 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (GetTickCount() - t0 >= 5000) { LOG("WM_TIMER(1): %.1f/s", n * 1000.0 / (GetTickCount() - t0)); n = 0; t0 = GetTickCount(); }
     }
     if (msg == WM_TIMER && wp == kFocusTimer) { TakeFocus(); return 0; }
-    if (msg == WM_TIMER && wp == kLockTimer) { ApplyCursorClip(); return 0; }
+    if (msg == WM_TIMER && wp == kLockTimer) { KeepMonitorSize(); ApplyCursorClip(); return 0; }
     if (msg == WM_APP + 0x5157) { // settings changed on disk
         g_windowed = CfgStr("Display", "Mode", "borderless") == "windowed";
         g_lockCursor = CfgBool("Display", "LockCursor", true);
@@ -574,7 +601,9 @@ void Window::Attach(HWND hwnd) {
     if (g_hwnd == hwnd) return;
     g_hwnd = hwnd;
     g_gameProc = (WNDPROC)SetWindowLongPtrA(hwnd, GWLP_WNDPROC, (LONG_PTR)SubclassProc);
+    if (auto wine = (const char*(CDECL*)())GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version")) { g_wine = true; LOG("Wine %s", wine()); }
     ApplyWindowMode();
+    TellLauncher();
     pSetTimer(hwnd, kLockTimer, 100, nullptr);
     TakeFocus();
 }

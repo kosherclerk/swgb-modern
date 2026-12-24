@@ -848,7 +848,7 @@ void Patches::PictureCopied() {
 }
 
 void Patches::TraceCamera() {
-    if (!g_trace || !SwgbmMapView) return;
+    if (!g_trace || !SwgbmMapView || !OnBattlefield()) return;     // after a battle the view is freed memory
     static FILE* f = _wfopen((GameDir() + L"\\camera.csv").c_str(), L"w");
     static LARGE_INTEGER q = [] { LARGE_INTEGER x; QueryPerformanceFrequency(&x); return x; }();
     if (!f) return;

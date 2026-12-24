@@ -24,6 +24,36 @@ public static class Wine
     public static string? Find(string name) => name.Contains('/') ? File.Exists(name) ? name : null
         : (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries).Select(d => Path.Combine(d, name)).FirstOrDefault(File.Exists);
 
+    /// <summary>
+    /// Whether the game can draw on the Wayland desktop itself. Otherwise it uses X11, which Wayland
+    /// desktops have too (XWayland). Wine 11 is the oldest one this was tried with. Starting the
+    /// launcher with WAYLAND_DISPLAY= (empty) means X11 for both.
+    /// </summary>
+    public static bool Wayland => Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is { Length: > 0 } && Program is { } wine && HasWaylandDriver(wine) && Version(wine) >= 11;
+
+    private static bool HasWaylandDriver(string wine)
+    {
+        // wine is often a link: /usr/bin/wine -> /opt/wine-stable/bin/wine
+        var real = File.ResolveLinkTarget(wine, true)?.FullName ?? wine;
+        var top = Path.GetDirectoryName(Path.GetDirectoryName(real)) ?? "/usr";
+        return new[] { "lib/wine", "lib64/wine", "lib/x86_64-linux-gnu/wine", "lib" }.Any(d => File.Exists(Path.Combine(top, d, "x86_64-unix", "winewayland.so")));
+    }
+
+    private static int Version(string wine)
+    {
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo(wine, "--version") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true })!;
+            var text = p.StandardOutput.ReadToEndAsync();
+            if (!p.WaitForExit(5000)) { p.Kill(true); return 0; }
+            return Major(text.Result);
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or AggregateException) { return 0; }
+    }
+
+    /// <summary>11 of "wine-11.23 (Staging)".</summary>
+    public static int Major(string version) => int.TryParse(new string([.. version.SkipWhile(c => !char.IsAsciiDigit(c)).TakeWhile(char.IsAsciiDigit)]), out var n) ? n : 0;
+
     /// <summary>What the game has to call a file: Wine shows the whole disk as drive Z.</summary>
     public static string PathOf(string path) => "Z:" + Path.GetFullPath(path).Replace('/', '\\');
 
@@ -34,13 +64,26 @@ public static class Wine
     {
         Directory.CreateDirectory(Prefix);
         LauncherLog.Write($"making the Wine prefix {Prefix}");
-        using var p = Process.Start(Command(Path.Combine(LauncherLog.Home, "wine setup.log"), Program!, ["wineboot", "--init"]))!;
+        using var p = Process.Start(Command(Path.Combine(LauncherLog.Home, "wine setup.log"), Program!, ["wineboot", "--init"], Wayland))!;
         if (!p.WaitForExit(TimeSpan.FromMinutes(5))) { p.Kill(true); throw new InvalidOperationException(T("Wine didn't finish setting up. Try again, or start another Windows program with Wine to see whether it works.")); }
         LauncherLog.Write($"wineboot ended with code {p.ExitCode}, prefix made: {PrefixMade}");
     }
 
+    /// <summary>
+    /// Waits, ten seconds at most, until nothing runs in the prefix any more. Wine chooses between
+    /// Wayland and X11 when the first program starts there, for all that follow.
+    /// </summary>
+    public static void WaitUntilIdle()
+    {
+        if (Program is not { } wine) return;
+        var server = Path.Combine(Path.GetDirectoryName(File.ResolveLinkTarget(wine, true)?.FullName ?? wine)!, "wineserver");
+        if ((File.Exists(server) ? server : Find("wineserver")) is not { } found) return;
+        using var p = Process.Start(Command(Path.Combine(LauncherLog.Home, "wine setup.log"), found, ["-w"], false))!;
+        if (!p.WaitForExit(TimeSpan.FromSeconds(10))) p.Kill(true);
+    }
+
     /// <summary>A program with Wine's settings. What it prints goes to the log file, also after the launcher has closed.</summary>
-    public static ProcessStartInfo Command(string log, string program, IEnumerable<string> arguments)
+    public static ProcessStartInfo Command(string log, string program, IEnumerable<string> arguments, bool wayland)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(log)!);
         var start = new ProcessStartInfo("/bin/sh") { UseShellExecute = false };
@@ -50,6 +93,7 @@ public static class Wine
         env["WINEPREFIX"] = Prefix;
         env["WINEDLLOVERRIDES"] = env.TryGetValue("WINEDLLOVERRIDES", out var more) && !string.IsNullOrEmpty(more) ? more + ";" + Overrides : Overrides;
         if (string.IsNullOrEmpty(env.TryGetValue("WINEDEBUG", out var debug) ? debug : null)) env["WINEDEBUG"] = "fixme-all";      // its errors are enough
+        if (wayland) env.Remove("DISPLAY");      // Wine prefers X11 as long as there is one
         return start;
     }
 
@@ -107,7 +151,7 @@ public static class Wine
         File.WriteAllText(file, text.ToString(), Encoding.ASCII);
         try
         {
-            using var p = Process.Start(Command(Path.Combine(LauncherLog.Home, "wine setup.log"), wine, ["regedit", "/S", PathOf(file)]))!;
+            using var p = Process.Start(Command(Path.Combine(LauncherLog.Home, "wine setup.log"), wine, ["regedit", "/S", PathOf(file)], Wayland))!;
             if (!p.WaitForExit(TimeSpan.FromMinutes(1)) || p.ExitCode != 0) throw new IOException(T("Wine couldn't change the settings."));
             _written = DateTime.UtcNow.AddSeconds(1);
             foreach (var (n, v) in values) Written[(key, n)] = v;

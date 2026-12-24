@@ -27,11 +27,12 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 GAME = os.environ.get('SWGB_GAME') or (os.path.join(ROOT, '..', '_test_ef', 'Game') if any('_x2' in a for a in sys.argv) else os.path.join(ROOT, '..', 'Game'))
 BACKGROUND = os.environ.get('SWGB_BACKGROUND') == '1'
 BESIDE = BACKGROUND or os.environ.get('SWGB_BESIDE') == '1'         # other tests have games running too (run.py)
-OUT = os.path.join(tempfile.gettempdir(), 'swgbm-test')
+OUT = os.environ.get('SWGB_OUT') or os.path.join(tempfile.gettempdir(), 'swgbm-test')
 os.makedirs(OUT, exist_ok=True)
 user, gdi, kernel = C.windll.user32, C.windll.gdi32, C.windll.kernel32
 user.SetProcessDpiAwarenessContext(C.c_void_p(-4))
 SW, SH = user.GetSystemMetrics(0), user.GetSystemMetrics(1)
+WINE = os.environ.get('SWGB_WINE') == '1'        # on Linux (wine.sh): one game at a time, on the screen; what it shows can't be read from outside
 for f in (user.GetForegroundWindow, user.GetDC, gdi.CreateCompatibleDC, gdi.CreateDIBSection, gdi.SelectObject):
     f.restype = C.c_void_p
 
@@ -92,6 +93,7 @@ class Agent:
 
     @classmethod
     def build(cls):
+        if WINE: return                         # it comes with the tests
         src = [os.path.join(ROOT, 'tools', 'test', f) for f in ('agent.cpp', 'agent_start.cpp')]
         out = [os.path.join(cls.DIR, f) for f in ('agent.dll', 'agent_start.exe')]
         if all(os.path.exists(o) and os.path.getmtime(o) > os.path.getmtime(s) for s, o in zip(src, out)): return
@@ -153,7 +155,8 @@ class Agent:
         if child and child != w and msg != 0x20A:
             p = (C.c_long * 2)(x, y); user.MapWindowPoints(C.c_void_p(w), C.c_void_p(child), p, 1); w, x, y = child, p[0], p[1]
         if msg == 0x20A: x += int(os.environ.get('SWGBM_AWAY', '-8000'))       # the wheel: on the screen, not in the window
-        cls.post(w, msg, cls.held | data << 16, (y & 0xFFFF) << 16 | x & 0xFFFF)
+        own = 0x8000 if WINE and w == cls.main() else 0          # agent.cpp leaves out the real pointer's
+        cls.post(w, msg, cls.held | own | data << 16, (y & 0xFFFF) << 16 | x & 0xFFFF)
 
     @classmethod
     def key(cls, vk, up):
@@ -246,6 +249,7 @@ def grab(x=0, y=0, w=None, h=None):
     w, h = w or SW, h or SH
     if BACKGROUND:
         return Agent.picture(x, y, w, h)
+    if WINE: return Image(w, h, bytes(w * h * 4))
     screen = C.c_void_p(user.GetDC(None))
     p = _bitmap(w, h, lambda dc: gdi.BitBlt(dc, 0, 0, w, h, screen, x, y, 0x00CC0020))
     user.ReleaseDC(None, screen)
@@ -536,6 +540,7 @@ class Session:
 
     def settle(self, limit=5, quiet=.6):
         """waits until the picture stops changing"""
+        if WINE and not BACKGROUND: time.sleep(min(limit, 2.5)); return
         last, since, end = None, time.time(), time.time() + limit
         while time.time() < end:
             now = zlib.crc32(grab(SW // 4, SH // 4, SW // 2, SH // 2).data)

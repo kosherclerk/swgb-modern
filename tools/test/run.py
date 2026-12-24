@@ -10,6 +10,7 @@ the mouse and the screen, --single runs one test after another on the screen.
 --version=steam, gog-old or steam-real: the game tests with the program of that version of
 the game (gamelib.as_version). Expanding Fronts brings its own programs and is left out.
 steam-real uses Steam's own programs, one at a time: Steam must be running (about 20 minutes).
+--wine: under Wine on Linux (started by wine.sh), one game at a time.
 Several games run at once, most of them beside the visible screen (agent.cpp), each
 worker in a light copy of the game folders in ../_test_slots."""
 import os
@@ -21,7 +22,8 @@ import threading
 import time
 
 if sys.version_info < (3, 15): sys.exit('The tests need Python 3.15, this is %d.%d: py -3.15 tools/test/run.py' % sys.version_info[:2])
-import userdotnet
+WINE = '--wine' in sys.argv
+if not WINE: import userdotnet
 
 here = os.path.dirname(os.path.abspath(__file__))
 bash = r'C:\Program Files\Git\bin\bash.exe'
@@ -58,6 +60,7 @@ ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', 
           ('driver that crashes at the start', game('safestart.py')), ('network games', game('multiplayer.py')),
           ('partial updates', game('partial.py', 'd3d11')), ('partial updates in the other renderers', game('partial.py', 'd3d12', 'vulkan', 'd3d10', 'opengl', 'software')),
           ('renderers and quitting', game('renderers.py'))]
+if WINE: ingame.append(('on the screen under Wine', game('onwine.py')))
 ef = 'battlegrounds_x2.exe'
 has_ef = os.path.exists(os.path.join(os.environ.get('SWGB_GAME') or os.path.join(here, '..', '..', '..', '_test_ef', 'Game'), ef))
 eftests = [('Expanding Fronts: ' + n, game(*a)) for n, a in (
@@ -69,7 +72,7 @@ eftests = [('Expanding Fronts: ' + n, game(*a)) for n, a in (
 everything = offline + nogame + ingame + eftests
 
 # which tests a source file needs (the first that fits); a file not listed here needs all of them
-NEEDS = [(r'src/launcher/Core/(Installer|CdMusic|GameStart)', 'versions fourgb'), (r'SaveBackups|ddraw/savebackup', 'savebackup autosave'), (r'src/launcher/Lang|tools/(check_lang|cstext)', ''), (r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/(launcher\.ps1|userdotnet|linux\.sh|window/|mods/)', ''),
+NEEDS = [(r'src/launcher/Core/(Installer|CdMusic|GameStart)', 'versions fourgb'), (r'SaveBackups|ddraw/savebackup', 'savebackup autosave'), (r'src/launcher/Lang|tools/(check_lang|cstext)', ''), (r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/(launcher\.ps1|userdotnet|linux\.sh|wine|onwine|window/|mods/)', ''),
          (r'ddraw/text(layer|overlay)', 'hdtext zoom zoomview dialog tooltip techtree'), (r'ddraw/effects', 'fog camera'),
          (r'ddraw/zoom', 'zoom zoomkeys efzoom zoomstart zoomview dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'techtree tooltip savebackup'),
          (r'ddraw/patches', 'camera fog zoom zoomview dialog tooltip techtree screens mouse autosave start menus multiplayer'), (r'ddraw/netlog', 'multiplayer autosave mouse'), (r'test/(peer|netstate)\.py', 'multiplayer'),
@@ -118,7 +121,7 @@ if not chosen: sys.exit('nothing failed last time')
 if '--list' in sys.argv:
     print('\n'.join(n for n, _ in chosen)); sys.exit()
 failed = []
-if not has_ef and any(t in eftests for t in chosen):
+if not has_ef and not WINE and any(t in eftests for t in chosen):
     # a release must have been tested with it: missing is no pass
     print('FAIL  Expanding Fronts was not tested: there is no copy of it in ../_test_ef/Game')
     failed.append('Expanding Fronts (no copy)'); chosen = [t for t in chosen if t not in eftests]
@@ -133,6 +136,10 @@ if version:
     if '--single' in sys.argv: sys.exit('--version needs the workers, without --single')
     os.environ['SWGB_VERSION'] = version
     chosen = games = [t for t in games if t not in eftests and not t[1][1].endswith(('versions.py', 'fourgb.py', 'multiplayer.py'))]
+if WINE:
+    # Without those that need the launcher, tkinter, two games or the picture on the screen; onwine.py
+    # has their parts that work there. Expanding Fronts has not been tried.
+    chosen = games = [t for t in games if t not in eftests and not (on_screen(t) and 'onwine.py' not in t[1][1]) and not t[1][1].endswith(('versions.py', 'fourgb.py', 'multiplayer.py'))]
 if '--free' in sys.argv:
     left = [t for t in games if on_screen(t)]; games = [t for t in games if t not in left]
     if left: print('left out, they need the screen: ' + ', '.join(n for n, _ in left))
@@ -143,7 +150,7 @@ if games:                                           # another program's fault ot
         time.sleep(.5)
     else: sys.exit('a game is running: close it first')
     # the launcher's part (gamelib.launcher): once for all workers, which cannot build in one folder at once
-    subprocess.run(['dotnet', 'build', '-v', 'q', os.path.join(here, 'mods')], stdout=subprocess.DEVNULL, check=True); os.environ['SWGB_BUILT'] = '1'
+    if not WINE: subprocess.run(['dotnet', 'build', '-v', 'q', os.path.join(here, 'mods')], stdout=subprocess.DEVNULL, check=True); os.environ['SWGB_BUILT'] = '1'
 
 
 def slot(n):
@@ -188,7 +195,13 @@ if games:
     for d in (1, -1): ctypes.windll.user32.mouse_event(1, d, 0, 0, 0)
     time.sleep(3)
 
-if '--single' in sys.argv:
+if WINE:
+    for n, c in games:
+        own = 'onwine.py' in c[1]
+        env = dict(os.environ, SWGB_WINE='1', SWGB_BESIDE='1', SWGBM_AWAY='0', **({} if own else {'SWGB_BACKGROUND': '1'}))
+        t = time.time(); r = subprocess.run(c, capture_output=True, text=True, errors='replace', env=env); report(n, r.returncode, r.stdout + r.stderr, time.time() - t)
+        if own: print(r.stdout, flush=True)
+elif '--single' in sys.argv:
     for n, c in games:
         t = time.time(); r = subprocess.run(c, capture_output=True, text=True, errors='replace'); report(n, r.returncode, r.stdout + r.stderr, time.time() - t)
 elif games:

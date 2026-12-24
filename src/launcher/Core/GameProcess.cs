@@ -102,11 +102,22 @@ public static class GameProcess
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
     }
 
-    /// <summary>Null if nobody can tell: on Linux without X11.</summary>
+    // Linux: a file the mod makes when its window is there (window.cpp). Windows of a Wayland desktop can't be listed.
+    private static string? _ready;
+    internal static string ExpectWindow()
+    {
+        Directory.CreateDirectory(LauncherLog.Home);
+        _ready = Path.Combine(LauncherLog.Home, "game.window");
+        File.Delete(_ready);
+        return _ready;
+    }
+
+    /// <summary>Null if nobody can tell: on Linux for a game on Wayland that this launcher didn't start.</summary>
     public static bool? HasWindow(Process game, string exe)
     {
         if (OperatingSystem.IsWindows()) return game.MainWindowHandle != IntPtr.Zero;
-        return X11.HasWindow([.. Installer.Copies.Select(c => Path.GetFileName(Path.ChangeExtension(exe, c))), Path.GetFileName(exe), "steam_app_" + Steam.App]);
+        if (_ready != null) return File.Exists(_ready);
+        return X11.HasWindow([.. Installer.Copies.Select(c => Path.GetFileName(Path.ChangeExtension(exe, c))), Path.GetFileName(exe), "steam_app_" + Steam.App]) is true ? true : null;
     }
 
     public static async Task<StartResult> WaitForWindow(Process game, string exe, TimeSpan patience)
@@ -119,8 +130,7 @@ public static class GameProcess
             else if (OperatingSystem.IsWindows() || gone.Elapsed > TimeSpan.FromSeconds(3)) return StartResult.Ended;
             else gone.Start();
             if (!game.HasExited) game.Refresh();
-            // where nobody can tell, a game that still runs after ten seconds counts
-            if (!gone.IsRunning && (HasWindow(game, exe) ?? t.Elapsed > TimeSpan.FromSeconds(10))) return StartResult.Window;
+            if (!gone.IsRunning && HasWindow(game, exe) == true) return StartResult.Window;
             if (OperatingSystem.IsWindows() && WindowsAsks()) t.Restart();      // the game waits for the player's answer
             if (t.Elapsed > patience) return StartResult.NoWindow;
             await Task.Delay(100);
