@@ -5,6 +5,7 @@
 // call the game makes that exposes real coordinates is translated through the
 // viewport the presenter actually draws the image into.
 #include "window.h"
+#include "inputline.h"
 #include "presenter.h"
 #include "hook.h"
 #include "capture.h"
@@ -85,7 +86,7 @@ HFONT ScaledFont(HFONT f) {
     Viewport v = Presenter::Get().CurrentViewport();
     if (!f || g_gh <= 0 || v.h <= 0) return f;
     int s1000 = (int)((int64_t)v.h * 1000 / ShownH());
-    if (s1000 <= 1000) return f;
+    if (s1000 == 1000) return f;
     LOGFONTA lf = {};
     if (!GetObjectA(f, sizeof(lf), &lf)) return f;
     lf.lfFaceName[LF_FACESIZE - 1] = 0;
@@ -109,6 +110,16 @@ void MapChildRect(int& x, int& y, int& w, int& h) {
     Window::GameToClient(x, y);
     Window::GameToClient(x2, y2);
     w = x2 - x; h = y2 - y;
+}
+
+// What the game asked for. The engine makes the line of a new screen while the old one is
+// still shown, which can have another scale (zoom), and the player can resize the window.
+struct Line { HWND h; int x, y, w, h_; HFONT font; };
+std::vector<Line> g_lines;
+
+Line* FindLine(HWND h) {
+    for (Line& l : g_lines) if (l.h == h) return &l;
+    return nullptr;
 }
 
 RECT ViewportScreenRect() {
@@ -386,6 +397,12 @@ BOOL WINAPI H_SetWindowPos(HWND h, HWND after, int x, int y, int cx, int cy, UIN
             RECT r; pGetWindowRect(h, &r);
             POINT p = {r.left, r.top}; pScreenToClient(g_hwnd, &p);
             int gx = x, gy = y, gw = cx, gh = cy;
+            if (Line* l = FindLine(h)) {
+                if (f & SWP_NOMOVE) { gx = l->x; gy = l->y; } else { l->x = x; l->y = y; }
+                if (f & SWP_NOSIZE) { gw = l->w; gh = l->h_; } else { l->w = cx; l->h_ = cy; }
+                MapChildRect(gx, gy, gw, gh);
+                return pSetWindowPos(h, after, gx, gy, gw, gh, f & ~(SWP_NOMOVE | SWP_NOSIZE));
+            }
             MapChildRect(gx, gy, gw, gh);
             if (f & SWP_NOMOVE) { gx = p.x; gy = p.y; }
             if (f & SWP_NOSIZE) { gw = r.right - r.left; gh = r.bottom - r.top; }
@@ -407,12 +424,22 @@ BOOL WINAPI H_InvalidateRect(HWND h, const RECT* r, BOOL erase) {
 }
 BOOL WINAPI H_MoveWindow(HWND h, int x, int y, int cx, int cy, BOOL rp) {
     if (h && h == g_hwnd) return TRUE;
-    if (IsGameChild(h)) MapChildRect(x, y, cx, cy);
+    if (IsGameChild(h)) {
+        if (Line* l = FindLine(h)) { l->x = x; l->y = y; l->w = cx; l->h_ = cy; }
+        MapChildRect(x, y, cx, cy);
+    }
     return pMoveWindow(h, x, y, cx, cy, rp);
 }
 HWND WINAPI H_CreateWindowExA(DWORD ex, LPCSTR cls, LPCSTR name, DWORD style, int x, int y, int w, int h, HWND parent,
                               HMENU menu, HINSTANCE inst, LPVOID param) {
-    if (g_hwnd && parent == g_hwnd && (style & WS_CHILD) && x != (int)CW_USEDEFAULT) MapChildRect(x, y, w, h);
+    if (g_hwnd && parent == g_hwnd && (style & WS_CHILD) && x != (int)CW_USEDEFAULT) {
+        Line line = {nullptr, x, y, w, h, nullptr};
+        MapChildRect(x, y, w, h);
+        line.h = pCreateWindowExA(ex, cls, name, style, x, y, w, h, parent, menu, inst, param);
+        std::erase_if(g_lines, [&](const Line& l) { return l.h == line.h || !IsWindow(l.h); });
+        if (line.h) g_lines.push_back(line);
+        return line.h;
+    }
     if (!parent && !(style & WS_CHILD)) {
         // A window's DPI awareness is fixed by the creating thread's context.
         // Mods such as Expanding Fronts switch the thread to DPI-unaware, which
@@ -430,7 +457,10 @@ HWND WINAPI H_CreateWindowExA(DWORD ex, LPCSTR cls, LPCSTR name, DWORD style, in
 }
 
 LRESULT WINAPI H_SendMessageA(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
-    if (msg == WM_SETFONT && IsGameChild(h)) wp = (WPARAM)ScaledFont((HFONT)wp);
+    if (msg == WM_SETFONT && IsGameChild(h)) {
+        if (Line* l = FindLine(h)) l->font = (HFONT)wp;
+        wp = (WPARAM)ScaledFont((HFONT)wp);
+    }
     return pSendMessageA(h, msg, wp, lp);
 }
 
@@ -487,8 +517,9 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         n++;
         if (GetTickCount() - t0 >= 5000) { LOG("WM_TIMER(1): %.1f/s", n * 1000.0 / (GetTickCount() - t0)); n = 0; t0 = GetTickCount(); }
     }
+    if (msg == WM_TIMER && InputLine::OnTimer(wp)) return 0;
     if (msg == WM_TIMER && wp == kFocusTimer) { TakeFocus(); return 0; }
-    if (msg == WM_TIMER && wp == kLockTimer) { KeepMonitorSize(); NoticeSwitch(); ApplyCursorClip(); return 0; }
+    if (msg == WM_TIMER && wp == kLockTimer) { KeepMonitorSize(); NoticeSwitch(); ApplyCursorClip(); Window::PlaceLines(); return 0; }
     if (msg == WM_APP + 0x5157) { // settings changed on disk
         g_windowed = CfgStr("Display", "Mode", "borderless") == "windowed";
         g_lockCursor = CfgBool("Display", "LockCursor", true);
@@ -635,6 +666,7 @@ void Window::Attach(HWND hwnd) {
     ApplyWindowMode();
     TellLauncher();
     pSetTimer(hwnd, kLockTimer, 100, nullptr);
+    InputLine::Install(hwnd);
     TakeFocus();
 }
 
@@ -646,6 +678,20 @@ void Window::SetGameSize(int w, int h) {
 void Window::Relayout() { ApplyWindowMode(); }
 HWND Window::Hwnd() { return g_hwnd; }
 bool Window::IsActive() { return g_active; }
+
+void Window::PlaceLines() {
+    for (const Line& l : g_lines) {
+        RECT r;
+        if (!IsGameChild(l.h) || !pGetWindowRect(l.h, &r)) continue;
+        POINT p = {r.left, r.top};
+        pScreenToClient(g_hwnd, &p);
+        int x = l.x, y = l.y, w = l.w, h = l.h_;
+        MapChildRect(x, y, w, h);
+        if (x == p.x && y == p.y && w == r.right - r.left && h == r.bottom - r.top) continue;
+        pSetWindowPos(l.h, nullptr, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+        if (l.font) pSendMessageA(l.h, WM_SETFONT, (WPARAM)ScaledFont(l.font), TRUE);
+    }
+}
 
 void Window::ClientToGame(int& x, int& y) {
     Viewport v = Presenter::Get().CurrentViewport();

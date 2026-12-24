@@ -4,6 +4,13 @@
 
 namespace swgbm {
 
+// A line to type in, as a picture (inputline.h); client coordinates.
+struct InputBox {
+    LONG x, y, w, h;
+    std::vector<uint32_t> pixels;
+    bool SamePlace(const InputBox& o) const { return x == o.x && y == o.y && w == o.w && h == o.h; }
+};
+
 // Owns the backend and a dedicated presentation thread. The game thread only
 // signals that the front buffer changed; Flip() additionally waits until the
 // presenter has picked up the frame, which paces the game loop to the display
@@ -26,6 +33,7 @@ public:
     void SetOverlay(const uint32_t* bgraPremul, int w, int h, float x, float y, float rw, float rh, bool hideFrame,
                     int y0 = -1, int y1 = -1);
     void ClearOverlay();
+    void SetInput(std::vector<InputBox> boxes);
 
 private:
     static DWORD WINAPI ThreadMain(void*);
@@ -36,6 +44,7 @@ private:
     bool BlankFrame(Frame& f);
     bool UpdateText(const Frame& f, int cw, int ch);
     bool TakeOverlay();
+    Overlay* AddInput(Overlay* texts, bool textsChanged, const Viewport& vp, const Frame& f, bool& changed);
     void LoadOptions(PresentOptions& opt, int& maxFps);
     volatile LONG scaleMode_ = 0;        // ScaleMode, reloaded live
     std::string rendererName_;
@@ -50,6 +59,10 @@ private:
     Overlay ovShared_;        // written by producers under ovLock_
     bool ovChanged_ = false;
     Overlay ovRender_;        // presenter-thread copy handed to the backend
+    std::vector<InputBox> input_;        // under ovLock_
+    bool inputChanged_ = false;
+    std::vector<InputBox> inputShown_;   // the presenter thread's
+    Overlay inputOv_;                    // the text layer with the input lines on it
     const Overlay* lastOverlay_ = nullptr;
     Overlay textOv_;          // text layer at the output resolution (HD text, zoom; textoverlay.h)
     const char* backendName_ = "none";

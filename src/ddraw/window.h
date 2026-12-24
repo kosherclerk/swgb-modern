@@ -10,6 +10,7 @@ namespace Window {
     void Attach(HWND hwnd);             // subclass game window, apply window mode
     void SetGameSize(int w, int h);     // after SetDisplayMode
     void Relayout();                    // apply window mode/size again
+    void PlaceLines();                  // lines to type in, after the picture's place or size changed
     HWND Hwnd();
     void NotifyFlip();
     bool IsActive();

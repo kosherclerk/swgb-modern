@@ -65,6 +65,7 @@ On Linux, the launcher and the game use Wayland, or X11 if there is no Wayland. 
 - The game gets a Wine folder of its own, `~/.local/share/SWGBModern/wine`. Your other Wine folders are not touched. Set `WINEPREFIX` or `WINE` to use another folder or another Wine.
 - Wine has its own `ddraw` and `dsound`. The launcher makes sure that the ones in the game folder are used.
 - The base game looks in the registry for its CD, and asks for one if there is no entry. GOG's installer makes that entry. If it is missing, the mod adds it to the Wine folder, so a copied game folder works too.
+- Names and chat are typed into a Windows control on top of the game. On Wayland the game's picture covers it, so the mod draws the line into the picture.
 - What Wine prints is saved in `wine.log`, next to the other logs.
 - Steam has to start the Steam version. Enter `"/path/to/SWGBModern-linux-x64" %command%` as its launch options and click Play in Steam.
 - To play the intro videos, install FFmpeg with your package manager.

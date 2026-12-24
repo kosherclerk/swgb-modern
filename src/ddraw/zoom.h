@@ -33,7 +33,7 @@ int DisplayW();
 int DisplayH();
 int InternalW();     // the size the game runs at (== display size when off)
 int InternalH();
-// Full-screen panels (technology tree, loading screens) have no battlefield:
+// Full-screen panels (Save Game, technology tree, loading screens) have no battlefield:
 // their picture is shown whole. Splits: is a w x h frame shown in two parts?
 void SetWhole(bool whole);
 bool Splits(int w, int h);

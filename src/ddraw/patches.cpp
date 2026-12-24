@@ -1,6 +1,7 @@
 // Engine patches applied in memory to known executables only.
 #include "patches.h"
 #include "zoom.h"
+#include "window.h"
 #include "textoverlay.h"
 #include "hook.h"
 #include "ddraw_impl.h"
@@ -833,8 +834,9 @@ void TrackScreen() {
     LOG("screen: %s%s%s", last, *dialog ? " / " : "", lastDialog);
     g_loadingScreen = strcmp(name, "Status Screen") == 0;
     Zoom::SetMenu(!OnBattlefield(), strcmp(lastDialog, "Send Quick Message Dialog") == 0);
-    if (strcmp(name, "Game Screen") == 0) Zoom::SetWhole(false);
-    else if (strcmp(name, "One Button Tech Tree Screen") == 0 || strcmp(name, "Status Screen") == 0) Zoom::SetWhole(true);
+    // Save Game, the technology tree, loading and others fill the picture: no battlefield to cut out
+    Zoom::SetWhole(strcmp(name, "Game Screen") != 0 && strcmp(name, "Scenario Editor Screen") != 0);
+    Window::PlaceLines();
 }
 } // namespace Patches
 bool Patches::ShownPart(RECT& part) {
