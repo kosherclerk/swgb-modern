@@ -48,7 +48,7 @@ ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', 
           ('technology tree, 1440 lines', game('techtree.py', 1, 1440)),
           ('technology tree', game('techtree.py', 0)), ('technology tree, HD text', game('techtree.py', 1)),
           ('arrow keys', game('keys.py')), ('arrow keys, base game', game('keys.py', 'Battlegrounds.exe')),
-          ('focus and screens', game('screens.py')), ('focus and screens with zoom, base game', game('screens.py', 'Battlegrounds.exe', 1)),
+          ('focus and screens', game('screens.py')), ('focus taken from another program', game('behind.py')), ('focus and screens with zoom, base game', game('screens.py', 'Battlegrounds.exe', 1)),
           ('mouse lock', game('mouse.py')), ('mouse lock, base game, windowed', game('mouse.py', 'Battlegrounds.exe', 'windowed')),
           ('window, closing in the intro, odd settings', game('window.py')),
           ('menus without freezes', game('menus.py')), ('menus without freezes, base game', game('menus.py', 'Battlegrounds.exe')),
@@ -76,7 +76,7 @@ NEEDS = [(r'src/launcher/Core/(Installer|CdMusic|GameStart)', 'versions fourgb')
          (r'ddraw/text(layer|overlay)', 'hdtext zoom zoomview dialog tooltip techtree'), (r'ddraw/effects', 'fog camera'),
          (r'ddraw/zoom', 'zoom zoomkeys efzoom zoomstart zoomview dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'techtree tooltip savebackup'),
          (r'ddraw/patches', 'camera fog zoom zoomview dialog tooltip techtree screens mouse autosave start menus multiplayer'), (r'ddraw/netlog', 'multiplayer autosave mouse'), (r'test/(peer|netstate)\.py', 'multiplayer'),
-         (r'ddraw/(presenter|backends/)|shaders', 'vkcheck partial renderers safestart'), (r'ddraw/window', 'keys zoomkeys mouse screens window dialog'),
+         (r'ddraw/(presenter|backends/)|shaders', 'vkcheck partial renderers safestart'), (r'ddraw/window', 'keys zoomkeys mouse screens behind window dialog'),
          (r'ddraw/(audiofix|netfix)|src/dsound/', 'sanitize menus versions multiplayer'), (r'ddraw/video', 'window'),
          (r'ddraw/(capture|diag|crash)', 'sanitize renderers'), (r'ddraw/dllmain', 'versions menus start autosave sanitize')]
 
@@ -127,7 +127,7 @@ if not has_ef and not WINE and any(t in eftests for t in chosen):
     failed.append('Expanding Fronts (no copy)'); chosen = [t for t in chosen if t not in eftests]
 # only on the screen: the pointer, the focus and the window themselves, and the renderers
 # whose picture can't be read from inside a hidden game (agent.cpp)
-SCREEN = ('mouse', 'screens', 'window', 'keys', 'renderers')
+SCREEN = ('mouse', 'screens', 'behind', 'window', 'keys', 'renderers')
 on_screen = lambda t: os.path.splitext(os.path.basename(t[1][1]))[0] in SCREEN or 'software' in t[1]
 games = [t for t in chosen if t in ingame + eftests]
 version = next((a.split('=')[1] for a in sys.argv if a.startswith('--version=')), None)

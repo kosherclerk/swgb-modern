@@ -292,6 +292,25 @@ void TakeFocus() {
     pSetTimer(g_hwnd, kFocusTimer, 250, nullptr);
 }
 
+// When the focus at start was refused and TakeFocus had to share an input queue,
+// Windows activates the window only by half: when the player switches away for the
+// first time, no message comes, and the pause menu would stay closed. So this looks
+// which window is in front, and makes up for the message.
+void NoticeSwitch() {
+    static bool seen = false;       // not while the game is still coming to the front
+    static int off = 0;
+    const HWND front = GetForegroundWindow();
+    DWORD pid = 0;
+    if (front) GetWindowThreadProcessId(front, &pid);
+    const bool ours = front == g_hwnd;
+    seen = seen || ours;
+    if (!seen || !front || ours == g_active || (!ours && pid == GetCurrentProcessId())) { off = 0; return; }
+    if (++off < 3) return;          // the message may be on its way
+    off = 0;
+    LOG("the game is %s, but Windows did not say so", ours ? "in front" : "no longer in front");
+    pSendMessageA(g_hwnd, WM_ACTIVATEAPP, ours, 0);
+}
+
 // --------------------------------------------------------------- hooks
 BOOL WINAPI H_GetCursorPos(LPPOINT p) {
     if (!pGetCursorPos(p)) return FALSE;
@@ -461,7 +480,7 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (GetTickCount() - t0 >= 5000) { LOG("WM_TIMER(1): %.1f/s", n * 1000.0 / (GetTickCount() - t0)); n = 0; t0 = GetTickCount(); }
     }
     if (msg == WM_TIMER && wp == kFocusTimer) { TakeFocus(); return 0; }
-    if (msg == WM_TIMER && wp == kLockTimer) { KeepMonitorSize(); ApplyCursorClip(); return 0; }
+    if (msg == WM_TIMER && wp == kLockTimer) { KeepMonitorSize(); NoticeSwitch(); ApplyCursorClip(); return 0; }
     if (msg == WM_APP + 0x5157) { // settings changed on disk
         g_windowed = CfgStr("Display", "Mode", "borderless") == "windowed";
         g_lockCursor = CfgBool("Display", "LockCursor", true);

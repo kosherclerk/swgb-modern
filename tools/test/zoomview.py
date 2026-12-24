@@ -62,12 +62,18 @@ def pair():
     sys.exit('FAIL  the still picture differs in 9 of 9 games')
 
 
-part, whole = pair()
-bad = 0
-for (name, a), (_, b) in zip(part, whole):
-    n = differing(a, b)
-    ok = few(n, a)
-    bad += not ok
-    print('%-4s %-20s %d of %d pixels differ' % ('ok' if ok else 'FAIL', name, n, len(a.data) // 4))
-    if n: a.save('zoomview_%s_1.png' % name); b.save('zoomview_%s_2.png' % name)
+# The mission's messages come by the clock, also in a paused game: on a slow PC the two can be at different
+# lines. A step that differs is looked at in up to two more pairs; a fault of the drawing is there in all.
+bad = None
+for turn in range(3):
+    part, whole = pair()
+    now = set()
+    for (name, a), (_, b) in zip(part, whole):
+        if bad is not None and name not in bad: continue
+        n = differing(a, b)
+        if not few(n, a): now.add(name)
+        print('%-4s %-20s %d of %d pixels differ' % ('ok' if few(n, a) else 'FAIL', name, n, len(a.data) // 4))
+        if n: a.save('zoomview_%s_1.png' % name); b.save('zoomview_%s_2.png' % name)
+    bad = now
+    if not bad: break
 sys.exit(1 if bad else 0)

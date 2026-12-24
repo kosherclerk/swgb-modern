@@ -217,6 +217,16 @@ def key(vk, down=None):
         _send(i); time.sleep(.04)
 
 
+def typing(seconds=4):
+    """waits until a line to type in has the focus (known only of a game in the background)"""
+    end = time.time() + seconds
+    while BACKGROUND and time.time() < end:
+        focus = struct.unpack_from('<I', Agent.memory, 320)[0]
+        if focus and focus != Agent.main() and user.IsWindow(C.c_void_p(focus)): return True
+        time.sleep(.05)
+    return not BACKGROUND
+
+
 def text(s):
     for c in s.upper():
         key(ord(c))

@@ -21,6 +21,7 @@ def save(s):
     time.sleep(.3)
     edge = grab(int(SW * .97), SH // 3, SW // 50, SH // 4)       # right of the list: only the background
     if max(max(edge.at(x, y)) for x in range(0, edge.w, 4) for y in range(0, edge.h, 4)) < 40: bad.append('the background of Save Game does not fill the screen'); grab(0, 0, SW, SH).save('savebackup_screen.png')
+    if not typing(): raise RuntimeError('the name line did not get the focus')
     text('KEEPME'); key(0x0D); time.sleep(.5)
     if not s.screen('Game Screen', .3): grab().save('savebackup_ask.png'); key(0x0D)      # asks before it overwrites
     s.screen('Game Screen')
