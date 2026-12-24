@@ -36,9 +36,9 @@ with Session(exe=exe, dlls=sys.argv[3] if len(sys.argv) > 3 else None, Display__
     def offset(a, b):
         """b is a moved left by how many pixels? (None: not a shifted copy)"""
         n = 400 * 4
-        for start in range(0, a.w - 400, 400):
-            pa = [r[start * 4:start * 4 + n] for r in rows(a)]
-            if len(set(pa)) < 12: continue                      # nothing recognisable here
+        blocks = [(start, [r[start * 4:start * 4 + n] for r in rows(a)]) for start in range(100, a.w - 400, 100)]
+        for start, pa in sorted(blocks, key=lambda i: -len(set(i[1])))[:4]:     # those with the most to recognise
+            if len(set(pa)) < 6: break
             for pos in range(0, start + 1):
                 if all(rb[pos * 4:pos * 4 + n] == ra for rb, ra in zip(rows(b), pa)): return start - pos
         return None

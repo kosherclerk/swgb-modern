@@ -43,7 +43,8 @@ try:
         if len(set(versions)) < 4: bad.append('the saves are the same')
         print(exe, [os.path.basename(f) for f in kept()], [len(v) for v in versions])
         if not s.alive(): bad.append('the game closed')
-    if not bad:
+    if WINE: print('restoring is left out: the launcher\'s part needs .NET')
+    elif not bad:
         launcher('restore', GAME, os.path.basename(kept()[0]))
         if data(mine) != versions[1]: bad.append('the launcher did not put the version back')
         if versions[3] not in [data(f) for f in kept()]: bad.append('restoring lost the current version')

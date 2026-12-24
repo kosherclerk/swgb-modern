@@ -95,9 +95,15 @@ void InstallLineHooks() {
     auto a = g ? (uintptr_t)GetProcAddress(g, "ExtTextOutA") : 0;
     if (w) pExtTextOutW = (ExtTextOutWFn)HookFunction(w, hot, sizeof(hot), (void*)H_ExtTextOutW);
     if (a) pExtTextOutA = (ExtTextOutAFn)HookFunction(a, hot, sizeof(hot), (void*)H_ExtTextOutA);
+    // Wine's functions start differently. Its DrawText calls them through user32's
+    // imports; for TextOut, Capture makes the line from the call itself.
+    const char* how = pExtTextOutW ? "on" : "unavailable";
+    HMODULE u = GetModuleHandleW(L"user32.dll");
+    if (!pExtTextOutW && u && (pExtTextOutW = (ExtTextOutWFn)HookIAT(u, "gdi32.dll", "ExtTextOutW", (void*)H_ExtTextOutW))) how = "on, in user32";
+    if (!pExtTextOutA && u) pExtTextOutA = (ExtTextOutAFn)HookIAT(u, "gdi32.dll", "ExtTextOutA", (void*)H_ExtTextOutA);
     if (!pExtTextOutW) pExtTextOutW = (ExtTextOutWFn)w;
     if (!pExtTextOutA) pExtTextOutA = (ExtTextOutAFn)a;
-    LOG("text layer: line capture %s", (w && pExtTextOutW != (ExtTextOutWFn)w) ? "on" : "unavailable");
+    LOG("text layer: line capture %s", how);
 }
 
 // Runs the game's own call (`call`) and records what it drew inside the box

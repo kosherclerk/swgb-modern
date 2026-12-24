@@ -47,11 +47,26 @@ static DWORD WINAPI H_GetVersion() {
     return oGetVersion();
 }
 
+// The game asks the registry (CDPath) where its CD is. GOG's installer writes "C:"
+// there. A game folder that was only copied or unpacked for Wine has no such entry:
+// the base game then wants a CD before any battle. The entry is added if it is missing.
+static void AddCdPath() {
+    if (!WineVersion()) return;
+    for (const char* game : {"Star Wars Galactic Battlegrounds", "Star Wars Galactic Battlegrounds: Clone Campaigns"}) {
+        char key[160];
+        snprintf(key, sizeof(key), "Software\\LucasArts Entertainment Company LLC\\%s\\1.0", game);
+        if (RegGetValueA(HKEY_LOCAL_MACHINE, key, "CDPath", RRF_RT_ANY, nullptr, nullptr, nullptr) != ERROR_FILE_NOT_FOUND) continue;
+        const LSTATUS e = RegSetKeyValueA(HKEY_LOCAL_MACHINE, key, "CDPath", REG_SZ, "C:", 3);
+        LOG("%s: CDPath was missing, added: %ld", game, e);
+    }
+}
+
 static void Init() {
     if (g_init) return;
     g_init = true;
     GameExe exe = DetectExe();
     LOG("SWGB Modern ddraw loaded into %s build", ExeName(exe));
+    AddCdPath();
     TextLayer::Install();
     Window::InstallHooks();
     AudioFix::Install();

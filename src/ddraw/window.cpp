@@ -604,7 +604,7 @@ void Window::Attach(HWND hwnd) {
     if (g_hwnd == hwnd) return;
     g_hwnd = hwnd;
     g_gameProc = (WNDPROC)SetWindowLongPtrA(hwnd, GWLP_WNDPROC, (LONG_PTR)SubclassProc);
-    if (auto wine = (const char*(CDECL*)())GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version")) { g_wine = true; LOG("Wine %s", wine()); }
+    if (const char* wine = WineVersion()) { g_wine = true; LOG("Wine %s", wine); }
     ApplyWindowMode();
     TellLauncher();
     pSetTimer(hwnd, kLockTimer, 100, nullptr);

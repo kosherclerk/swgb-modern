@@ -31,12 +31,13 @@ def old_font(p):
 
 def drag(x, y0, y1, area, seconds, speed):
     """drags a scroll bar up and down; pictures of the area meanwhile"""
-    shots = {}
+    shots = {}; taken = 0
     move(x, y0 + 15); time.sleep(.1); gamelib._button(2); t0 = time.time()
     while time.time() - t0 < seconds:
         move(x, (y0 + y1) / 2 - math.cos((time.time() - t0) * speed) * (y1 - y0) / 2); time.sleep(.004)
-        p = grab(*area); shots[zlib.crc32(p.data)] = p
+        p = grab(*area); shots[zlib.crc32(p.data)] = p; taken += 1
     gamelib._button(4); time.sleep(.2)
+    print('%d pictures taken in %.1f s' % (taken, time.time() - t0))
     return list(shots.values())
 
 
@@ -110,10 +111,11 @@ with Session(exe=exe, dlls=sys.argv[1] if len(sys.argv) > 1 else None, Display__
     usual = letters(still[0]); shares = []; most = 0
     for p in shots:
         parts = [a / b for a, b in zip(letters(memoryview(p.data).cast('I')), usual)]
-        shares.append(min(parts, default=0)); most = max(most, max(parts, default=0))
+        shares.append(min(parts, default=0))
+        if max(parts, default=0) > most: most = max(parts); fullest = p
     print('scores: %d letter pixels, %d colours, %d pictures, %.0f to %.0f %% of them there' % (len(fixed), len(colours), len(shots), 100 * min(shares), 100 * most))
     if len(fixed) < 500: bad.append('scores: not found')
-    elif most > 1.3: bad.append('scores: old font')
+    elif most > 1.3: bad.append('scores: old font'); fullest.save('hdtext_scores_old.png')
     elif min(shares) < .8: bad.append('scores: letters missing'); shots[shares.index(min(shares))].save('hdtext_scores.png')
     grab().save('hdtext_end.png')
     if not s.alive(): bad.append('the game ended')

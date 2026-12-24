@@ -601,7 +601,8 @@ class Session:
         else: self.screen('Multimedia Screen', 8); time.sleep(.6)      # the briefing
         self.briefing = grab()
         key(0x1B)
-        self.wait_log(r'game (?!800x600)\d+x\d+ ->' if self.wrapper else 'screen: Game Screen', 12)
+        if not self.wait_log(r'game (?!800x600)\d+x\d+ ->' if self.wrapper else 'screen: Game Screen', 25):
+            grab().save('no_battle.png'); raise RuntimeError('no battle came: see no_battle.png')
         self.screen('Game Screen / Objective Dialog', 3)
         if not objectives: key(0x0D); self.screen('Game Screen', 3)    # Objectives: OK
         time.sleep(.5)
