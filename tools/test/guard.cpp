@@ -1,5 +1,6 @@
-// Which renderers are left out after failures (src/ddraw/rendererguard.h).
+// Which renderers are left out after failures (src/ddraw/rendererguard.h), and the format Vulkan draws in.
 #include "../../src/ddraw/rendererguard.h"
+#include "../../src/ddraw/backends/surfaceformat.h"
 using swgbm::RendererGuard;
 static int bad = 0;
 static void is(const char* what, bool got, bool want) { if (got != want) { printf("FAIL %s\n", what); bad++; } }
@@ -30,6 +31,12 @@ int main() {
       g.Failed("d3d11", 102000); is("three failed pictures", g.LeftOut("d3d11"), true); }
     { RendererGuard g(f, "auto"); for (int i = 1; i < 9; i++) g.Failed("d3d11", i * 100000ull); is("a reset now and then", g.LeftOut("d3d11"), false); }
     DeleteFileW(f.c_str());
+    struct F { int format, colorSpace; };
+    auto pick = [](std::vector<F> all, int format, int colorSpace) { const F f = swgbm::PickSurfaceFormat(all); return f.format == format && f.colorSpace == colorSpace; };
+    is("Vulkan: plain sRGB, not HDR10 at the end of the list", pick({{50, 0}, {44, 0}, {44, 1000104001}, {44, 1000104008}}, 44, 0), true);
+    is("Vulkan: also when it isn't the first", pick({{44, 1000104008}, {37, 0}, {44, 0}}, 44, 0), true);
+    is("Vulkan: the other order of the colors", pick({{50, 0}, {37, 0}, {44, 1000104008}}, 37, 0), true);
+    is("Vulkan: one format only", pick({{97, 1000104002}}, 97, 1000104002), true);
     printf(bad ? "%d failed\n" : "ok\n", bad);
     return bad;
 }

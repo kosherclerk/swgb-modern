@@ -8,6 +8,7 @@
 #include <vector>
 #include <algorithm>
 #include "shaders_vk.inc"
+#include "surfaceformat.h"
 
 namespace swgbm {
 namespace {
@@ -621,8 +622,8 @@ private:
         std::vector<VkSurfaceFormatKHR> fmts(nf);
         vkGetPhysicalDeviceSurfaceFormatsKHR(phys_, surface_, &nf, fmts.data());
         if (fmts.empty()) return false;
-        VkSurfaceFormatKHR fmt = fmts[0];
-        for (auto& f : fmts) if (f.format == VK_FORMAT_B8G8R8A8_UNORM) fmt = f;
+        const VkSurfaceFormatKHR fmt = PickSurfaceFormat(fmts);
+        if (fmt.format != format_) LOG("Vulkan: format %d, color space %d, of %u", fmt.format, fmt.colorSpace, nf);
         uint32_t npm = 0;
         vkGetPhysicalDeviceSurfacePresentModesKHR(phys_, surface_, &npm, nullptr);
         std::vector<VkPresentModeKHR> pms(npm);

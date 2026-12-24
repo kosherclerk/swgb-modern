@@ -29,6 +29,10 @@ BACKGROUND = os.environ.get('SWGB_BACKGROUND') == '1'
 BESIDE = BACKGROUND or os.environ.get('SWGB_BESIDE') == '1'         # other tests have games running too (run.py)
 OUT = os.environ.get('SWGB_OUT') or os.path.join(tempfile.gettempdir(), 'swgbm-test')
 os.makedirs(OUT, exist_ok=True)
+# SWGB_SLOW=2: a PC on which the game needs longer to show things: the tests' pauses for it last twice as long
+if SLOW := float(os.environ.get('SWGB_SLOW') or 0):
+    _sleep = time.sleep
+    time.sleep = lambda t: _sleep(t * SLOW if .2 <= t <= 3 else t)
 user, gdi, kernel = C.windll.user32, C.windll.gdi32, C.windll.kernel32
 user.SetProcessDpiAwarenessContext(C.c_void_p(-4))
 SW, SH = user.GetSystemMetrics(0), user.GetSystemMetrics(1)

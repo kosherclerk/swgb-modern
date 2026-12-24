@@ -139,7 +139,11 @@ if version:
 if WINE:
     # Without those that need the launcher, tkinter, two games or the picture on the screen; onwine.py
     # has their parts that work there. Expanding Fronts has not been tried.
+    asked = games
     chosen = games = [t for t in games if t not in eftests and not (on_screen(t) and 'onwine.py' not in t[1][1]) and not t[1][1].endswith(('versions.py', 'fourgb.py', 'multiplayer.py'))]
+    left = [n for n, t in asked if (n, t) not in games]
+    if left: print('left out under Wine: ' + ', '.join(left))
+    if not games: sys.exit('no test left')
 if '--free' in sys.argv:
     left = [t for t in games if on_screen(t)]; games = [t for t in games if t not in left]
     if left: print('left out, they need the screen: ' + ', '.join(n for n, _ in left))

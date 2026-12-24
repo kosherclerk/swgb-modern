@@ -214,7 +214,10 @@ void ApplyWindowMode() {
             int gw = ShownW(), gh = ShownH();
             int s = std::max(1, std::min((mw - 40) / gw, (mh - 80) / gh));
             ww = gw * s; wh = gh * s;
-            if (ww > mw || wh > mh || (s == 1 && gw * 1.3 < mw * 0.6)) { double f = std::min(mw * 0.8 / gw, mh * 0.8 / gh); ww = (int)(gw * f); wh = (int)(gh * f); }
+            // with its frame: without a taskbar, a window as large as the screen would stand out of it
+            RECT f1 = {0, 0, ww, wh};
+            AdjustWindowRectEx(&f1, WS_OVERLAPPEDWINDOW, FALSE, WS_EX_APPWINDOW);
+            if (f1.right - f1.left > mw || f1.bottom - f1.top > mh || (s == 1 && gw * 1.3 < mw * 0.6)) { double f = std::min(mw * 0.8 / gw, mh * 0.8 / gh); ww = (int)(gw * f); wh = (int)(gh * f); }
         }
         DWORD style = WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN;
         SetWindowLongW(g_hwnd, GWL_STYLE, style);

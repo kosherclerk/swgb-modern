@@ -76,6 +76,8 @@ for name in names:
             if asked: print('      asked for the whole monitor again %d times' % asked)
     except (RuntimeError, OSError, IndexError, ValueError, TypeError) as e:
         check(name, '%s: %s' % (type(e).__name__, e), False)
+    for f in os.listdir(GAME):              # a new player as well
+        if f.lower().startswith('player.nf') and f not in players: os.remove(os.path.join(GAME, f))
     for f, data in players.items(): open(os.path.join(GAME, f), 'wb').write(data)
 print('\n'.join(bad) if bad else 'ok')
 sys.exit(1 if bad else 0)

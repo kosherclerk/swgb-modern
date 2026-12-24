@@ -37,8 +37,8 @@ with Session(exe=exe, Zoom__Enabled=1, Zoom__MaxOut=70, Zoom__MaxIn=125, Enhance
         for n in notches: wheel(n); time.sleep(.27)
         time.sleep(.6)
         got = boxes(grab(*region))
-        if first is None: first = got
-        same = set(got) == {'cyan', 'green', 'red'} and all(max(abs(a - b) for a, b in zip(got[c][:4], first[c][:4])) <= 2 and abs(got[c][4] - first[c][4]) < first[c][4] * .25 for c in got)
+        if not first: first = got
+        same = set(got) == {'cyan', 'green', 'red'} and set(first) == set(got) and all(max(abs(a - b) for a, b in zip(got[c][:4], first[c][:4])) <= 2 and abs(got[c][4] - first[c][4]) < first[c][4] * .25 for c in got)
         failed += not same
         print('%-5s zoom %-5s score lines %s' % ('ok' if same else 'FAIL', name, {c: v for c, v in got.items()}))
         if not same: grab().save('zoom_fail_%s.png' % name.strip('%'))
