@@ -40,6 +40,13 @@ def frame(s):
     place(w, 0, 0, 1280, 720)                         # what a smaller desktop leaves behind
     user.PostMessageW(w, 0x7E, 32, SW | SH << 16); time.sleep(.6)
     check('the desktop changed: the window fills the screen again %s' % (rect(w),), rect(w) == whole)
+    user.ShowWindow(w, 6); time.sleep(.5)             # minimized meanwhile: Windows restores it where it was
+    p = (C.c_uint * 11)(44); user.GetWindowPlacement(w, p); p[7:11] = 0, 0, 1280, 720; p[2] = 7; user.SetWindowPlacement(w, p)
+    user.PostMessageW(w, 0x7E, 32, SW | SH << 16); time.sleep(.3)
+    check('... minimized meanwhile: it stays so', user.IsIconic(w))
+    user.ShowWindow(w, 9); time.sleep(.8)
+    check('... and fills the screen when it is back %s' % (rect(w),), rect(w) == whole)
+    check('letters outside ASCII in the settings', 'monitor \u041c\u043e\u043d\u0456\u0442\u043e\u0440 not connected' in s.log())
     key(0x12, True); key(0x0D); key(0x12, False); time.sleep(.6)
     a = rect(w); check('Alt+Enter: a window %s' % (a,), a != whole)
     user.PostMessageW(w, 0x231, 0, 0); time.sleep(.1)
@@ -63,7 +70,7 @@ def intro(s):
     check('closed during the intro: the program ends', playing and s.p.poll() is not None)
 
 if 'frame' in parts:
-    with Session(dlls=dlls) as s: frame(s)
+    with Session(dlls=dlls, Display__Monitor='\u041c\u043e\u043d\u0456\u0442\u043e\u0440') as s: frame(s)
 if 'intro' in parts:
     with Session(dlls=dlls, Video__PlayIntro=1) as s: intro(s)
 odd = dict(Widescreen__SeamLeft=5000, Widescreen__SeamRight=-9, Widescreen__FillStripX=99999, Widescreen__FillStripW=0, Display__Monitor='\u0416' * 500,

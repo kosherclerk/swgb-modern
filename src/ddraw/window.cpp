@@ -128,6 +128,7 @@ RECT ViewportScreenRect() {
 constexpr UINT_PTR kLockTimer = 0x5158;
 bool g_locked = false;    // the current lock is ours
 bool g_sizing = false;    // the player drags or resizes the window
+bool g_stale = false;     // the display or the settings changed while the window was minimized
 RECT g_lockRect = {};
 
 void ApplyCursorClip() {
@@ -232,6 +233,9 @@ void ApplyWindowMode() {
     }
     ApplyCursorClip();
 }
+
+// A minimized window keeps the place it had, so it gets the new one when it is restored.
+void PlaceOrLater() { if (IsIconic(g_hwnd)) g_stale = true; else ApplyWindowMode(); }
 
 // Focus at start. Windows gives a new window the focus only if nothing else
 // took it in the meantime, and the launcher closing or minimising hands it to
@@ -432,9 +436,10 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         g_windowed = CfgStr("Display", "Mode", "borderless") == "windowed";
         g_lockCursor = CfgBool("Display", "LockCursor", true);
         if (const std::string now = PlaceSetting(); now != g_placeSetting) { g_own = {}; g_placeSetting = now; }
-        ApplyWindowMode();
+        PlaceOrLater();
         return 0;
     }
+    if (msg == WM_APP + 0x5158) { ApplyWindowMode(); return 0; }   // restored, see g_stale
     switch (msg) {
     case WM_DESTROY:
         // The game is quitting. The render thread must be done with the window
@@ -471,6 +476,7 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_SIZE: case WM_MOVE: case WM_WINDOWPOSCHANGING: case WM_WINDOWPOSCHANGED:
     case WM_GETMINMAXINFO: case WM_NCCALCSIZE: case WM_SIZING:
         // Geometry is ours; don't let the engine react to real window sizes.
+        if (msg == WM_SIZE && g_stale && !IsIconic(h)) { g_stale = false; PostMessageA(h, WM_APP + 0x5158, 0, 0); }
         if (msg == WM_WINDOWPOSCHANGED || msg == WM_SIZE) { Presenter::Get().Repaint(); ApplyCursorClip(); }
         return DefWindowProcA(h, msg, wp, lp);
     case WM_ERASEBKGND:
@@ -492,7 +498,7 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         // Resolution, refresh rate or monitors changed: a borderless window kept
         // its old size, and the frame limiter the old refresh rate.
         LOG("display changed: %dx%d", LOWORD(lp), HIWORD(lp));
-        if (!IsIconic(h)) ApplyWindowMode();
+        PlaceOrLater();
         Presenter::Get().DisplayChanged();
         break;
     case WM_ACTIVATEAPP:

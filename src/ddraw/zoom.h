@@ -22,6 +22,12 @@ namespace swgbm {
 // change while zooming.
 namespace Zoom {
 void Init();
+// Expanding Fronts with its own resolution patch: its picture can't be made larger,
+// but the wheel can zoom in. Wait() at start; Adopt() once a battle shows the size
+// of the picture and of its battlefield.
+void Wait();
+bool Waiting();
+void Adopt(int w, int h, int battlefieldH);
 bool On();
 int DisplayW();
 int DisplayH();

@@ -447,7 +447,7 @@ void __fastcall PanelBackHook(uint8_t* panel, void* edx) {
 }
 
 void ApplyTooltip(const ExeLayout& L) {
-    if (!Zoom::On()) return;
+    if (!Zoom::On() && !Zoom::Waiting()) return;
     static const uint8_t draw[] = {0x51, 0x55, 0x56, 0x8B, 0xF1}, back[] = {0x83, 0xEC, 0x18, 0x53, 0x55};
     if (PatchCheck(L.textPanel, draw, sizeof(draw)) && PatchCheck(L.textPanelBack, back, sizeof(back))) {
         g_panelBack = (PanelFn)HookFunction(L.textPanelBack, back, sizeof(back), (void*)&PanelBackHook);
@@ -537,8 +537,23 @@ void PlaceView(uint8_t* view) {
     TextOverlay::Wipe(target, all, now);
 }
 
+// Expanding Fronts at its own resolution: how large the picture and the battlefield
+// are is known when the first battle is drawn.
+void LearnSize(const uint8_t* view) {
+    const char* name = ScreenName();
+    int r[4], size[2];
+    const uint8_t* area;
+    memcpy(r, view + 0x0C, sizeof(r)); memcpy(&area, view + 0x20, sizeof(area));
+    if (!area || !name || strcmp(name, "Game Screen") != 0) return;
+    memcpy(size, area + 0x18, sizeof(size));
+    static bool said = false;
+    if (!said) { said = true; LOG("map view at %d,%d %dx%d of %dx%d", r[0], r[1], r[2], r[3], size[0], size[1]); }
+    if (r[0] == 0 && r[1] == 0 && r[2] == size[0]) Zoom::Adopt(size[0], size[1], r[3]);
+}
+
 void __fastcall ViewDrawHook(uint8_t* view, void* edx) {
     g_view = view;
+    if (Zoom::Waiting()) LearnSize(view);
     if (Zoom::On()) PlaceView(view);
     ClearObjects(view);
     g_viewDraw(view, edx);
@@ -772,7 +787,9 @@ void ApplyExpandingFronts(const ExeLayout& L) {
     ApplyMapView(L);
     ApplyAutoSave(L);
     Effects::InstallEngineHooks(L.blitter, L.blitState);
-    if (!own) ApplyScreenSize(L);
+    if (!own) { ApplyScreenSize(L); return; }
+    Zoom::Wait();
+    ApplyTooltip(L);
 }
 
 } // namespace

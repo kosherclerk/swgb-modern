@@ -1,6 +1,6 @@
 # Expanding Fronts
 
-Expanding Fronts (EF) is a community mod for Clone Campaigns with its own content and engine changes. SWGB Modern works alongside it. EF stays in charge of its engine changes, while SWGB Modern handles graphics, sound and input. Smooth fog works in EF, and so do the mod's widescreen and zoom if you turn off EF's own resolution patch.
+Expanding Fronts (EF) is a community mod for Clone Campaigns with its own content and engine changes. SWGB Modern works alongside it. EF stays in charge of its engine changes, while SWGB Modern handles graphics, sound and input. Smooth fog works in EF, and so does zooming in. Widescreen and zooming out also work if you turn off EF's own resolution patch.
 
 The information on this page is based on EF 1.5.5.
 
@@ -22,7 +22,7 @@ EF's resolution patch and SWGB Modern's widescreen change the same parts of the 
 | *Resolution patch* in EF's Configurator | Result |
 |---|---|
 | Off | SWGB Modern sets the resolution. Widescreen, zoom and the full-height technology tree work as they do in Clone Campaigns. |
-| On (EF's default) | EF sets the resolution and uses its own redrawn panel. Zoom isn't available. |
+| On (EF's default) | EF sets the resolution and uses its own redrawn panel. You can zoom in with the mouse wheel, but not out past 100%. |
 
 To switch in the launcher, click *EF settings...* on the Play tab and choose *Widescreen and zoom at 60 fps*. The frame rate always comes from EF's own 60 FPS option.
 
@@ -87,7 +87,7 @@ The first time you open EF or its Configurator, it shows "Preparing game files..
 
 - It detects EF by the `.patch` section, so a renamed `battlegrounds_x1.exe` (the GameRanger setup) also works.
 - It applies its graphics, audio, input, DPI and volume features, and smooth fog. It reads the engine's screen and pause state for the mouse lock and the Alt+Tab menu, but never changes it.
-- If `Resolution Patch Enabled` is 0 in EF's registry settings, it also applies widescreen, zoom and the technology tree fix. A comparison of EF's program in memory with Clone Campaigns showed that EF leaves all of those places unchanged in that case. With the setting on, it changes most of them.
+- If `Resolution Patch Enabled` is 0 in EF's registry settings, it also applies widescreen, the full zoom and the technology tree fix. A comparison of EF's program in memory with Clone Campaigns showed that EF leaves all of those places unchanged in that case. With the setting on, it changes most of them.
 - It never changes EF's frame rate, scrolling or game speed.
 - EF marks its window thread as DPI-unaware, which made Windows enlarge and crop the image on scaled displays. SWGB Modern creates the game window as per-monitor DPI aware to avoid this.
 - Its crash dumps are turned off, because EF has its own crash reporter.

@@ -12,13 +12,18 @@ public static class SafeFile
     /// </summary>
     public static void WriteText(string path, string text) => WriteBytes(path, new UTF8Encoding(false).GetBytes(text));
 
-    public static void WriteBytes(string path, byte[] bytes)
+    /// <summary>tries: more than one for a file that a virus scanner or the game that just ended may still hold.</summary>
+    public static void WriteBytes(string path, byte[] bytes, int tries = 1)
     {
         var temp = path + ".new";
         try
         {
             File.WriteAllBytes(temp, bytes);
-            File.Move(temp, path, true);
+            for (int i = 1; ; i++)
+            {
+                try { File.Move(temp, path, true); return; }
+                catch (Exception e) when (i < tries && e is IOException or UnauthorizedAccessException) { Thread.Sleep(300); }
+            }
         }
         catch { try { File.Delete(temp); } catch { } throw; }
     }

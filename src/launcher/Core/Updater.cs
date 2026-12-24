@@ -97,6 +97,22 @@ public static class Updater
         string self = Environment.ProcessPath ?? throw new InvalidOperationException("Could not find the launcher executable.");
         string dir = Path.GetDirectoryName(self)!;
         string tmp = Path.Combine(dir, "SWGBModern.update.tmp");
+        try
+        {
+            await Download(r, tmp, progress);
+        }
+        catch { try { File.Delete(tmp); } catch { } throw; }
+        string old = self + ".old";
+        if (File.Exists(old)) File.Delete(old);
+        File.Move(self, old);          // a running exe can be renamed, not overwritten
+        try { File.Move(tmp, self); }
+        catch { File.Move(old, self); throw; }   // never leave the player without a launcher
+        Process.Start(new ProcessStartInfo(self, "--updated") { UseShellExecute = false });
+        System.Windows.Application.Current.Shutdown();
+    }
+
+    private static async Task Download(ReleaseInfo r, string tmp, IProgress<double>? progress)
+    {
         using (var http = Http())
         using (var resp = await http.GetAsync(r.DownloadUrl, HttpCompletionOption.ResponseHeadersRead))
         {
@@ -119,18 +135,7 @@ public static class Updater
         // never start a file that is not exactly the published one
         string got;
         await using (var f = File.OpenRead(tmp)) got = Convert.ToHexString(await SHA256.HashDataAsync(f));
-        if (!got.Equals(r.Sha256, StringComparison.OrdinalIgnoreCase))
-        {
-            try { File.Delete(tmp); } catch { }
-            throw new InvalidDataException("The download is corrupted. Nothing was changed. Please try again.");
-        }
-        string old = self + ".old";
-        if (File.Exists(old)) File.Delete(old);
-        File.Move(self, old);          // a running exe can be renamed, not overwritten
-        try { File.Move(tmp, self); }
-        catch { File.Move(old, self); throw; }   // never leave the player without a launcher
-        Process.Start(new ProcessStartInfo(self, "--updated") { UseShellExecute = false });
-        System.Windows.Application.Current.Shutdown();
+        if (!got.Equals(r.Sha256, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("The download is corrupted. Nothing was changed. Please try again.");
     }
 
     /// <summary>Removes the previous launcher left behind by an update.</summary>

@@ -282,6 +282,22 @@ try
         && File.Exists(P("Old", "SWGBModern", "logs", "captures", "one", "clip.avi")) && !Directory.Exists(P("Old", "SWGBModern", "captures")) && !File.Exists(P("Old", "SWGBModern.log")));
     Check("... and what is not ours stays", Directory.GetFileSystemEntries(P("Old", "CrashDumps")).Length == 1);
 
+    // files are swapped in whole
+    Put(P("Swap", "x.dll"), new byte[1000]);
+    using (new FileStream(P("Swap", "x.dll"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))      // could be written to, but not replaced
+    {
+        bool refused = false; try { SafeFile.WriteBytes(P("Swap", "x.dll"), new byte[9], 2); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { refused = true; }
+        Check("a file is replaced as a whole or not at all", refused && new FileInfo(P("Swap", "x.dll")).Length == 1000 && Directory.GetFiles(P("Swap")).Length == 1);
+    }
+    SafeFile.WriteBytes(P("Swap", "x.dll"), new byte[5], 2); Check("... and replaced when it is free", new FileInfo(P("Swap", "x.dll")).Length == 5);
+    var pack = new MemoryStream();
+    using (var z = new ZipArchive(pack, ZipArchiveMode.Create, true)) using (var w = z.CreateEntry("ffmpeg-1/bin/ffmpeg.exe").Open()) for (int i = 0; i < 90000; i++) w.Write(Encoding.ASCII.GetBytes($"{i * 7919}, "));
+    var damaged = pack.ToArray(); Put(P("Pack", "good.zip"), damaged); Array.Fill(damaged, (byte)0xFF, damaged.Length / 2, 400); Put(P("Pack", "bad.zip"), damaged);
+    var ff = P("Pack", "tool", "ffmpeg.exe"); bool broke = false;
+    try { Intros.Unpack(P("Pack", "bad.zip"), ff); } catch (InvalidDataException) { broke = true; }
+    Check("a damaged FFmpeg download leaves nothing that looks like FFmpeg", broke && !File.Exists(ff) && Directory.GetFiles(P("Pack", "tool")).Length == 0);
+    Intros.Unpack(P("Pack", "good.zip"), ff); Check("... a good one is unpacked", new FileInfo(ff).Length > 500000);
+
     LauncherLog.Folder = P("Log0"); LauncherLog.Write("first"); LauncherLog.MoveTo(P("Log"));
     Check("the log moves with its lines", Read(LauncherLog.FilePath).Contains("first") && !File.Exists(P("Log0", "launcher.log")));
     Text(P("aFile"), "x"); LauncherLog.MoveTo(P("aFile", "logs")); LauncherLog.Write("second");

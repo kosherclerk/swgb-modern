@@ -24,10 +24,23 @@ static std::wstring Widen(const char* s) {
     return n > 0 ? std::wstring(buf) : std::wstring();
 }
 
+// The settings file is UTF-8, but Windows reads it as text in its own code
+// page, which spoils every letter outside ASCII. Turns that back; other text stays.
+static void FromUtf8(wchar_t (&text)[512]) {
+    char raw[512 * 3];
+    wchar_t right[512];
+    BOOL lost = FALSE;
+    const bool same = GetACP() == CP_UTF8;
+    if (!same && WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, text, -1, raw, sizeof(raw), nullptr, &lost) > 0 && !lost &&
+        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, raw, -1, right, 512) > 0)
+        wcscpy(text, right);
+}
+
 std::string CfgStr(const char* section, const char* key, const char* def) {
     wchar_t buf[512];
     GetPrivateProfileStringW(Widen(section).c_str(), Widen(key).c_str(), Widen(def).c_str(), buf, 512,
                              ConfigPath().c_str());
+    FromUtf8(buf);
     // strip inline comments ("value ; comment")
     std::wstring w(buf);
     size_t c = w.find_first_of(L";#");

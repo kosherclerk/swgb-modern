@@ -55,7 +55,7 @@ ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', 
 ef = 'battlegrounds_x2.exe'
 has_ef = os.path.exists(os.path.join(os.environ.get('SWGB_GAME') or os.path.join(here, '..', '..', '..', '_test_ef', 'Game'), ef))
 eftests = [('Expanding Fronts: ' + n, game(*a)) for n, a in (
-    ('smooth fog', ('fog.py', ef)), ('zoom', ('zoom.py', ef, 0)), ('zoom with HD text', ('zoom.py', ef, 1)), ('zoom and menus', ('dialog.py', ef)), ('battle that starts zoomed out', ('zoomstart.py', ef)),
+    ('smooth fog', ('fog.py', ef)), ('zoom', ('zoom.py', ef, 0)), ('zoom with HD text', ('zoom.py', ef, 1)), ('zoom and menus', ('dialog.py', ef)), ("zoom at EF's resolution", ('efzoom.py', ef, 0)), ("zoom at EF's resolution, HD text", ('efzoom.py', ef, 1)), ('battle that starts zoomed out', ('zoomstart.py', ef)),
     ('only the visible part is drawn', ('zoomview.py', ef, 1)),
     ('tooltip while zoomed', ('tooltip.py', ef)), ('technology tree', ('techtree.py', ef, 1)), ('HD text', ('hdtext.py', ef)),
     ('4 GB option', ('fourgb.py', ef)), ('network game', ('multiplayer.py', 'ef')),
@@ -65,7 +65,7 @@ everything = offline + nogame + ingame + eftests
 # which tests a source file needs (the first that fits); a file not listed here needs all of them
 NEEDS = [(r'src/launcher/Core/(Installer|CdMusic|GameStart)', 'versions fourgb'), (r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/launcher\.ps1', ''),
          (r'ddraw/text(layer|overlay)', 'hdtext zoom zoomview dialog tooltip techtree'), (r'ddraw/effects', 'fog camera'),
-         (r'ddraw/zoom', 'zoom zoomstart zoomview dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'techtree tooltip'),
+         (r'ddraw/zoom', 'zoom efzoom zoomstart zoomview dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'techtree tooltip'),
          (r'ddraw/patches', 'camera fog zoom zoomview dialog tooltip techtree screens mouse autosave start menus multiplayer'), (r'ddraw/netlog', 'multiplayer autosave mouse'), (r'test/(peer|netstate)\.py', 'multiplayer'),
          (r'ddraw/(presenter|backends/)|shaders', 'vkcheck partial renderers safestart'), (r'ddraw/window', 'keys mouse screens window dialog'),
          (r'ddraw/(audiofix|netfix)|src/dsound/', 'sanitize menus versions multiplayer'), (r'ddraw/video', 'window'),
@@ -180,8 +180,8 @@ if '--single' in sys.argv:
         t = time.time(); r = subprocess.run(c, capture_output=True, text=True); report(n, r.returncode, r.stdout + r.stderr, time.time() - t)
 elif games:
     os.environ['SWGB_BESIDE'] = '1'; import importlib; importlib.reload(gamelib); gamelib.Agent.build()
-    # Expanding Fronts has one set of settings for all copies: the test with others of its own comes last
-    last = [t for t in games if t[1][1].endswith('fog.py') and t in eftests]
+    # Expanding Fronts has one set of settings for all copies: the tests with others come last
+    last = [t for t in games if t[1][1].endswith(('fog.py', 'efzoom.py')) and t in eftests]
     # and these measure when each picture comes: not beside the busy ones (software renderer)
     timed = [t for t in games if t[1][1].endswith('camera.py')]
     first = sorted((t for t in games if t not in last + timed), key=lambda t: -('renderers' in t[1][1] or 'partial' in t[1][1]))     # the long ones first

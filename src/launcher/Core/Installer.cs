@@ -107,7 +107,7 @@ public sealed class Installer
         GiveBackMusicFile(m);
         RedirectMusicFile(m);
         var ini = Path.Combine(GameDir, IniName);
-        if (!File.Exists(ini) && Payload(IniName) is { } defIni) File.WriteAllBytes(ini, defIni);
+        if (!File.Exists(ini) && Payload(IniName) is { } defIni) SafeFile.WriteBytes(ini, defIni);
         m.Version = Version;
         m.InstalledAt = DateTime.Now;
         SaveManifest(m);
@@ -181,9 +181,9 @@ public sealed class Installer
         // The manifest last: without the folder it names, Windows would not start the program at all.
         Directory.CreateDirectory(folder);
         WriteWithRetry(Path.Combine(folder, CdMusicFile.Name), music);
-        File.WriteAllText(Path.Combine(folder, CdMusicFile.Assembly + ".manifest"), CdMusicFile.AssemblyManifest);
+        SafeFile.WriteText(Path.Combine(folder, CdMusicFile.Assembly + ".manifest"), CdMusicFile.AssemblyManifest);
         if (!m.Generated.Contains(name)) { m.Generated.Add(name); SaveManifest(m); }
-        File.WriteAllText(manifest, CdMusicFile.ProgramManifest);
+        SafeFile.WriteText(manifest, CdMusicFile.ProgramManifest);
     }
 
     // Known by its content, as our list of files can be lost: left alone without its folder it would stop the game.
@@ -250,14 +250,7 @@ public sealed class Installer
     /// <summary>The endings of the copies.</summary>
     public static readonly string[] Copies = { ".4gb.exe", ".swgbm.exe" };
 
-    private static void WriteWithRetry(string path, byte[] data)
-    {
-        for (int i = 0; ; i++)
-        {
-            try { File.WriteAllBytes(path, data); return; }
-            catch (IOException) when (i < 10) { Thread.Sleep(300); }
-        }
-    }
+    private static void WriteWithRetry(string path, byte[] data) => SafeFile.WriteBytes(path, data, 10);
 
     private static void TryDelete(string p) { try { if (File.Exists(p)) File.Delete(p); } catch { } }
 }

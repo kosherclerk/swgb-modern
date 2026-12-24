@@ -147,7 +147,7 @@ public partial class MainWindow : Window
         try
         {
             // the whole file: also the settings that only it has
-            if (Installer.Payload(Installer.IniName) is { } def) File.WriteAllBytes(Path.Combine(_vm.GameDir, Installer.IniName), def);
+            if (Installer.Payload(Installer.IniName) is { } def) SafeFile.WriteBytes(Path.Combine(_vm.GameDir, Installer.IniName), def);
             _vm.ResetSettings();
             _vm.SaveAll();
             _vm.Status = "Settings were reset.";

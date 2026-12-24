@@ -5,11 +5,12 @@
 
 namespace swgbm {
 namespace {
-bool g_on = false;
+volatile bool g_on = false;
 int g_dw = 0, g_dh = 0;            // display (what the player sees, in game pixels)
 int g_iw = 0, g_ih = 0;            // internal (what the game renders)
 int g_bw = 0, g_bh = 0;            // internal battlefield
-const int kPanel = 250;            // bottom panel height (1280x250 panel art)
+int g_panel = 250;                 // bottom panel height (1280x250 panel art; Expanding Fronts has its own)
+volatile bool g_wait = false;      // see Wait
 float g_zMin = 1, g_zMax = 1;
 float g_step = 1.1f;               // zoom factor per wheel notch
 bool g_detent = true;              // stop at 100% and at the starting zoom on the way through
@@ -31,7 +32,37 @@ double Seconds() {
     QueryPerformanceCounter(&c);
     return (double)c.QuadPart / f.QuadPart;
 }
+
+void ReadSettings() {
+    g_zMin = std::max(40, std::min(100, CfgInt("Zoom", "MaxOut", 70))) / 100.0f;
+    g_zMax = std::max(100, std::min(200, CfgInt("Zoom", "MaxIn", 125))) / 100.0f;
+    g_step = 1.0f + std::max(3, std::min(30, CfgInt("Zoom", "StepPct", 10))) / 100.0f;
+    g_detent = CfgBool("Zoom", "SnapAt100", true);
+    g_start = std::max(g_zMin, std::min(g_zMax, CfgInt("Zoom", "Start", 100) / 100.0f));
+}
 } // namespace
+
+void Zoom::Wait() {
+    ReadSettings();
+    g_zMin = 1;
+    g_start = std::max(1.0f, g_start);
+    g_wait = CfgBool("Zoom", "Enabled", false) && g_zMax > 1;
+}
+
+bool Zoom::Waiting() { return g_wait; }
+
+void Zoom::Adopt(int w, int h, int battlefieldH) {
+    if (!g_wait || w < 640 || h < 480 || battlefieldH < h / 2 || battlefieldH >= h) return;
+    g_dw = g_iw = g_bw = w;
+    g_dh = g_ih = h;
+    g_bh = battlefieldH;
+    g_panel = h - battlefieldH;
+    g_kept = g_start;
+    g_target = g_menu ? 1.0f : g_start;
+    g_wait = false;
+    g_on = true;                       // last: the presenter's thread looks at it first
+    LOG("zoom: the game's own size %dx%d with a panel of %d, zoom 100%%-%.0f%%", w, h, g_panel, g_zMax * 100);
+}
 
 void Zoom::Init() {
     g_dw = CfgInt("Display", "GameWidth", 0);
@@ -40,18 +71,14 @@ void Zoom::Init() {
     bool widescreen = CfgBool("Fixes", "Widescreen", true) && g_dw >= 800 && g_dh >= 600 && !(g_dw == 1280 && g_dh == 1024);
     g_on = widescreen && CfgBool("Zoom", "Enabled", false);
     if (!g_on) return;
-    g_zMin = std::max(40, std::min(100, CfgInt("Zoom", "MaxOut", 70))) / 100.0f;
-    g_zMax = std::max(100, std::min(200, CfgInt("Zoom", "MaxIn", 125))) / 100.0f;
-    g_step = 1.0f + std::max(3, std::min(30, CfgInt("Zoom", "StepPct", 10))) / 100.0f;
-    g_detent = CfgBool("Zoom", "SnapAt100", true);
-    g_start = std::max(g_zMin, std::min(g_zMax, CfgInt("Zoom", "Start", 100) / 100.0f));
+    ReadSettings();
     if (g_zMin >= 1.0f && g_zMax <= 1.0f) { g_on = false; return; }
-    int bh = g_dh - kPanel;
+    int bh = g_dh - g_panel;
     g_bw = std::max(g_dw, ((int)(g_dw / g_zMin + 0.5f) + 3) & ~3);
     g_bh = std::max(bh, ((int)(bh / g_zMin + 0.5f) + 1) & ~1);
     g_iw = g_bw;
     g_target = g_start;                // the first menu puts it aside (SetMenu), the first battle brings it back
-    g_ih = g_bh + kPanel;
+    g_ih = g_bh + g_panel;
     LOG("zoom: display %dx%d, game renders %dx%d (battlefield %dx%d), zoom %.0f%%-%.0f%%", g_dw, g_dh, g_iw, g_ih, g_bw, g_bh,
         g_zMin * 100, g_zMax * 100);
 }
@@ -64,11 +91,11 @@ int Zoom::DisplayW() { return g_dw; }
 int Zoom::DisplayH() { return g_dh; }
 int Zoom::InternalW() { return g_iw; }
 int Zoom::InternalH() { return g_ih; }
-int Zoom::PanelH() { return kPanel; }
+int Zoom::PanelH() { return g_panel; }
 float Zoom::Current() { return g_on ? g_z : 1.0f; }
 
 void Zoom::SetMenu(bool open, bool keepView) {
-    if (!g_on) return;
+    if (!g_on) { g_menu = open; return; }
     if (!g_menu) g_kept = g_target;
     g_menu = open;
     g_target = open && !keepView ? 1.0f : g_kept;
@@ -123,13 +150,13 @@ RECT Zoom::Needed() {
     // Two pixels more on each side for the smoothing filters. Even sizes and
     // offsets keep the middle, where the camera is, on the same pixel.
     const int x = std::max(0, (int)((g_bw - g_dw / g_z) * 0.5f) - 2) & ~7;
-    const int y = std::max(0, (int)((g_bh - (g_dh - kPanel) / g_z) * 0.5f) - 2) & ~1;
+    const int y = std::max(0, (int)((g_bh - (g_dh - g_panel) / g_z) * 0.5f) - 2) & ~1;
     return {x, y, g_bw - x, g_bh - y};
 }
 
 void Zoom::Drawn(const RECT& part) {
     if (part.left <= 0 && part.top <= 0) { g_zCopied = 0; return; }   // counts from Latch() on
-    g_zDrawn = g_zCopied = std::max((float)g_dw / (part.right - part.left), (float)(g_dh - kPanel) / (part.bottom - part.top));
+    g_zDrawn = g_zCopied = std::max((float)g_dw / (part.right - part.left), (float)(g_dh - g_panel) / (part.bottom - part.top));
 }
 
 void Zoom::Latch() { g_zDrawn = (float)g_zCopied; }
@@ -137,7 +164,7 @@ void Zoom::Latch() { g_zDrawn = (float)g_zCopied; }
 void Zoom::BattlefieldSource(float& x, float& y, float& w, float& h) {
     float z = Current();
     w = g_dw / z;
-    h = (g_dh - kPanel) / z;
+    h = (g_dh - g_panel) / z;
     x = (g_bw - w) * 0.5f;
     y = (g_bh - h) * 0.5f;
 }
@@ -146,7 +173,7 @@ void Zoom::Regions(const Viewport& vp, int frameW, int frameH, Filter filter, st
     out.clear();
     if (!g_on || vp.w <= 0 || vp.h <= 0 || frameW <= 0 || frameH <= 0) return;
     const float s = (float)vp.h / g_dh;
-    const int split = vp.y + (int)((g_dh - kPanel) * s + 0.5f);
+    const int split = vp.y + (int)((g_dh - g_panel) * s + 0.5f);
     float bx, by, bw, bh;
     BattlefieldSource(bx, by, bw, bh);
     Region field, panel;
@@ -159,7 +186,7 @@ void Zoom::Regions(const Viewport& vp, int frameW, int frameH, Filter filter, st
     const bool smooth = filter == Filter::Bilinear || (filter >= Filter::Bicubic && field.w >= bw);
     field.filter = smooth || Current() == 1.0f ? filter : Filter::PixelArt;
     panel.x = vp.x; panel.y = split; panel.w = vp.w; panel.h = vp.y + vp.h - split;
-    panel.u0 = 0; panel.v0 = (float)(frameH - kPanel) / frameH;
+    panel.u0 = 0; panel.v0 = (float)(frameH - g_panel) / frameH;
     panel.u1 = (float)g_dw / frameW; panel.v1 = 1;
     panel.filter = filter;
     out.push_back(field);
@@ -168,7 +195,7 @@ void Zoom::Regions(const Viewport& vp, int frameW, int frameH, Filter filter, st
 
 void Zoom::GameToDisplay(float gx, float gy, float& dx, float& dy) {
     if (!g_on) { dx = gx; dy = gy; return; }
-    if (gy >= g_bh) { dx = gx; dy = gy - g_bh + (g_dh - kPanel); return; }
+    if (gy >= g_bh) { dx = gx; dy = gy - g_bh + (g_dh - g_panel); return; }
     float x, y, w, h;
     BattlefieldSource(x, y, w, h);
     float z = Current();
@@ -178,7 +205,7 @@ void Zoom::GameToDisplay(float gx, float gy, float& dx, float& dy) {
 
 void Zoom::DisplayToGame(float dx, float dy, int& gx, int& gy) {
     if (!g_on) { gx = (int)dx; gy = (int)dy; return; }
-    int bh = g_dh - kPanel;
+    int bh = g_dh - g_panel;
     if (dy >= bh) {   // panel: 1:1, the screen's right and bottom edges are the game's edges
         gx = dx >= g_dw - 1 ? g_iw - 1 : (int)dx;
         gy = (int)(dy - bh) + g_bh;

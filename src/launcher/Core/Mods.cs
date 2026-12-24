@@ -65,7 +65,7 @@ public sealed class ModLibrary
     }
 
     private static void Save(Mod m, string dir) =>
-        File.WriteAllText(Path.Combine(dir, RecordName), JsonSerializer.Serialize(m, new JsonSerializerOptions { WriteIndented = true }));
+        SafeFile.WriteText(Path.Combine(dir, RecordName), JsonSerializer.Serialize(m, new JsonSerializerOptions { WriteIndented = true }));
 
     /// <summary>Why the name cannot be used, or null.</summary>
     public string? NameProblem(string name)

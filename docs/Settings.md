@@ -67,7 +67,7 @@ Changes to the filter, scaling, window mode, VSync and frame rate limit apply as
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Enabled` | `0` | Zoom the battlefield with the mouse wheel. Requires widescreen. |
+| `Enabled` | `0` | Zoom the battlefield with the mouse wheel. Requires widescreen. In Expanding Fronts [with its own resolution patch](ExpandingFronts.md#widescreen-and-zoom), you can only zoom in. |
 | `MaxOut` | `70` | How far you can zoom out, from 40 to 100 percent. Lower values show more of the map but use more CPU. |
 | `MaxIn` | `125` | How far you can zoom in, from 100 to 200 percent |
 | `Start` | `100` | Zoom at the start of a battle, in percent, between `MaxOut` and `MaxIn` |

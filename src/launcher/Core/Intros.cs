@@ -67,17 +67,21 @@ public static class Intros
             }
         }
         log.Report("Extracting FFmpeg...");
-        await Task.Run(() =>
-        {
-            var dest = Path.Combine(ToolsDir, "ffmpeg");
-            Directory.CreateDirectory(dest);
-            using var z = ZipFile.OpenRead(zip);
-            var e = z.Entries.FirstOrDefault(x => x.FullName.EndsWith("/bin/ffmpeg.exe", StringComparison.OrdinalIgnoreCase))
-                    ?? throw new InvalidDataException("The download doesn't contain ffmpeg.exe.");
-            e.ExtractToFile(Path.Combine(dest, "ffmpeg.exe"), overwrite: true);
-        }, ct);
+        await Task.Run(() => Unpack(zip, FfmpegExe), ct);
         try { File.Delete(zip); } catch { }
         if (!HaveFfmpeg) throw new InvalidOperationException("FFmpeg could not be installed.");
+    }
+
+    /// <summary>Under its own name only once it is complete: a part of it would count as FFmpeg from then on.</summary>
+    public static void Unpack(string zip, string exe)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
+        using var z = ZipFile.OpenRead(zip);
+        var e = z.Entries.FirstOrDefault(x => x.FullName.EndsWith("/bin/ffmpeg.exe", StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidDataException("The download doesn't contain ffmpeg.exe.");
+        var temp = exe + ".new";
+        try { e.ExtractToFile(temp, overwrite: true); File.Move(temp, exe, true); }
+        catch { try { File.Delete(temp); } catch { } throw; }
     }
 
     public static async Task ConvertAsync(string game, IProgress<string> log, CancellationToken ct)

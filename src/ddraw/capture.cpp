@@ -408,11 +408,8 @@ void Capture::OnFrame(const Frame& f) {
     r->t = now; r->w = f.width; r->h = f.height;
     memcpy(r->pal, f.palette, sizeof(r->pal));
     r->px.assign(f.pixels.begin(), f.pixels.end());
-    EnterCriticalSection(&g_qLock);
-    g_queue.push_back(r);
-    LeaveCriticalSection(&g_qLock);
-    SetEvent(g_qEvent);
-    // the key was just pressed: keep this frame as the screenshot
+    // the key was just pressed: keep this frame as the screenshot. Before the
+    // recorder gets it, which takes its pixels away at once.
     if (g_trigger.load() > 0) {
         EnterCriticalSection(&g_qLock);
         bool need = g_shot == nullptr && g_trigger.load() > 0;
@@ -424,6 +421,10 @@ void Capture::OnFrame(const Frame& f) {
             LeaveCriticalSection(&g_qLock);
         }
     }
+    EnterCriticalSection(&g_qLock);
+    g_queue.push_back(r);
+    LeaveCriticalSection(&g_qLock);
+    SetEvent(g_qEvent);
 }
 
 void Capture::OnGameFrame() {
