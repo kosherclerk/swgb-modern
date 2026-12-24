@@ -68,7 +68,9 @@ public static class GameStart
         {
             var wine = Wine.Program ?? throw new InvalidOperationException(T("Wine wasn't found. Install it with your package manager."));
             if (!Wine.PrefixMade) Wine.MakePrefix();
-            OnWayland = !x11 && Wine.Wayland;
+            // On Wayland the desktop decides where a window opens: only on X11 the mod can choose the monitor
+            bool monitor = new IniFile(Path.Combine(Path.GetDirectoryName(program)!, Installer.IniName)).GetString("Display", "Monitor", "") != "";
+            OnWayland = !x11 && !monitor && Wine.Wayland;
             start = Wine.Command(log, wine, [program, "NOSTARTUP"], OnWayland);
             LauncherLog.Write("the game's window: " + (OnWayland ? "Wayland" : "X11"));
         }

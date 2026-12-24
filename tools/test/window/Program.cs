@@ -88,6 +88,12 @@ public static class WindowTest
             Picture(w, $"{language} {i + 1}");
             foreach (var box in tabs.GetVisualDescendants().OfType<ComboBox>().Where(b => b.IsEffectivelyVisible))
                 if (box.SelectedItem == null) Check($"{language}, tab {i + 1}: a list without a choice, {string.Join(", ", box.Items.Take(3))}", false);
+            if (tabs.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault(b => b.IsEffectivelyVisible && b.ItemsSource == vm.NativeModes) is { } sizes)
+            {
+                vm.Monitor = "one that is not there"; Settle(); vm.Monitor = "another one, of the same size"; Settle();
+                Check($"{language}: another monitor of the same size keeps the resolution, {sizes.SelectedItem}", sizes.SelectedItem != null);
+                vm.Monitor = ""; Settle();
+            }
             foreach (var t in tabs.GetVisualDescendants().OfType<TextBlock>()) if (t.Text is { Length: > 3 } s) texts.Add(s);
             var scroll = tab.GetVisualDescendants().Concat(tabs.GetVisualDescendants()).OfType<ScrollViewer>().First();
             if (scroll.Extent.Height > scroll.Viewport.Height + 1) { scroll.ScrollToEnd(); Picture(w, $"{language} {i + 1} end"); }

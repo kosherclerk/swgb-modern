@@ -67,6 +67,10 @@ public static class LinuxTest
             File.WriteAllText(P("wine11", "lib", "wine", "x86_64-unix", "winewayland.so"), "x");
             got = Started(); check("the game on Wayland by default: " + got, got == "Wayland, Wayland, Window");
             got = Started(x11: true); check("... on X11 when that is asked for: " + got, got == "X11, X11, Window");
+            var settings = P("Game", Installer.IniName); var kept = File.ReadAllText(settings);
+            var ini = new IniFile(settings); ini.Set("Display", "Monitor", @"\\.\DISPLAY2"); ini.Save();
+            got = Started(); check("... on X11 for a monitor the player chose: " + got, got == "X11, X11, Window");
+            File.WriteAllText(settings, kept);
             Environment.SetEnvironmentVariable("NO_WAYLAND", "1");
             using (var game = GameStart.StartWithFallback(exe, false).Result)
             {

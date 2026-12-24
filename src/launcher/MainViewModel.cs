@@ -96,9 +96,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<Choice> NativeModes { get; } = [];
     private void RebuildNativeModes()
     {
-        NativeModes.Clear();
-        foreach (var m in SystemInfo.MonitorModes()) NativeModes.Add(new Choice($"{m.W}x{m.H}", $"{m.W} x {m.H}"));
-        NativeModes.Add(new Choice("custom", "Other..."));
+        List<Choice> now = [.. SystemInfo.MonitorModes().Select(m => new Choice($"{m.W}x{m.H}", $"{m.W} x {m.H}")), new("custom", "Other...")];
+        // Only what is different, in the same order: emptied, the list would lose its choice, and
+        // not get it back when the next monitor has the same size.
+        for (int i = NativeModes.Count - 1; i >= 0; i--) if (!now.Contains(NativeModes[i])) NativeModes.RemoveAt(i);
+        for (int i = 0; i < now.Count; i++) if (i >= NativeModes.Count || NativeModes[i] != now[i]) NativeModes.Insert(i, now[i]);
     }
     public List<Choice> Monitors { get; } = SystemInfo.Monitors()
         .Select(m => new Choice(m.Primary ? "" : m.Device, m.Primary ? F($"Primary - Monitor {m.Number}: {m.W} x {m.H} @ {m.Hz} Hz") : F($"Monitor {m.Number}: {m.W} x {m.H} @ {m.Hz} Hz"))).ToList();
