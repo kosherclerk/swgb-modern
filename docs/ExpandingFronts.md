@@ -125,4 +125,4 @@ SWGB Modern changes all three limits when `GameFPS=60`. With a walking unit, thi
 ### Features not included
 
 - Keydown object hotkeys, DirectWrite text, 640×640 maps, scenario editor unlocks and autosave, and EF's content and AI fixes. These either change game content or require deeper engine changes that could cause multiplayer sync problems.
-- EF's multiplayer turns. EF 1.5.5 goes down to about 34 ms (the original: 270 ms) and also changes the messages between the players, so everyone needs EF. The mod leaves that alone. For the other two games it has its own option, `FastTurns`, which goes down to 120 ms and works with players who don't have the mod.
+- EF's multiplayer turns. EF 1.5.5 goes down to about 34 ms (the original: 270 ms) and also changes the messages between the players, so everyone needs EF. The mod leaves that alone. For the other two games it has its own option, `FastTurns`, which goes down to 54 ms with players who don't have the mod, and to 36 ms when everyone has it.

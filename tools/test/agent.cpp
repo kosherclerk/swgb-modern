@@ -24,6 +24,7 @@ struct Shared {
     volatile LONG width, height;     // of the last picture shown; 0: none to be had this way
     volatile LONG taken;             // 1: the picture is in the second mapping
     volatile uint32_t focus;         // the control that gets the keys (name and chat lines), 0: the game
+    volatile LONG packets, bytes, streamed, streamedBytes;     // sent to other players: with sendto, and with send
 };
 static Shared* g;
 static HWND g_main;
@@ -422,7 +423,13 @@ static DWORD WINAPI Line(void*) {
         LeaveCriticalSection(&g_line);
     }
 }
+static decltype(&send) oSend;
+static int WSAAPI hSend(SOCKET s, const char* b, int len, int f) {
+    if (g) { InterlockedIncrement(&g->streamed); InterlockedExchangeAdd(&g->streamedBytes, len); }
+    return oSend(s, b, len, f);
+}
 static int WSAAPI hSendTo(SOCKET s, const char* b, int len, int f, const sockaddr* a, int n) {
+    if (g) { InterlockedIncrement(&g->packets); InterlockedExchangeAdd(&g->bytes, len); }
     if (!a || a->sa_family != AF_INET || n < (int)sizeof(sockaddr_in)) return oSendTo(s, b, len, f, a, n);
     sockaddr_in here = *(const sockaddr_in*)a;
     here.sin_addr.s_addr = 0x0100007F;
@@ -453,7 +460,7 @@ BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID) {
         InitializeCriticalSection(&g_line);
         CreateThread(nullptr, 0, Line, nullptr, 0, nullptr);
     }
-    if (!(oBind = Detour("bind", &hBind, "ws2_32.dll")) || !(oSendTo = Detour("sendto", &hSendTo, "ws2_32.dll"))) return FALSE;
+    if (!(oBind = Detour("bind", &hBind, "ws2_32.dll")) || !(oSendTo = Detour("sendto", &hSendTo, "ws2_32.dll")) || !(oSend = Detour("send", &hSend, "ws2_32.dll"))) return FALSE;
     if (GetEnvironmentVariableW(L"SWGBM_FIRST_START", nullptr, 0)) FirstStart();
     if (GetEnvironmentVariableW(L"SWGBM_AGENT", nullptr, 0)) return TRUE;
     wchar_t name[64];

@@ -82,7 +82,7 @@ class Match:
 
     def __enter__(self):
         try:
-            for p in self.both: p.answer()
+            self.pids = [p.answer() for p in self.both]
         except BaseException: self.__exit__(); raise
         return self
 
@@ -285,6 +285,13 @@ def turns(p, seconds):
     return 1000 * (b[0] - a[0]) / max(b[1] - a[1], .1)
 
 
+def pace(p, seconds):
+    """game time per second, without the factor of the speed setting. The original's is 1.11 with its shortest turns"""
+    at = "(lambda w: (time.perf_counter(), n.u(w + 0x10), struct.unpack('<f', n.read(w + 0x24, 4))[0]))(n.u(n.u(n.at) + 0x420))"
+    a = p(at); time.sleep(seconds); b = p(at)
+    return (b[1] - a[1]) / 1000 / (b[0] - a[0]) / b[2]
+
+
 def away():
     """a player is in another program for a while: the others don't wait. The original gets one step per
     timer message then, which made the turns of the second player here take 420 ms"""
@@ -300,17 +307,25 @@ def away():
         m.play(10); m.same(3)
 
 
-def fast(line=None, other=None):
-    """FastTurns, with the host only: orders are carried out sooner, soon after the start"""
+def fast(line=None, all_=False):
+    """FastTurns, against a player without the mod: orders are carried out sooner, soon after the start,
+    and the game runs as fast as the original, not faster"""
     plain = os.path.join(gamelib.ROOT, '..', '_wrappers', 'Game_cnc')
-    if os.path.exists(os.path.join(plain, 'ddraw.dll')): other = dict(wrapper=plain, wrapper_ini={'renderer': 'gdi'})      # without the mod
-    with Match(dict(ALL, Fixes__FastTurns=1), other or FEW, line=line) as m:
-        m.room(); m.start(); began = time.time(); time.sleep(8)
-        start = turns(m.b, 4); m.play(30); m.same(8 if line else 15); later = turns(m.b, 6)
-        print('  %.0f ms per turn after 8 s, later %.0f ms;' % (start, later), re.findall(r'turns of (\d+) ms from turn (\d+)', m.log(0)))
-        check('short turns', (start < 300 and later < 180) if not line else later < 1000, (start, later))
-        if line: print('  waited for the other player %d times' % m.log(0).count('waiting for'))
+    other = dict(wrapper=plain, wrapper_ini={'renderer': 'gdi'}) if not all_ and os.path.exists(os.path.join(plain, 'ddraw.dll')) else FEW
+    with Match(dict(ALL, Fixes__FastTurns=1), other, line=line) as m:
+        m.room(); m.start(); time.sleep(8)
+        start = turns(m.b, 4); m.play(30); m.same(8 if line else 15); later = turns(m.b, 6); speed = pace(m.a, 6)
+        print('  %.0f ms per turn after 8 s, later %.0f ms, pace %.2f;' % (start, later, speed), re.findall(r'turns of (\d+) ms \(', m.log(0)))
+        check('short turns', (start < 100 and later < (55 if all_ else 80)) if not line else later < 700, (start, later))
+        check('the pace of the original', (.95 if line else 1.05) < speed < 1.16, speed)
+        check('knows who has the mod', ('player 2 has this mod' in m.log(0)) == (other is FEW), m.log(0)[-900:])
+        if line: check('lost messages are noticed', 'from now on each is sent twice' in m.log(0), m.log(0)[-900:])
         else: check('nobody waited', 'waiting for' not in m.log(0), m.log(0)[-900:])
+
+
+def fastall():
+    """the same when everyone has the mod: turns that the original cannot make"""
+    fast(all_=True)
 
 
 def fastline():
@@ -349,7 +364,7 @@ def again():
         check('autosave works again when playing alone', re.search(r'^autosave \d', m.log(0), re.M), m.log(0)[-600:])
 
 
-SCENARIOS = {f.__name__: f for f in (settings, unmodded, versions, base, gungans, line, away, fast, fastline, difference, saved, vanished, again, ef)}
+SCENARIOS = {f.__name__: f for f in (settings, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, difference, saved, vanished, again, ef)}
 
 
 if __name__ == '__main__':

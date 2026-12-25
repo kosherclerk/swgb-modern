@@ -289,7 +289,7 @@
             <CheckBox Content="Write a log file (SWGBModern.log)" IsChecked="{Binding Log}"/>
             <TextBlock Classes="section" Text="MULTIPLAYER"/>
             <CheckBox Content="Orders take effect sooner (only the player who creates the game needs this)" IsChecked="{Binding FastTurns}"/>
-            <TextBlock Classes="hint" Text="On a good connection, an order takes about 0.2 seconds instead of 0.4, and the slow start of a multiplayer game is shorter. Expanding Fronts already has its own solution."/>
+            <TextBlock Classes="hint" Text="On a good connection, an order takes about 0.1 seconds instead of 0.4, and the slow start of a multiplayer game is shorter. Expanding Fronts already has its own solution."/>
             <TextBlock><Run Text="DirectPlay: "/><Run Text="{Binding DirectPlayText, Mode=OneWay}"/></TextBlock>
             <Button Content="Enable DirectPlay (requires administrator rights)" HorizontalAlignment="Left" Margin="0,8,0,0"
                     IsVisible="{Binding DirectPlayMissing}" Click="DirectPlay_Click"/>
