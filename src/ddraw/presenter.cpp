@@ -1,6 +1,7 @@
 #include "presenter.h"
 #include "patches.h"
 #include "ddraw_impl.h"
+#include "hook.h"
 #include "window.h"
 #include "capture.h"
 #include "zoom.h"
@@ -188,9 +189,16 @@ static void DumpFrameBMP(const Frame& f) {
     fclose(fp);
 }
 
+// Wine takes X11 as long as there is a DISPLAY. The launcher removes that for a game on Wayland.
+static bool OnXWayland() {
+    char s[64];
+    return WineVersion() && GetEnvironmentVariableA("DISPLAY", s, sizeof(s)) && GetEnvironmentVariableA("WAYLAND_DISPLAY", s, sizeof(s));
+}
+
 void Presenter::LoadOptions(PresentOptions& opt, int& maxFps) {
     opt.filter = ParseFilter(CfgStr("Display", "Filter", "nearest"));
     opt.vsync = CfgBool("Display", "VSync", true);
+    opt.whole = false;
     scaleMode_ = (LONG)ParseScale(CfgStr("Display", "ScaleMode", "aspect"));
     rendererName_ = CfgStr("Display", "Renderer", "auto");
     maxFps = CfgInt("Display", "MaxFPS", 0);
@@ -205,6 +213,14 @@ void Presenter::LoadOptions(PresentOptions& opt, int& maxFps) {
     // refresh rate of the monitor the window is on regardless.
     if (maxFps <= 0 && opt.vsync) maxFps = hz;
     Patches::SetDisplayRate(maxFps > 0 && (!opt.vsync || maxFps < hz) ? maxFps : hz);
+    // An X11 window on a Wayland desktop (XWayland) that waits for the screen gets about 58 pictures
+    // per second on a 75 Hz monitor, and 74 without the wait (measured with KDE, the other monitor
+    // at 60 Hz). The limiter keeps the pace there.
+    if (opt.vsync && hz > 62 && OnXWayland()) {
+        opt.vsync = false; opt.whole = true;
+        maxFps = std::min(maxFps, hz);
+        LOG("X11 on Wayland at %d Hz: the limiter keeps the pace, not the screen", hz);
+    }
 }
 
 DWORD WINAPI Presenter::ThreadMain(void* p) { ((Presenter*)p)->Run(); return 0; }

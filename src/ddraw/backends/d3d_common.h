@@ -104,8 +104,8 @@ struct DxgiSwap {
         w = cw; h = ch;
         return true;
     }
-    bool Present(bool vsync) {
-        UINT pf = (!vsync && tearing) ? DXGI_PRESENT_ALLOW_TEARING : 0;
+    bool Present(bool vsync, bool whole) {
+        UINT pf = (!vsync && tearing && !whole) ? DXGI_PRESENT_ALLOW_TEARING : 0;
         HRESULT hr = swap->Present(vsync ? 1 : 0, pf);
         waited = false;
         if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET) {
