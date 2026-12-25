@@ -764,9 +764,11 @@ void __cdecl AutoSaveTick(const uint8_t* game) {
     const auto recorder = net ? At<const uint8_t*>(net, 0x1614) : nullptr;
     if (recorder && *(const int*)(recorder + 4)) return;
     const uint32_t t = At<uint32_t>(w, 0x10), now = GetTickCount();
-    if (w != world || t < time) played = 0;                          // another battle
-    else if (t != time) played += std::min<uint32_t>(now - tick, 1000);  // not while it is paused or in a menu
-    world = w; time = t; tick = now;
+    // Time counts while the world's time moves, so not while it is paused or in a menu. It
+    // stands still between two of its steps too: at 20 fps only every third update moves it.
+    if (w != world || t < time) { played = 0; tick = now; }          // another battle
+    else if (t != time) { played += std::min<uint32_t>(now - tick, 1000); tick = now; }
+    world = w; time = t;
     if (played < g_autoSave.every) return;
     played = 0;
     *g_autoSave.number = AutoSaveNumber((const char*)options + 0xB3A) - 1;   // "savegame\"; the engine adds 1

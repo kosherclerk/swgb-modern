@@ -1,9 +1,10 @@
 """Autosave: writes its files in turn while a battle runs, not while it is
 paused, and the game can load them again without saving at once.
-usage: autosave.py [program]"""
+usage: autosave.py [program] [battlefield frame rate]"""
 import glob, sys
 from gamelib import *
 
+fps = int(sys.argv.pop()) if sys.argv[-1].isdigit() else 60
 exe = program()
 kind = 'ga2' if 'x2' in exe else 'ga1' if 'x1' in exe else 'gax'
 mask = os.path.join(GAME, 'SaveGame', 'Autosave *.' + kind)
@@ -15,7 +16,7 @@ def saves(s): return len(re.findall(r'autosave \d+, game time', s.log()))
 
 if glob.glob(mask): sys.exit('there are autosaves in the game folder already')
 try:
-    with Session(exe=exe, Fixes__AutoSaveMinutes=0.1, Fixes__AutoSaveFiles=2) as s:       # every 6 seconds
+    with Session(exe=exe, Fixes__AutoSaveMinutes=0.1, Fixes__AutoSaveFiles=2, Fixes__GameFPS=fps) as s:       # every 6 seconds
         if kind == 'gax':
             s.player(); s.menu(600, 172); time.sleep(1); s.menu(119, 566); s.wait_log(r'game (?!800x600)\d+x\d+ ->', 25)
         else: s.campaign()
