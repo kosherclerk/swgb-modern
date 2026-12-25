@@ -100,19 +100,41 @@ class Match:
             a('(s.menu(292, 413), time.sleep(1), s.menu(516, 453))')
             if a("n.wait('MP Setup Screen', 6)"): break
         else: raise RuntimeError('no game was created: ' + a('n.screen()'))
+        self.join()
+
+    def restore(self):
+        """the same with the saved network game, which both must have"""
+        a, b = self.both
+        for p in self.both: p("n.wait('Main Menu', 10)"); p('s.menu(292, 413)')
+        time.sleep(1.5); a('s.menu(682, 451)')
+        if not a("n.wait('Load Multiplayer Saved Game Screen', 5)"): raise RuntimeError('no saved network game: ' + a('n.screen()'))
+        time.sleep(.5); a('s.menu(300, 97)'); time.sleep(.4); a('s.menu(178, 569)')
+        if not a("n.wait('MP Setup Screen', 20)"): raise RuntimeError('it was not restored: ' + a('n.screen()'))
+        self.join()
+
+    def join(self):
+        b = self.b
         for _ in range(15):                                    # its list of games is filled every few seconds
             b('(s.menu(560, 236), s.menu(603, 403))')
             if b("n.wait('MP Setup Screen', 2)"): break
         else: raise RuntimeError('the game was not found: ' + b('n.screen()'))
         time.sleep(1.5)
 
-    def start(self, computers=1):
+    def start(self, computers=1, number=None):
+        """number (Battlegrounds.exe only): the start number of the map and of the random civilizations"""
         a, b = self.both
         for c in range(computers):                             # open -> computer
             a('s.menu(41, %d)' % (143 + 24 * c)); time.sleep(.5); a('s.menu(70, %d)' % (168 + 24 * c)); time.sleep(.4)
         a('s.menu(772, 269)'); time.sleep(.5); a('s.menu(620, 337)'); time.sleep(.4)      # speed: fast
+        self.begin(number)
+
+    def begin(self, number=None):
+        a, b = self.both
         for p in (b, a): p('s.menu(88, 517)')                  # ready
-        time.sleep(1.5); a('s.menu(118, 568)')
+        time.sleep(1.5)
+        if number is not None:                                 # mov esi,number for "take it from the game, or a random one"; the state of rand()
+            for p in self.both: p('(n.write(0x5C63E7, bytes([0xBE, %d, 0, 0, 0, 0xEB, 8, 0x90])), n.write(0x69C5E8, bytes([%d, 0, 0, 0])))' % (number, number))
+        a('s.menu(118, 568)')
         for p in self.both:
             if not p("n.wait('Game Screen', 40)"): raise RuntimeError('the battle did not start: ' + p('n.screen()'))
         for p in self.both: p('n.often()')
@@ -181,7 +203,23 @@ def versions():
 
 
 def base():
-    with Match(ALL, FEW, exe=('Battlegrounds.exe',) * 2) as m: m.room(); m.start(); m.play(28); m.same(7)
+    """the base game, also with FastTurns and a player who is away"""
+    with Match(dict(ALL, Fixes__FastTurns=1), FEW, exe=('Battlegrounds.exe',) * 2) as m:
+        m.room(); m.start(); m.play(20); m.b('Agent.away(True)'); time.sleep(1); ms = turns(m.a, 5); m.b('Agent.away(False)')
+        check('short turns, also while a player is away: %.0f ms' % ms, ms < 200)
+        if m.b('n.screen()') != 'Game Screen': m.b('key(0x1B)')
+        m.play(8); m.same(7)
+
+
+def gungans():
+    """A fault of the original game: a building's own ground was under it only on its owner's PC while the map was made.
+    Gungans have shallow water there, and on this map the map maker tries a fish on their command center, so without
+    src/ddraw/mapground.cpp the worlds differ from the first turn. Once with both players, once against one without the mod."""
+    other = os.path.join(gamelib.ROOT, '..', '_wrappers', 'Game_cnc')
+    for b in [FEW] + [dict(wrapper=other, wrapper_ini={'renderer': 'gdi'})] * os.path.exists(os.path.join(other, 'ddraw.dll')):
+        with Match(ALL, b, exe=('Battlegrounds.exe',) * 2) as m:
+            m.room(); m.start(number=4); m.play(8); m.same(2)
+            check('the own building got its ground after the map', 'then the ground under 1 of 1 own buildings' in m.log(0), m.log(0)[-600:])
 
 
 def ef():
@@ -197,6 +235,21 @@ def line():
     """a bad line: 150 to 225 ms each way, and 3 of 100 packets get lost"""
     with Match(ALL, FEW, line='150,3') as m:
         m.room(); m.start(); m.play(45); m.same(8)
+
+
+def saved():
+    """one player saves, which saves on both PCs; both leave, restore that game and play on"""
+    with Match(ALL) as m:
+        m.room(); m.start(); m.play(8); m.same(2)
+        m.a('key(0x79)'); time.sleep(1); m.a('click(%s)' % spot(1936, 980))
+        check('Save Game', m.a("n.wait('Multiplayer Save Game Screen', 5)"), m.a('n.screen()')); time.sleep(.5)
+        m.a("(text('NETZ'), time.sleep(.3), click(int(.222 * SW), int(.948 * SH)))"); at = m.a('n.state()')['time']; time.sleep(2)
+        check('saved on both PCs', len(glob.glob(os.path.join(HOME, '[12]', 'Game', 'SaveGame', 'Multi', 'netz.ms1'))) == 2)
+        m.play(5); m.same(1)
+        check('both players are back in the main menu', leave(m.a) and leave(m.b))
+        m.restore(); m.begin(); now = [p('n.state()')['time'] for p in m.both]
+        check('the battle goes on where it was saved', all(at - 1500 <= t < at + 9000 for t in now), (at, now))
+        m.play(15); m.same(4)
 
 
 def difference():
@@ -226,6 +279,45 @@ def vanished():
         for text in ('waiting for the other players at turn', 'player 2 changed from 2', 'went on after'): check('in the log: ' + text, text in log, log[-1500:])
 
 
+def turns(p, seconds):
+    """how long a turn takes, in ms"""
+    a = p("(time.time(), n.state()['turn'])"); time.sleep(seconds); b = p("(time.time(), n.state()['turn'])")
+    return 1000 * (b[0] - a[0]) / max(b[1] - a[1], .1)
+
+
+def away():
+    """a player is in another program for a while: the others don't wait. The original gets one step per
+    timer message then, which made the turns of the second player here take 420 ms"""
+    with Match(dict(ALL, Fixes__FastTurns=1), FEW) as m:
+        m.room(); m.start(0); m.play(16)
+        for i, (p, other) in enumerate((m.both, m.both[::-1])):
+            p('Agent.away(True)'); time.sleep(1); ms = turns(other, 6)
+            check('player %d is away and the battle goes on, %.0f ms per turn' % (i + 1, ms), ms < 200)
+            check('in the log', 'goes on while the player is in another program' in m.log(i), m.log(i)[-600:])
+            p('Agent.away(False)'); time.sleep(1)
+            if p('n.screen()') != 'Game Screen': p('key(0x1B)'); time.sleep(.5)
+            check('back in the battle', p('n.screen()') == 'Game Screen', p('n.screen()'))
+        m.play(10); m.same(3)
+
+
+def fast(line=None, other=None):
+    """FastTurns, with the host only: orders are carried out sooner, soon after the start"""
+    plain = os.path.join(gamelib.ROOT, '..', '_wrappers', 'Game_cnc')
+    if os.path.exists(os.path.join(plain, 'ddraw.dll')): other = dict(wrapper=plain, wrapper_ini={'renderer': 'gdi'})      # without the mod
+    with Match(dict(ALL, Fixes__FastTurns=1), other or FEW, line=line) as m:
+        m.room(); m.start(); began = time.time(); time.sleep(8)
+        start = turns(m.b, 4); m.play(30); m.same(8 if line else 15); later = turns(m.b, 6)
+        print('  %.0f ms per turn after 8 s, later %.0f ms;' % (start, later), re.findall(r'turns of (\d+) ms from turn (\d+)', m.log(0)))
+        check('short turns', (start < 300 and later < 180) if not line else later < 1000, (start, later))
+        if line: print('  waited for the other player %d times' % m.log(0).count('waiting for'))
+        else: check('nobody waited', 'waiting for' not in m.log(0), m.log(0)[-900:])
+
+
+def fastline():
+    """the same with a bad line, see line(): the turns get longer by themselves"""
+    fast('150,3')
+
+
 def leave(p):
     """from a battle to the main menu"""
     end, last = time.time() + 60, None
@@ -247,7 +339,7 @@ def again():
             m.room(); m.start(0); m.play(5); m.same(1)
             check('the mouse is locked to the game of both players', all(p("struct.unpack_from('<5i', Agent.memory, 12)")[4] for p in m.both))
             # the second time by switching to another program (WM_ACTIVATEAPP), which opens the menu as well
-            m.a('key(0x79)' if n == 1 else '(Agent.post(Agent.main(), 0x1C, 0, 0), time.sleep(.5), Agent.post(Agent.main(), 0x1C, 1, 0))')
+            m.a('key(0x79)' if n == 1 else '(Agent.away(True), time.sleep(.5), Agent.away(False))')
             time.sleep(1); at = m.b('n.state()')['turn']; time.sleep(4)
             check('the menu of one player does not stop the battle' + (', opened by switching away' if n == 2 else ''), m.a('n.screen()') == 'Game Screen / Menu Dialog' and m.b('n.state()')['turn'] > at + 2, (m.a('n.screen()'), at))
             check('both players are back in the main menu', leave(m.a) and leave(m.b))
@@ -257,7 +349,7 @@ def again():
         check('autosave works again when playing alone', re.search(r'^autosave \d', m.log(0), re.M), m.log(0)[-600:])
 
 
-SCENARIOS = {f.__name__: f for f in (settings, unmodded, versions, base, line, difference, vanished, again, ef)}
+SCENARIOS = {f.__name__: f for f in (settings, unmodded, versions, base, gungans, line, away, fast, fastline, difference, saved, vanished, again, ef)}
 
 
 if __name__ == '__main__':

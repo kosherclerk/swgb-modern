@@ -23,7 +23,7 @@ WNDPROC g_gameProc = nullptr;
 int g_gw = 800, g_gh = 600;
 // Zoom: the game runs larger than what is shown; window sizing, fonts and
 // mouse mapping work with the shown (display) size.
-bool Zoomed() { return Zoom::Splits(g_gw, g_gh); }
+bool Zoomed() { return Zoom::Crops(g_gw, g_gh); }
 int ShownW() { return Zoomed() ? Zoom::DisplayW() : g_gw; }
 int ShownH() { return Zoomed() ? Zoom::DisplayH() : g_gh; }
 bool g_windowed = false;

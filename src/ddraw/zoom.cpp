@@ -88,9 +88,10 @@ void Zoom::Init() {
 }
 
 bool Zoom::On() { return g_on; }
-static volatile LONG g_whole = 0;
-void Zoom::SetWhole(bool whole) { g_whole = whole; }
-bool Zoom::Splits(int w, int h) { return g_on && !g_whole && w == g_iw && h == g_ih; }
+static volatile Zoom::Picture g_picture = Zoom::Picture::Battle;
+void Zoom::SetPicture(Picture p) { g_picture = p; }
+bool Zoom::Splits(int w, int h) { return g_on && g_picture == Picture::Battle && w == g_iw && h == g_ih; }
+bool Zoom::Crops(int w, int h) { return g_on && g_picture != Picture::Whole && w == g_iw && h == g_ih; }
 int Zoom::DisplayW() { return g_dw; }
 int Zoom::DisplayH() { return g_dh; }
 int Zoom::InternalW() { return g_iw; }
@@ -189,6 +190,15 @@ void Zoom::BattlefieldSource(float& x, float& y, float& w, float& h) {
 void Zoom::Regions(const Viewport& vp, int frameW, int frameH, Filter filter, std::vector<Region>& out) {
     out.clear();
     if (!g_on || vp.w <= 0 || vp.h <= 0 || frameW <= 0 || frameH <= 0) return;
+    if (g_picture == Picture::Corner) {
+        Region page;
+        page.x = vp.x; page.y = vp.y; page.w = vp.w; page.h = vp.h;
+        page.u0 = page.v0 = 0;
+        page.u1 = (float)g_dw / frameW; page.v1 = (float)g_dh / frameH;
+        page.filter = filter;
+        out.push_back(page);
+        return;
+    }
     const float s = (float)vp.h / g_dh;
     const int split = vp.y + (int)((g_dh - g_panel) * s + 0.5f);
     float bx, by, bw, bh;
@@ -211,7 +221,7 @@ void Zoom::Regions(const Viewport& vp, int frameW, int frameH, Filter filter, st
 }
 
 void Zoom::GameToDisplay(float gx, float gy, float& dx, float& dy) {
-    if (!g_on) { dx = gx; dy = gy; return; }
+    if (!g_on || g_picture == Picture::Corner) { dx = gx; dy = gy; return; }
     if (gy >= g_bh) { dx = gx; dy = gy - g_bh + (g_dh - g_panel); return; }
     float x, y, w, h;
     BattlefieldSource(x, y, w, h);
@@ -222,6 +232,11 @@ void Zoom::GameToDisplay(float gx, float gy, float& dx, float& dy) {
 
 void Zoom::DisplayToGame(float dx, float dy, int& gx, int& gy) {
     if (!g_on) { gx = (int)dx; gy = (int)dy; return; }
+    if (g_picture == Picture::Corner) {   // 1:1; the edges for the scenario editor, which scrolls there
+        gx = dx >= g_dw - 1 ? g_iw - 1 : (int)dx;
+        gy = dy >= g_dh - 1 ? g_ih - 1 : (int)dy;
+        return;
+    }
     int bh = g_dh - g_panel;
     if (dy >= bh) {   // panel: 1:1, the screen's right and bottom edges are the game's edges
         gx = dx >= g_dw - 1 ? g_iw - 1 : (int)dx;

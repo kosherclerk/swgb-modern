@@ -146,6 +146,12 @@ class Agent:
         return cls.window
 
     @classmethod
+    def away(cls, yes):
+        """the player is in another program, or comes back"""
+        struct.pack_into('<i', cls.memory, 8, not yes)
+        cls.post(cls.main(), 0x1C, not yes, 0x5157)
+
+    @classmethod
     def post(cls, w, msg, wp, lp):
         user.PostMessageW(C.c_void_p(w), msg, C.c_void_p(wp & 0xFFFFFFFF), C.c_void_p(lp & 0xFFFFFFFF))
 

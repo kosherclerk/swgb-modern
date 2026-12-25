@@ -243,6 +243,7 @@ template <int N> struct Shield {     // 0: around the engine's window procedure,
     static WNDPROC next;
     static HWND of;
     static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
+        if (m == WM_ACTIVATEAPP && !w && l == 0x5157) return CallWindowProcA(next, h, m, w, l);       // the test switches away itself
         if ((m == WM_ACTIVATEAPP && !w) || (m == WM_ACTIVATE && LOWORD(w) == WA_INACTIVE) || (m == WM_KILLFOCUS && !g_ours)) return 0;
         if (m == WM_NCACTIVATE && !w) return TRUE;
         // the test's own mouse messages carry this bit, the others are left out

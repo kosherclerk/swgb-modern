@@ -19,7 +19,7 @@ def messages_over(s):
     start = next(int(re.match(r'\[\s*(\d+)\]', l).group(1)) for l in s.log().splitlines() if 'screen: Game Screen' in l)
     def age(): return (C.windll.kernel32.GetTickCount() - start) / 1000
     paused, changes = age(), []
-    if paused > 3:
+    if paused > 3 or WINE:                                     # Wine starts battles slower
         last, since, end = None, age(), time.time() + 40
         while age() - since < 8.5 and time.time() < end:
             p = grab(0, 0, SW // 2, int(300 * K)).data

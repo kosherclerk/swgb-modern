@@ -8,6 +8,8 @@
 #include "resources.h"
 #include "effects.h"
 #include "netlog.h"
+#include "mapground.h"
+#include "netturn.h"
 #include <vector>
 #include <span>
 #include <functional>
@@ -86,12 +88,15 @@ struct ExeLayout {
     uintptr_t techTree;                    // technology tree: first "cmp height,768"
     uintptr_t textPanel, textPanelBack;    // text panel: draw(), and the part of it that draws the background
     uintptr_t mapView;                     // table of the virtual functions of a battle's map view
+    uintptr_t groundRule, mapMaker, seen;  // see mapground.cpp
+    uintptr_t panelSetup;                  // size and place of a screen or dialog
+    uintptr_t loop, turnLength;            // see netturn.cpp
     uint32_t layoutTableId;                // "Resolution Specific Rects" table
     std::vector<ImmSite> sites;            // 1280x1024 mode identification
 };
 
 const ExeLayout kCloneCampaigns = {
-    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x6a3684, 0x5efa13, 0x463922, 0x4d2a40, 0x4d2b40, 0x6691a4, 53290,
+    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x6a3684, 0x5efa13, 0x463922, 0x4d2a40, 0x4d2b40, 0x6691a4, 0x557c10, 0x5c9df0, 0x615430, 0x4b7970, 0x425e93, 0x448010, 53290,
     {
         {0x45a364, 0x500, 'W'},                          // in-game mode select from config
         {0x45acb9, 0x500, 'W'}, {0x45acbe, 0x400, 'H'},  // options screen apply
@@ -105,7 +110,7 @@ const ExeLayout kCloneCampaigns = {
     }};
 
 const ExeLayout kBaseGame = {
-    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x6a0fd4, 0x5ebcb3, 0x462ef2, 0x4d2540, 0x4d2640, 0x6660c8, 50006,
+    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x6a0fd4, 0x5ebcb3, 0x462ef2, 0x4d2540, 0x4d2640, 0x6660c8, 0x555cf0, 0x5c63b0, 0x611790, 0x4b7450, 0x425603, 0x4476e0, 50006,
     {
         {0x459a04, 0x500, 'W'},
         {0x45a359, 0x500, 'W'}, {0x45a35e, 0x400, 'H'},
@@ -523,11 +528,13 @@ bool ViewPlace(const uint8_t* view, RECT& all, RECT& now, RECT& need) {
     return now.left >= 0 && now.top >= 0 && now.left + now.right == all.right && now.top + now.bottom == all.bottom;
 }
 
-void PlaceView(uint8_t* view) {
+// True: the view has another place now.
+bool PlaceView(uint8_t* view) {
     RECT all, now, need;
-    if (!ViewPlace(view, all, now, need)) return;
+    if (!ViewPlace(view, all, now, need)) return false;
     g_wholeDrawn = EqualRect(&need, &all);   // each time: a new battle starts with a new view
-    if (!EqualRect(&now, &need)) {
+    const bool moved = !EqualRect(&now, &need);
+    if (moved) {
         if (!g_wholeDrawn) Zoom::Drawn(need);
         const auto place = At<PlaceFn>(*(uint8_t**)view, 0x0C);
         place(view, nullptr, need.left, need.top, need.right - need.left, need.bottom - need.top);
@@ -537,8 +544,8 @@ void PlaceView(uint8_t* view) {
     }
     const auto area = At<const uint8_t*>(view, 0x20);
     DDSurface* target = area ? At<DDSurface*>(area, 0x3C) : nullptr;
-    if (!target || EqualRect(&now, &all)) return;
-    TextOverlay::Wipe(target, all, now);
+    if (target && !EqualRect(&now, &all)) TextOverlay::Wipe(target, all, now);
+    return moved;
 }
 
 // Expanding Fronts at its own resolution: how large the picture and the battlefield
@@ -558,9 +565,17 @@ void LearnSize(const uint8_t* view) {
 void __fastcall ViewDrawHook(uint8_t* view, void* edx) {
     g_view = view;
     if (Zoom::Waiting()) LearnSize(view);
-    if (Zoom::On()) PlaceView(view);
+    const bool moved = Zoom::On() && PlaceView(view);
     ClearObjects(view);
+    // After drawing, the view looks for the object under the mouse in the list of the
+    // last picture (+358h): +35Ch found, +360h which one, +36Ch its hint. When the view
+    // has just moved, the places in that list are wrong. It finds nothing, and the game
+    // hides the hint at the bottom left and shows it again only 1/8 s after that. So
+    // what was there before stays for this one picture.
+    int under[2], hint;
+    memcpy(under, view + 0x35C, sizeof(under)); memcpy(&hint, view + 0x36C, sizeof(hint));
     g_viewDraw(view, edx);
+    if (moved) { memcpy(view + 0x35C, under, sizeof(under)); memcpy(view + 0x36C, &hint, sizeof(hint)); }
 }
 
 void* __fastcall ViewDeleteHook(uint8_t* view, void* edx, int flags) {
@@ -623,6 +638,50 @@ void ApplyScreens(const ExeLayout& L) {
 // for tools/test (camera.csv: ms, x, y).
 bool g_trace = false;
 
+// Save Game during a battle, and the pages of the scenario editor. With zoom the game's
+// picture is larger than the display, and these screens fill all of it: their layout, made
+// for 800x600, is stretched, but the texts keep their size, so they were tiny on the
+// display. Here such a screen gets the display's size instead, in the top left corner, and
+// only that corner is shown (Zoom::Picture::Corner). A question over it, which the engine
+// puts in the middle of the whole picture, goes to the middle of that corner.
+//   setup(area, parent, art file, art number, mode, x, y, w, h, flag); area +18h, +1Ch: its size
+//   mode 1: as large as the area; 0: at x, y (-1: in the middle) with w, h
+//   panel +14h, +18h: its size
+constexpr int kPageArt = 50030;      // the background all of these have, and no other screen of a battle
+typedef int(__fastcall* SetupFn)(uint8_t* panel, void* edx, const uint8_t* area, uint8_t* parent, const char* art, int number, int mode, int x, int y, int w, int h, int flag);
+SetupFn g_panelSetup = nullptr;
+
+// Is the screen on top such a page?
+bool IsPage() {
+    const uint8_t* screen = g_panelSetup && g_panels ? At<const uint8_t*>(g_panels, 0x10) : nullptr;
+    return screen && At<int>(screen, 0x14) == Zoom::DisplayW() && At<int>(screen, 0x18) == Zoom::DisplayH();
+}
+
+int __fastcall PanelSetupHook(uint8_t* panel, void* edx, const uint8_t* area, uint8_t* parent, const char* art, int number, int mode, int x, int y, int w, int h, int flag) {
+    const int W = Zoom::InternalW(), H = Zoom::InternalH(), dw = Zoom::DisplayW(), dh = Zoom::DisplayH();
+    if (area && At<int>(area, 0x18) == W && At<int>(area, 0x1C) == H) {
+        const char* name = At<const char*>(panel, 0x1C);
+        if (mode == 1 && !parent && (number == kPageArt || (name && strcmp(name, "Scenario Editor Screen") == 0))) {
+            Resources::PageSize(dw, dh);
+            const int ok = g_panelSetup(panel, edx, area, parent, art, number, 0, 0, 0, dw, dh, flag);
+            Resources::PageSize(0, 0);
+            return ok;
+        }
+        if (mode == 0 && w > 0 && h > 0 && IsPage()) {
+            if (x == -1 || abs(x - (W - w) / 2) <= 2) x = (dw - w) / 2;
+            if (y == -1 || abs(y - (H - h) / 2) <= 2) y = (dh - h) / 2;
+        }
+    }
+    return g_panelSetup(panel, edx, area, parent, art, number, mode, x, y, w, h, flag);
+}
+
+void ApplyPages(const ExeLayout& L) {
+    if (!Zoom::On() || (Zoom::InternalW() == Zoom::DisplayW() && Zoom::InternalH() == Zoom::DisplayH())) return;
+    static const uint8_t prologue[] = {0x81, 0xEC, 0xD0, 0x0C, 0x00, 0x00};      // sub esp,0CD0h
+    g_panelSetup = (SetupFn)HookFunction(L.panelSetup, prologue, sizeof(prologue), (void*)&PanelSetupHook);
+    LOG("full-screen pages with zoom: %s", g_panelSetup ? "at the display's size" : "not found");
+}
+
 // Widescreen, zoom and what depends on the size of the game's picture.
 void ApplyScreenSize(const ExeLayout& L) {
     Zoom::Init();
@@ -659,6 +718,7 @@ void ApplyScreenSize(const ExeLayout& L) {
     int ok = 0;
     for (auto& site : L.sites) ok += PatchImm(site.at, site.oldv, site.kind == 'W' ? W : H);
     ApplyTechTree(L, H);
+    ApplyPages(L);
     ApplyTooltip(L);
     LOG("widescreen: %d/%d immediate sites patched for %dx%d", ok, (int)L.sites.size(), W, H);
 }
@@ -706,9 +766,11 @@ void __cdecl AutoSaveTick(const uint8_t* game) {
     const auto recorder = net ? At<const uint8_t*>(net, 0x1614) : nullptr;
     if (recorder && *(const int*)(recorder + 4)) return;
     const uint32_t t = At<uint32_t>(w, 0x10), now = GetTickCount();
-    if (w != world || t < time) played = 0;                          // another battle
-    else if (t != time) played += std::min<uint32_t>(now - tick, 1000);  // not while it is paused or in a menu
-    world = w; time = t; tick = now;
+    // Time counts while the world's time moves, so not while it is paused or in a menu. It
+    // stands still between two of its steps too: at 20 fps only every third update moves it.
+    if (w != world || t < time) { played = 0; tick = now; }          // another battle
+    else if (t != time) { played += std::min<uint32_t>(now - tick, 1000); tick = now; }
+    world = w; time = t;
     if (played < g_autoSave.every) return;
     played = 0;
     *g_autoSave.number = AutoSaveNumber((const char*)options + 0xB3A) - 1;   // "savegame\"; the engine adds 1
@@ -761,6 +823,8 @@ void ApplyEngine(const ExeLayout& L) {
     ApplyScreens(L);
     ApplyMapView(L);
     ApplyAutoSave(L);
+    MapGround::Apply(L.game, L.groundRule, L.mapMaker, L.seen);
+    NetTurn::Apply(L.loop, L.turnLength);
     g_trace = CfgBool("Debug", "CameraTrace", false);
     Effects::InstallEngineHooks(L.blitter, L.blitState);
     ApplyScreenSize(L);
@@ -779,6 +843,7 @@ void ApplyExpandingFronts(const ExeLayout& L) {
     WatchScreens(L);
     ApplyMapView(L);
     ApplyAutoSave(L);
+    MapGround::Apply(L.game, L.groundRule, L.mapMaker, L.seen);   // EF has its own netturn.cpp: turns from 34 ms, and it goes on in the background
     Effects::InstallEngineHooks(L.blitter, L.blitState);
     if (!own) { ApplyScreenSize(L); return; }
     Zoom::Wait();
@@ -834,8 +899,9 @@ void TrackScreen() {
     LOG("screen: %s%s%s", last, *dialog ? " / " : "", lastDialog);
     g_loadingScreen = strcmp(name, "Status Screen") == 0;
     Zoom::SetMenu(!OnBattlefield(), strcmp(lastDialog, "Send Quick Message Dialog") == 0);
-    // Save Game, the technology tree, loading and others fill the picture: no battlefield to cut out
-    Zoom::SetWhole(strcmp(name, "Game Screen") != 0 && strcmp(name, "Scenario Editor Screen") != 0);
+    // The technology tree, loading and others fill the picture: no battlefield to cut out
+    const bool battle = strcmp(name, "Game Screen") == 0 || strcmp(name, "Scenario Editor Screen") == 0;
+    Zoom::SetPicture(IsPage() ? Zoom::Picture::Corner : battle ? Zoom::Picture::Battle : Zoom::Picture::Whole);
     Window::PlaceLines();
 }
 } // namespace Patches

@@ -38,6 +38,7 @@ Changes to the filter, scaling, window mode, VSync and frame rate limit apply as
 | `SmoothScroll` | `1` | Scroll smoothly every frame instead of jumping half a tile at a time |
 | `ScrollSpeedPct` | `80` | Scroll speed with `SmoothScroll`, as a percentage of the in-game setting |
 | `PauseOnFocusLoss` | `1` | Open the game menu when you switch to another program. This pauses single-player games. |
+| `FastTurns` | `0` | Multiplayer: orders take effect after about 0.2 seconds instead of 0.4, and the slow start of a game is shorter. Only the player who creates the game needs it. Slow connections still get longer turns. Not used in Expanding Fronts, which has its own solution. |
 | `AutoSaveMinutes` | `0` | Save single-player games every so many minutes of play, as *Autosave 1*, *Autosave 2* and so on. `0` turns it off. |
 | `AutoSaveFiles` | `5` | How many autosaves to keep. The oldest one is replaced. |
 | `SaveBackups` | `5` | When you save over an existing game, keep this many older versions of it in `SWGBModern\save backups`. To get one back, use *Restore a saved game...* on the Fixes tab. `0` turns it off. |
@@ -81,7 +82,7 @@ Changes to the filter, scaling, window mode, VSync and frame rate limit apply as
 
 **A large interface with a detailed battlefield.** On a 4K monitor, set `GameWidth` and `GameHeight` to 1920 × 1080 and set `MaxOut` and `Start` to `50`. The interface is twice as large as at 3840 × 2160, but the battlefield shows just as much detail. In the launcher, this is *Scale only the interface and show more of the map* on the Display tab.
 
-Zoom only works while you play. When you open a menu or a window such as the objectives, the view goes to 100% and the wheel and keys do nothing. Your zoom comes back when you close it. While you type a chat message, the view stays as it is.
+Zoom only works while you play. When you open a menu or a window such as the objectives, the view goes to 100% and the wheel and keys do nothing. Your zoom comes back when you close it. While you type a chat message, the view stays as it is. Save Game and the scenario editor look the same as without zoom.
 
 ## [Video]
 

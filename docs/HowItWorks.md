@@ -29,11 +29,19 @@ All patches are applied **in memory**. The mod checks the original bytes first a
 
 **Zoom keys.** They move the zoom in the same steps as the wheel and only while you play, not in menus or while you type a message.
 
+**Full screens with zoom on.** To zoom out, the game has to draw a picture larger than your screen. Save Game and the scenario editor would fill all of it, with tiny text or with buttons outside the part you see. The mod gives them the size of your screen instead (`0x4b7970` in Clone Campaigns sets the size of every screen) and shows only that corner of the picture.
+
 ## Multiplayer
 
 In a multiplayer game, every PC runs the same simulation, so the mod must not change it. The faster update rate set by `GameFPS` only applies in single player. In network games, the engine's communication layer controls each step, and the 50 ms limit that the mod changes is never reached (`0x61e906` in Clone Campaigns).
 
 The PCs only send each other orders. To notice differences, the engine regularly compares sums over the world of each player and ends the game when they don't match. The mod reads those sums and writes the result to its log, but never changes them. Autosave stays off in network games.
+
+**Delay.** A multiplayer game runs in turns, and an order is carried out two turns later. The host decides how long a turn is and tells the others. The original never goes below 270 ms, however good the connection is, and starts each game with 900 ms for about 16 seconds. With `FastTurns`, the host goes down to 120 ms and gets there sooner (`0x447fc0` in Clone Campaigns). It still watches how long the players wait for each other, and makes the turns longer for a slow connection. The other players don't need the mod.
+
+**Switching away.** In the original, the game of a player who switches to another program only gets a few steps per second, and everyone else may have to wait for it. The mod keeps a multiplayer game running at full speed in the background (`0x425e93`).
+
+**Gungans.** The original game has a fault that could make the worlds differ from the first second. While a random map is being made, each PC puts the finished ground under its own player's buildings only. For Gungans that is shallow water, so one PC could put a fish on the command center where the others couldn't. The mod waits with that ground until the map is ready (`0x557c10` and `0x5c9df0` in Clone Campaigns). The map is then the one that all the other PCs make anyway, so it also works when the others don't have the mod. A Gungan player without the mod can still cause the fault.
 
 The launcher's *Multiplayer check* turns the program and the data files that affect the simulation into a short code. Two players can compare their codes to see which files are different. Nothing is sent over the network.
 

@@ -967,7 +967,8 @@ bool TextOverlay::Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, i
         y0 = y1 = 0; any = false;
         return had;
     }
-    const int dispW = zoomed ? Zoom::DisplayW() : frameW, dispH = zoomed ? Zoom::DisplayH() : frameH;
+    const bool crops = Zoom::Crops(frameW, frameH);
+    const int dispW = crops ? Zoom::DisplayW() : frameW, dispH = crops ? Zoom::DisplayH() : frameH;
     const float kx = (float)cw / dispW, ky = (float)ch / dispH;
     double since = zoomed ? Now() - Zoom::LastChange() : 99;
     const float labelA = zoomed && since < 1.5 ? 1.0f : since < 2.0 ? (float)(1.0 - (since - 1.5) / 0.5) : 0.0f;
