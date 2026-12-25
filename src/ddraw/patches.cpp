@@ -131,9 +131,10 @@ const ExeLayout kBaseGame = {
 //  - the game screen redraws its main view at most every 100 ms and the
 //    minimap every 333 ms;
 //  - the 50 ms WM_TIMER that drives redraws (shortened in window.cpp).
-// Only the main view goes above 60 per second (see SetDisplayRate): more world
-// updates would cost time and show nothing new, as units move slowly.
+// Both follow the monitor, see SetDisplayRate. Only the main view goes above 100 per
+// second: more world updates would cost time and show nothing new, as units move slowly.
 uint32_t* g_viewInterval = nullptr;    // the engine's own number, in its code
+uint8_t* g_worldStep = nullptr;        // the same for the world update
 void ApplyFrameRate(const ExeLayout& L) {
     int fps = CfgInt("Fixes", "GameFPS", 60);
     if (fps <= 20 || fps > 240) return;
@@ -148,6 +149,7 @@ void ApplyFrameRate(const ExeLayout& L) {
     if (PatchCheck(L.worldStep, cmp50, sizeof(cmp50))) {
         uint8_t step = (uint8_t)world;
         c = PatchBytes((void*)(L.worldStep + 2), &step, 1);
+        if (c) g_worldStep = (uint8_t*)(L.worldStep + 2);
     }
     LOG("frame rate: world update 50 -> %u ms (%s), main view redraw 100 -> %u ms (%s), minimap 333 -> %u ms (%s)",
         world, c ? "ok" : "skipped", view, a ? "ok" : "skipped", map, b ? "ok" : "skipped");
@@ -857,6 +859,9 @@ namespace Patches {
 // them, or for every second, third... one, so that all are shown equally long:
 // [Fixes] GameFPS=60 gives 60 at 60, 120 and 240 Hz, 72 at 144 Hz; 165 gives
 // the monitor's rate up to 165 Hz and 120 at 240 Hz.
+// The world moves for each of these pictures too, or for every second one above 100. With
+// a fixed 16 ms, a picture every 13.3 ms (75 Hz) or 13.9 ms (144 Hz) came too early for a
+// step each second time: only 38 of 75 pictures showed something new.
 void SetDisplayRate(int hz) {
     const int fps = CfgInt("Fixes", "GameFPS", 60);
     if (!g_viewInterval || hz < 30 || fps <= 20 || fps > 240) return;
@@ -867,7 +872,11 @@ void SetDisplayRate(int hz) {
     if (period == g_framePeriod && ms == *g_viewInterval) return;
     g_framePeriod = period;
     PatchBytes(g_viewInterval, &ms, 4);
-    LOG("frame rate: %.0f per second at %d Hz", 1000 / period, hz);
+    float step = period;
+    while (step < 9.5f) step += period;
+    const uint8_t least = (uint8_t)(ceilf(step) - 1);              // the engine counts whole ms
+    if (g_worldStep) PatchBytes(g_worldStep, &least, 1);
+    LOG("frame rate: %.0f per second at %d Hz, a world step for %.0f", 1000 / period, hz, 1000 / step);
 }
 void Apply(GameExe exe) {
     if (exe != GameExe::Unknown) { KnowProcessorSpeed(); SkipStartMusic(); }

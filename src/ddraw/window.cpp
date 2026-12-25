@@ -93,7 +93,8 @@ HFONT ScaledFont(HFONT f) {
     for (char* c = lf.lfFaceName + strlen(lf.lfFaceName); c < lf.lfFaceName + LF_FACESIZE; c++) *c = 0;   // compared as bytes
     lf.lfHeight = (LONG)((int64_t)lf.lfHeight * s1000 / 1000);
     lf.lfWidth = (LONG)((int64_t)lf.lfWidth * s1000 / 1000);
-    lf.lfQuality = CLEARTYPE_QUALITY;
+    // Wine on X11 gives ClearType strong coloured edges, unlike all other text of the game
+    lf.lfQuality = InputLine::Drawn() ? ANTIALIASED_QUALITY : CLEARTYPE_QUALITY;
     for (const Entry& e : cache) if (!memcmp(&e.src, &lf, sizeof(lf))) return e.dst;
     HFONT d = CreateFontIndirectA(&lf);
     if (!d) return f;
