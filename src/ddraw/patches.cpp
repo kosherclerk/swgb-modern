@@ -91,12 +91,13 @@ struct ExeLayout {
     uintptr_t groundRule, mapMaker, seen;  // see mapground.cpp
     uintptr_t panelSetup;                  // size and place of a screen or dialog
     uintptr_t loop, turnCalc, turnEnd;     // see netturn.cpp
+    uintptr_t panelSet;                    // choice of the bottom panel's picture: "cmp width,1600"
     uint32_t layoutTableId;                // "Resolution Specific Rects" table
     std::vector<ImmSite> sites;            // 1280x1024 mode identification
 };
 
 const ExeLayout kCloneCampaigns = {
-    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x6a3684, 0x5efa13, 0x463922, 0x4d2a40, 0x4d2b40, 0x6691a4, 0x557c10, 0x5c9df0, 0x615430, 0x4b7970, 0x425e93, 0x447fc0, 0x432e50, 53290,
+    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x6a3684, 0x5efa13, 0x463922, 0x4d2a40, 0x4d2b40, 0x6691a4, 0x557c10, 0x5c9df0, 0x615430, 0x4b7970, 0x425e93, 0x447fc0, 0x432e50, 0x4fdaf1, 53290,
     {
         {0x45a364, 0x500, 'W'},                          // in-game mode select from config
         {0x45acb9, 0x500, 'W'}, {0x45acbe, 0x400, 'H'},  // options screen apply
@@ -110,7 +111,7 @@ const ExeLayout kCloneCampaigns = {
     }};
 
 const ExeLayout kBaseGame = {
-    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x6a0fd4, 0x5ebcb3, 0x462ef2, 0x4d2540, 0x4d2640, 0x6660c8, 0x555cf0, 0x5c63b0, 0x611790, 0x4b7450, 0x425603, 0x447690, 0x4325b0, 50006,
+    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x6a0fd4, 0x5ebcb3, 0x462ef2, 0x4d2540, 0x4d2640, 0x6660c8, 0x555cf0, 0x5c63b0, 0x611790, 0x4b7450, 0x425603, 0x447690, 0x4325b0, 0x4fc67e, 50006,
     {
         {0x459a04, 0x500, 'W'},
         {0x45a359, 0x500, 'W'}, {0x45a35e, 0x400, 'H'},
@@ -684,6 +685,17 @@ void ApplyPages(const ExeLayout& L) {
     LOG("full-screen pages with zoom: %s", g_panelSetup ? "at the display's size" : "not found");
 }
 
+// The picture of the bottom panel in a battle. From 1280x1024 on its number is 51140 + the
+// player's civilization, and the resource hook widens it. From 1600x1200 on (large screens
+// and zoom) the engine takes 51150 + the civilization's set of art instead: pictures that
+// the original does not have, and numbers that Expanding Fronts uses for civilizations 11 to
+// 15 of the first kind. So the first kind is taken at every size.
+void ApplyPanelSet(const ExeLayout& L) {
+    static const uint8_t code[] = {0x3D, 0x40, 0x06, 0x00, 0x00, 0x7C, 0x27};    // cmp eax,640h; jl to the 1280 kind
+    static const uint8_t jmp = 0xEB;
+    if (!PatchCheck(L.panelSet, code, sizeof(code)) || !PatchBytes((void*)(L.panelSet + 5), &jmp, 1)) LOG("panel pictures: not found");
+}
+
 // Widescreen, zoom and what depends on the size of the game's picture.
 void ApplyScreenSize(const ExeLayout& L) {
     Zoom::Init();
@@ -719,6 +731,7 @@ void ApplyScreenSize(const ExeLayout& L) {
     Detour(L.enterGameRes, {0x8B, 0x41, 0x24, 0x8B, 0x11}, e, "widescreen: enter game resolution");
     int ok = 0;
     for (auto& site : L.sites) ok += PatchImm(site.at, site.oldv, site.kind == 'W' ? W : H);
+    ApplyPanelSet(L);
     ApplyTechTree(L, H);
     ApplyPages(L);
     ApplyTooltip(L);

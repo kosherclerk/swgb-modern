@@ -40,7 +40,7 @@ offline = [('text layer, screens like the game', script('textlayer.sh', 500, 2, 
            ('mod manager', ['dotnet', 'run', '--project', os.path.join(here, 'mods')])]
 # no game either, but only when a part of the DLLs is tested: small windows, and all cores for half a minute
 nogame = [('random calls with sanitizers', script('sanitize.sh')), ('Vulkan validation', script('vkcheck.sh'))]
-ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', game('camera.py', 1)), ('camera, 120 Hz', game('camera.py', 1, 'auto', 120)), ('camera, 120 Hz option at 60 Hz', game('camera.py', 1, 'auto', 60)), ('screens at 75 and 144 Hz', game('rate.py')), ('zoom', game('zoom.py', 0)), ('zoom with HD text', game('zoom.py', 1)), ('battle that starts zoomed out', game('zoomstart.py')), ('zoom keys', game('zoomkeys.py')), ('zoom keys, base game', game('zoomkeys.py', 'Battlegrounds.exe')),
+ingame = [('panels of all civilizations, Clone Campaigns', game('panels.py', 'battlegrounds_x1.exe')), ('panels of all civilizations, base game', game('panels.py', 'Battlegrounds.exe')), ('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', game('camera.py', 1)), ('camera, 120 Hz', game('camera.py', 1, 'auto', 120)), ('camera, 120 Hz option at 60 Hz', game('camera.py', 1, 'auto', 60)), ('screens at 75 and 144 Hz', game('rate.py')), ('zoom', game('zoom.py', 0)), ('zoom with HD text', game('zoom.py', 1)), ('battle that starts zoomed out', game('zoomstart.py')), ('zoom keys', game('zoomkeys.py')), ('zoom keys, base game', game('zoomkeys.py', 'Battlegrounds.exe')),
           ('only the visible part is drawn', game('zoomview.py', 1)), ('only the visible part is drawn, base game', game('zoomview.py', 'Battlegrounds.exe', 0)), ('hint while zoomed', game('hint.py')), ('hint while zoomed, base game', game('hint.py', 'Battlegrounds.exe', 0)),
           ('smooth fog while scrolling', game('fog.py')), ('smooth fog while scrolling, base game', game('fog.py', 'Battlegrounds.exe')), ('HD text: databank, cards, scores', game('hdtext.py')), ('zoom and menus', game('dialog.py')),
           ('tooltip while zoomed', game('tooltip.py')), ('tooltip while zoomed, base game', game('tooltip.py', 'Battlegrounds.exe', 0)),
@@ -69,14 +69,14 @@ eftests = [('Expanding Fronts: ' + n, game(*a)) for n, a in (
     ('only the visible part is drawn', ('zoomview.py', ef, 1)), ('hint while zoomed', ('hint.py', ef)),
     ('tooltip while zoomed', ('tooltip.py', ef)), ('technology tree', ('techtree.py', ef, 1)), ('HD text', ('hdtext.py', ef)),
     ('4 GB option', ('fourgb.py', ef)), ('names and chat while typing', ('inputline.py', ef)), ('Save Game with zoom', ('savezoom.py', ef, 1)), ('network game', ('multiplayer.py', 'ef')),
-    ('focus and screens', ('screens.py', ef, 1)), ('mouse lock', ('mouse.py', ef)), ('menus without freezes', ('menus.py', ef)), ('autosave', ('autosave.py', ef)), ('first start without a wait', ('start.py', ef)))]
+    ('focus and screens', ('screens.py', ef, 1)), ('the panels of all civilizations', ('panels.py', ef)), ('mouse lock', ('mouse.py', ef)), ('menus without freezes', ('menus.py', ef)), ('autosave', ('autosave.py', ef)), ('first start without a wait', ('start.py', ef)))]
 everything = offline + nogame + ingame + eftests
 
 # which tests a source file needs (the first that fits); a file not listed here needs all of them
 NEEDS = [(r'ddraw/inputline', 'inputline'), (r'src/launcher/Core/(Installer|CdMusic|GameStart)', 'versions fourgb'), (r'SaveBackups|ddraw/savebackup', 'savebackup autosave'), (r'src/launcher/Lang|tools/(check_lang|cstext)', ''), (r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/(launcher\.ps1|userdotnet|linux\.sh|wine|onwine|mods/)', ''),
          (r'ddraw/text(layer|overlay)', 'hdtext zoom zoomview savezoom dialog tooltip techtree'), (r'ddraw/effects', 'fog camera'),
-         (r'ddraw/zoom', 'zoom zoomkeys efzoom zoomstart zoomview hint savezoom dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'techtree tooltip savebackup savezoom'),
-         (r'ddraw/patches', 'inputline camera rate fog zoom zoomview hint savezoom dialog tooltip techtree screens mouse autosave start menus multiplayer'), (r'ddraw/netlog', 'multiplayer autosave mouse'), (r'ddraw/(mapground|netturn)', 'multiplayer'), (r'test/(peer|netstate)\.py', 'multiplayer'),
+         (r'ddraw/zoom', 'zoom zoomkeys efzoom zoomstart zoomview hint savezoom dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'panels techtree tooltip savebackup savezoom'),
+         (r'ddraw/patches', 'panels inputline camera rate fog zoom zoomview hint savezoom dialog tooltip techtree screens mouse autosave start menus multiplayer'), (r'ddraw/netlog', 'multiplayer autosave mouse'), (r'ddraw/(mapground|netturn)', 'multiplayer'), (r'test/(peer|netstate)\.py', 'multiplayer'),
          (r'ddraw/(presenter|backends/)|shaders', 'vkcheck partial renderers safestart inputline'), (r'ddraw/window', 'keys zoomkeys mouse screens behind window dialog inputline savezoom'),
          (r'ddraw/(audiofix|netfix)|src/dsound/', 'sanitize menus versions multiplayer'), (r'ddraw/video', 'window'),
          (r'ddraw/(capture|diag|crash)', 'sanitize renderers'), (r'ddraw/dllmain', 'versions menus start autosave sanitize')]
