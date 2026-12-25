@@ -106,13 +106,17 @@ class Match:
         else: raise RuntimeError('the game was not found: ' + b('n.screen()'))
         time.sleep(1.5)
 
-    def start(self, computers=1):
+    def start(self, computers=1, number=None):
+        """number (Battlegrounds.exe only): the start number of the map and of the random civilizations"""
         a, b = self.both
         for c in range(computers):                             # open -> computer
             a('s.menu(41, %d)' % (143 + 24 * c)); time.sleep(.5); a('s.menu(70, %d)' % (168 + 24 * c)); time.sleep(.4)
         a('s.menu(772, 269)'); time.sleep(.5); a('s.menu(620, 337)'); time.sleep(.4)      # speed: fast
         for p in (b, a): p('s.menu(88, 517)')                  # ready
-        time.sleep(1.5); a('s.menu(118, 568)')
+        time.sleep(1.5)
+        if number is not None:                                 # mov esi,number for "take it from the game, or a random one"; the state of rand()
+            for p in self.both: p('(n.write(0x5C63E7, bytes([0xBE, %d, 0, 0, 0, 0xEB, 8, 0x90])), n.write(0x69C5E8, bytes([%d, 0, 0, 0])))' % (number, number))
+        a('s.menu(118, 568)')
         for p in self.both:
             if not p("n.wait('Game Screen', 40)"): raise RuntimeError('the battle did not start: ' + p('n.screen()'))
         for p in self.both: p('n.often()')
@@ -181,10 +185,18 @@ def versions():
 
 
 def base():
-    """Can fail without our fault, in 1 of 20 or so. The engine puts a building's own ground under it only on its owner's PC,
-    and Gungans get shallow water (terrain 4). When the map maker then tries a fish on the command center, one PC
-    takes the place and the other does not. The game without the mod does the same: start number 4 at 0x5C63E7."""
     with Match(ALL, FEW, exe=('Battlegrounds.exe',) * 2) as m: m.room(); m.start(); m.play(28); m.same(7)
+
+
+def gungans():
+    """A fault of the original game: a building's own ground was under it only on its owner's PC while the map was made.
+    Gungans have shallow water there, and on this map the map maker tries a fish on their command center, so without
+    src/ddraw/mapground.cpp the worlds differ from the first turn. Once with both players, once against one without the mod."""
+    other = os.path.join(gamelib.ROOT, '..', '_wrappers', 'Game_cnc')
+    for b in [FEW] + [dict(wrapper=other, wrapper_ini={'renderer': 'gdi'})] * os.path.exists(os.path.join(other, 'ddraw.dll')):
+        with Match(ALL, b, exe=('Battlegrounds.exe',) * 2) as m:
+            m.room(); m.start(number=4); m.play(8); m.same(2)
+            check('the own building got its ground after the map', 'then the ground under 1 of 1 own buildings' in m.log(0), m.log(0)[-600:])
 
 
 def ef():
@@ -260,7 +272,7 @@ def again():
         check('autosave works again when playing alone', re.search(r'^autosave \d', m.log(0), re.M), m.log(0)[-600:])
 
 
-SCENARIOS = {f.__name__: f for f in (settings, unmodded, versions, base, line, difference, vanished, again, ef)}
+SCENARIOS = {f.__name__: f for f in (settings, unmodded, versions, base, gungans, line, difference, vanished, again, ef)}
 
 
 if __name__ == '__main__':
