@@ -81,7 +81,7 @@ Changes to the filter, scaling, window mode, VSync and frame rate limit apply as
 
 **A large interface with a detailed battlefield.** On a 4K monitor, set `GameWidth` and `GameHeight` to 1920 × 1080 and set `MaxOut` and `Start` to `50`. The interface is twice as large as at 3840 × 2160, but the battlefield shows just as much detail. In the launcher, this is *Scale only the interface and show more of the map* on the Display tab.
 
-Zoom only works while you play. When you open a menu or a window such as the objectives, the view goes to 100% and the wheel and keys do nothing. Your zoom comes back when you close it. While you type a chat message, the view stays as it is.
+Zoom only works while you play. When you open a menu or a window such as the objectives, the view goes to 100% and the wheel and keys do nothing. Your zoom comes back when you close it. While you type a chat message, the view stays as it is. Save Game and the scenario editor look the same as without zoom.
 
 ## [Video]
 

@@ -55,6 +55,7 @@ ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', 
           ('autosave', game('autosave.py')), ('autosave, base game', game('autosave.py', 'Battlegrounds.exe')),
           ('saved game backups', game('savebackup.py')), ('saved game backups, base game', game('savebackup.py', 'Battlegrounds.exe')),
           ('names and chat while typing', game('inputline.py')), ('names and chat while typing, base game', game('inputline.py', 'Battlegrounds.exe')),
+          ('Save Game with zoom', game('savezoom.py', 1)), ('Save Game with zoom, base game', game('savezoom.py', 'Battlegrounds.exe', 0)), ('scenario editor with zoom', game('savezoom.py', 'editor', 1)),
           ("GOG's old version", game('versions.py', 'gog')), ('Steam version (stand-in)', game('versions.py', 'steam')),
           ('4 GB option', game('fourgb.py')), ('4 GB option, base game', game('fourgb.py', 'Battlegrounds.exe')),
           ('driver that crashes at the start', game('safestart.py')), ('network games', game('multiplayer.py')),
@@ -67,16 +68,16 @@ eftests = [('Expanding Fronts: ' + n, game(*a)) for n, a in (
     ('smooth fog', ('fog.py', ef)), ('zoom', ('zoom.py', ef, 0)), ('zoom with HD text', ('zoom.py', ef, 1)), ('zoom and menus', ('dialog.py', ef)), ("zoom at EF's resolution", ('efzoom.py', ef, 0)), ("zoom at EF's resolution, HD text", ('efzoom.py', ef, 1)), ('battle that starts zoomed out', ('zoomstart.py', ef)), ('zoom keys', ('zoomkeys.py', ef)), ("zoom keys at EF's resolution", ('zoomkeys.py', ef, 'own')), ('saved game backups', ('savebackup.py', ef)),
     ('only the visible part is drawn', ('zoomview.py', ef, 1)), ('hint while zoomed', ('hint.py', ef)),
     ('tooltip while zoomed', ('tooltip.py', ef)), ('technology tree', ('techtree.py', ef, 1)), ('HD text', ('hdtext.py', ef)),
-    ('4 GB option', ('fourgb.py', ef)), ('names and chat while typing', ('inputline.py', ef)), ('network game', ('multiplayer.py', 'ef')),
+    ('4 GB option', ('fourgb.py', ef)), ('names and chat while typing', ('inputline.py', ef)), ('Save Game with zoom', ('savezoom.py', ef, 1)), ('network game', ('multiplayer.py', 'ef')),
     ('focus and screens', ('screens.py', ef, 1)), ('mouse lock', ('mouse.py', ef)), ('menus without freezes', ('menus.py', ef)), ('autosave', ('autosave.py', ef)), ('first start without a wait', ('start.py', ef)))]
 everything = offline + nogame + ingame + eftests
 
 # which tests a source file needs (the first that fits); a file not listed here needs all of them
 NEEDS = [(r'ddraw/inputline', 'inputline'), (r'src/launcher/Core/(Installer|CdMusic|GameStart)', 'versions fourgb'), (r'SaveBackups|ddraw/savebackup', 'savebackup autosave'), (r'src/launcher/Lang|tools/(check_lang|cstext)', ''), (r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/(launcher\.ps1|userdotnet|linux\.sh|wine|onwine|mods/)', ''),
-         (r'ddraw/text(layer|overlay)', 'hdtext zoom zoomview dialog tooltip techtree'), (r'ddraw/effects', 'fog camera'),
-         (r'ddraw/zoom', 'zoom zoomkeys efzoom zoomstart zoomview hint dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'techtree tooltip savebackup'),
-         (r'ddraw/patches', 'inputline camera fog zoom zoomview hint dialog tooltip techtree screens mouse autosave start menus multiplayer'), (r'ddraw/netlog', 'multiplayer autosave mouse'), (r'ddraw/mapground', 'multiplayer'), (r'test/(peer|netstate)\.py', 'multiplayer'),
-         (r'ddraw/(presenter|backends/)|shaders', 'vkcheck partial renderers safestart inputline'), (r'ddraw/window', 'keys zoomkeys mouse screens behind window dialog inputline'),
+         (r'ddraw/text(layer|overlay)', 'hdtext zoom zoomview savezoom dialog tooltip techtree'), (r'ddraw/effects', 'fog camera'),
+         (r'ddraw/zoom', 'zoom zoomkeys efzoom zoomstart zoomview hint savezoom dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'techtree tooltip savebackup savezoom'),
+         (r'ddraw/patches', 'inputline camera fog zoom zoomview hint savezoom dialog tooltip techtree screens mouse autosave start menus multiplayer'), (r'ddraw/netlog', 'multiplayer autosave mouse'), (r'ddraw/mapground', 'multiplayer'), (r'test/(peer|netstate)\.py', 'multiplayer'),
+         (r'ddraw/(presenter|backends/)|shaders', 'vkcheck partial renderers safestart inputline'), (r'ddraw/window', 'keys zoomkeys mouse screens behind window dialog inputline savezoom'),
          (r'ddraw/(audiofix|netfix)|src/dsound/', 'sanitize menus versions multiplayer'), (r'ddraw/video', 'window'),
          (r'ddraw/(capture|diag|crash)', 'sanitize renderers'), (r'ddraw/dllmain', 'versions menus start autosave sanitize')]
 

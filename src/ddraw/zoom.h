@@ -33,10 +33,13 @@ int DisplayW();
 int DisplayH();
 int InternalW();     // the size the game runs at (== display size when off)
 int InternalH();
-// Full-screen panels (Save Game, technology tree, loading screens) have no battlefield:
-// their picture is shown whole. Splits: is a w x h frame shown in two parts?
-void SetWhole(bool whole);
-bool Splits(int w, int h);
+// What the game's picture is: a battle; a full-screen panel (technology tree, loading
+// screens), shown whole; or a page of the display's size in the top left corner (Save
+// Game, see PanelSetupHook in patches.cpp), of which only that corner is shown.
+enum class Picture { Battle, Whole, Corner };
+void SetPicture(Picture p);
+bool Splits(int w, int h);   // is a w x h frame shown in two parts, battlefield and panel?
+bool Crops(int w, int h);    // is a part of it left out (a battle or a corner)?
 int PanelH();        // bottom panel rows (same in both)
 // current zoom (1 = original scale, < 1 zoomed out); animated towards the target
 float Current();

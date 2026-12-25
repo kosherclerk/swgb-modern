@@ -24,6 +24,7 @@ FreeFn g_gameFree = nullptr; // the engine's own CRT free()
 typedef void*(__cdecl* MallocFn)(size_t);
 MallocFn g_gameMalloc = nullptr; // and malloc()
 int g_W = 0, g_H = 0;   // game (internal) size
+int g_pageW = 0, g_pageH = 0;   // see PageSize
 int g_PW = 0;           // panel width (the display width; == g_W unless zooming)
 std::vector<uint32_t> g_layoutIds;
 CRITICAL_SECTION g_lock;
@@ -322,12 +323,13 @@ void* __fastcall ResGetHook(uint32_t type, uint32_t id, int* allocFlag, int* siz
     std::string copy;
     {
         Locked hold(g_lock);
-        const auto [it, isNew] = g_cache.try_emplace((uint64_t)type << 32 | id);
+        const bool page = screen && g_pageW;
+        const auto [it, isNew] = g_cache.try_emplace((uint64_t)type << 32 | (page ? 0x80000000u : 0) | id);
         if (isNew) {
             const auto data = (const uint8_t*)p;
             if (layout) it->second = RewriteLayout(std::string((const char*)p, (size_t)*size), g_W, g_H, g_PW);
             else {
-                it->second = tree ? FitTreeArt(data, (size_t)*size, g_H) : screen ? FitScreenArt(data, (size_t)*size, *screen, g_W, g_H) : WidenPanel(data, (size_t)*size, g_PW, g_H);
+                it->second = tree ? FitTreeArt(data, (size_t)*size, g_H) : screen ? FitScreenArt(data, (size_t)*size, *screen, page ? g_pageW : g_W, page ? g_pageH : g_H) : WidenPanel(data, (size_t)*size, g_PW, g_H);
                 LOG("widescreen: %s slp %u -> %s", tree ? "technology tree" : screen ? "screen" : "panel", id, it->second.empty() ? "unchanged" : "fitted");
             }
         }
@@ -339,6 +341,8 @@ void* __fastcall ResGetHook(uint32_t type, uint32_t id, int* allocFlag, int* siz
 }
 
 } // namespace
+
+void Resources::PageSize(int w, int h) { g_pageW = w; g_pageH = h; }
 
 bool Resources::Install(uintptr_t getter, uintptr_t gameFree, uintptr_t gameMalloc, const uint8_t* prologue, size_t prologueLen, int W, int H, int PW,
                         std::initializer_list<uint32_t> layoutIds) {

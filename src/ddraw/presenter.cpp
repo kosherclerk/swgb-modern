@@ -81,7 +81,7 @@ Viewport Presenter::CurrentViewport() {
     RECT rc;
     GetClientRect(h, &rc);
     int gw = State().modeW, gh = State().modeH;
-    if (Zoom::Splits(gw, gh)) { gw = Zoom::DisplayW(); gh = Zoom::DisplayH(); }
+    if (Zoom::Crops(gw, gh)) { gw = Zoom::DisplayW(); gh = Zoom::DisplayH(); }
     return ComputeViewport(rc.right, rc.bottom, gw, gh);
 }
 
@@ -281,7 +281,7 @@ struct Stats {
 } // namespace
 
 Viewport Presenter::ViewportFor(const Frame& f, int cw, int ch) {
-    return Zoom::Splits(f.width, f.height) ? ComputeViewport(cw, ch, Zoom::DisplayW(), Zoom::DisplayH())
+    return Zoom::Crops(f.width, f.height) ? ComputeViewport(cw, ch, Zoom::DisplayW(), Zoom::DisplayH())
                                            : ComputeViewport(cw, ch, f.width, f.height);
 }
 
@@ -480,8 +480,8 @@ void Presenter::Run() {
             const Viewport vp = ViewportFor(frame, cw, ch);
             opt.regions.clear();
             // zoom: the game frame is larger than what is shown; the battlefield
-            // and the panel are drawn as two regions (see zoom.h)
-            if (zoomed) Zoom::Regions(vp, frame.width, frame.height, opt.filter, opt.regions);
+            // and the panel are drawn as two regions, a page as one (see zoom.h)
+            if (Zoom::Crops(frame.width, frame.height)) Zoom::Regions(vp, frame.width, frame.height, opt.filter, opt.regions);
             if (frame.Dirty()) { stats.fresh++; totalNew++; }
             const int64_t t1 = Ticks();
             const bool ok = r->Present(frame, vp, cw, ch, opt);

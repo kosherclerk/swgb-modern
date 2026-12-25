@@ -100,6 +100,20 @@ class Match:
             a('(s.menu(292, 413), time.sleep(1), s.menu(516, 453))')
             if a("n.wait('MP Setup Screen', 6)"): break
         else: raise RuntimeError('no game was created: ' + a('n.screen()'))
+        self.join()
+
+    def restore(self):
+        """the same with the saved network game, which both must have"""
+        a, b = self.both
+        for p in self.both: p("n.wait('Main Menu', 10)"); p('s.menu(292, 413)')
+        time.sleep(1.5); a('s.menu(682, 451)')
+        if not a("n.wait('Load Multiplayer Saved Game Screen', 5)"): raise RuntimeError('no saved network game: ' + a('n.screen()'))
+        time.sleep(.5); a('s.menu(300, 97)'); time.sleep(.4); a('s.menu(178, 569)')
+        if not a("n.wait('MP Setup Screen', 20)"): raise RuntimeError('it was not restored: ' + a('n.screen()'))
+        self.join()
+
+    def join(self):
+        b = self.b
         for _ in range(15):                                    # its list of games is filled every few seconds
             b('(s.menu(560, 236), s.menu(603, 403))')
             if b("n.wait('MP Setup Screen', 2)"): break
@@ -112,6 +126,10 @@ class Match:
         for c in range(computers):                             # open -> computer
             a('s.menu(41, %d)' % (143 + 24 * c)); time.sleep(.5); a('s.menu(70, %d)' % (168 + 24 * c)); time.sleep(.4)
         a('s.menu(772, 269)'); time.sleep(.5); a('s.menu(620, 337)'); time.sleep(.4)      # speed: fast
+        self.begin(number)
+
+    def begin(self, number=None):
+        a, b = self.both
         for p in (b, a): p('s.menu(88, 517)')                  # ready
         time.sleep(1.5)
         if number is not None:                                 # mov esi,number for "take it from the game, or a random one"; the state of rand()
@@ -214,6 +232,21 @@ def line():
         m.room(); m.start(); m.play(45); m.same(8)
 
 
+def saved():
+    """one player saves, which saves on both PCs; both leave, restore that game and play on"""
+    with Match(ALL) as m:
+        m.room(); m.start(); m.play(8); m.same(2)
+        m.a('key(0x79)'); time.sleep(1); m.a('click(%s)' % spot(1936, 980))
+        check('Save Game', m.a("n.wait('Multiplayer Save Game Screen', 5)"), m.a('n.screen()')); time.sleep(.5)
+        m.a("(text('NETZ'), time.sleep(.3), click(int(.222 * SW), int(.948 * SH)))"); at = m.a('n.state()')['time']; time.sleep(2)
+        check('saved on both PCs', len(glob.glob(os.path.join(HOME, '[12]', 'Game', 'SaveGame', 'Multi', 'netz.ms1'))) == 2)
+        m.play(5); m.same(1)
+        check('both players are back in the main menu', leave(m.a) and leave(m.b))
+        m.restore(); m.begin(); now = [p('n.state()')['time'] for p in m.both]
+        check('the battle goes on where it was saved', all(at - 1500 <= t < at + 9000 for t in now), (at, now))
+        m.play(15); m.same(4)
+
+
 def difference():
     """does this test, and the mod's log, notice when the worlds are not the same?"""
     with Match() as m:
@@ -272,7 +305,7 @@ def again():
         check('autosave works again when playing alone', re.search(r'^autosave \d', m.log(0), re.M), m.log(0)[-600:])
 
 
-SCENARIOS = {f.__name__: f for f in (settings, unmodded, versions, base, gungans, line, difference, vanished, again, ef)}
+SCENARIOS = {f.__name__: f for f in (settings, unmodded, versions, base, gungans, line, difference, saved, vanished, again, ef)}
 
 
 if __name__ == '__main__':
