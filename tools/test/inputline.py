@@ -1,7 +1,8 @@
 """A line to type in, drawn into the picture (inputline.cpp). Under Wine on Wayland the control itself
 is covered; here it is cut away, so only the mod's picture of it can be seen. The name must appear
 letter by letter and look like the real control, with a caret and without coloured edges. The second game has zoom and HD text on:
-Save Game must be shown whole, not cut like the battlefield.
+Save Game must be shown whole, not cut like the battlefield. The third is as large as the screen, so
+nothing is enlarged and the control has the size that the game gave it.
 usage: inputline.py [program] [folder with another build's DLLs]"""
 import sys
 from gamelib import *
@@ -46,11 +47,13 @@ def check(name):
     if max(four) == min(four): bad.append(name + ': no caret')
 
 
-for hd in (int(os.environ['HD']),) if 'HD' in os.environ else (0, 1):
-    with Session(exe=exe, dlls=sys.argv[1] if len(sys.argv) > 1 else None, Debug__InputLine=1, Enhancements__HDText=hd, Zoom__Enabled=hd) as s:
+for hd in (int(os.environ['HD']),) if 'HD' in os.environ else (0, 1, 2):
+    size = dict(Display__GameWidth=SW, Display__GameHeight=SH) if hd == 2 else {}
+    with Session(exe=exe, dlls=sys.argv[1] if len(sys.argv) > 1 else None, Debug__InputLine=1, Enhancements__HDText=hd % 2, Zoom__Enabled=hd % 2, **size) as s:
         s.campaign(); time.sleep(1)
         key(0x0D); check('chat_%d' % hd); key(0x1B); time.sleep(.5)
         grab().save('inputline_closed_%d.png' % hd)
+        if size: continue
         key(0x79); s.screen('Game Screen / Menu Dialog')
         click(1936 * SW / 3840, (882 if 'x2' in exe else 916) * SH / 2160); s.screen('Save Game Screen'); time.sleep(.3)
         check('save_%d' % hd)
