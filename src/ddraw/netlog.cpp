@@ -69,9 +69,10 @@ template <class F> void EachUnit(const uint8_t* world, F f) {      // of the pla
 }
 
 // After each step of a battle: what was carried out, and where is everything now?
+// The last look at a step counts. A step sets the time first and moves the units then
+// (0x61E98E), and now and then something is drawn in between.
 void Remember(const uint8_t* net, const uint8_t* world) {
     const uint32_t time = At<uint32_t>(world, 0x10);
-    if (!g_steps.empty() && g_steps.back().time == time) return;
     if (!g_steps.empty() && time < g_steps.back().time) { g_steps.clear(); g_orders.clear(); g_noted.clear(); }    // another battle
     const uint8_t* orders = At<const uint8_t*>(net, 0x15EC);
     const uint32_t count = orders ? At<uint32_t>(orders, 8) : 0;
@@ -88,6 +89,7 @@ void Remember(const uint8_t* net, const uint8_t* world) {
     }
     uint32_t sum = 2166136261u;
     EachUnit(world, [&](int, const uint8_t* u) { sum = Hash(Hash(sum, u + 0x10, 4), u + 0x48, 12); });
+    if (!g_steps.empty() && g_steps.back().time == time) { g_steps.back().sum = sum; return; }
     g_steps.push_back({time, sum});
     if (g_steps.size() > 800) g_steps.pop_front();
 }

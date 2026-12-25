@@ -25,9 +25,11 @@ def equal(a, b):
 
 def compare(a, b):
     (s, o, u), (t, p, v) = read(a), read(b); both = sorted(s.keys() & t.keys())
-    first = next((x for x in both if s[x] != t[x]), None)
+    odd = [x for x in both if s[x] != t[x]]; same = max((x for x in both if s[x] == t[x]), default=-1)
+    # Worlds that parted stay different. A step alone was looked at too early by one of the PCs.
+    first = next((x for x in odd if x > same), None); alone = [x for x in odd if x < same]
     since = max(min(s, default=0), min(t, default=0))        # orders that both still remember
-    return {'steps compared': len(both), 'first different step': first, 'last same step': max((x for x in both if s[x] == t[x] and (first is None or x < first)), default=None),
+    return {'steps compared': len(both), 'first different step': first, 'last same step': same if same >= 0 else None, 'different before that, then the same again': alone,
             'orders that differ': {k: (o.get(k), p.get(k)) for k in sorted(o.keys() | p.keys(), key=lambda k: k[1]) if not equal(o.get(k), p.get(k)) and all(q[k][0] > since for q in (o, p) if k in q)},
             'units that differ': {k: (u.get(k), v.get(k)) for k in sorted(u.keys() | v.keys()) if u.get(k) != v.get(k)}}
 

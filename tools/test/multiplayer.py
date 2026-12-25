@@ -261,6 +261,8 @@ def difference():
         check('the test notices', m.wrong)
         found = netlogs.compare(m.log(0), m.log(1)); step = found['first different step']
         check('the two logs show the first different step', found['steps compared'] > 100 and step and 0 <= step - moved < 300, (moved, found))
+        early = re.sub(r'( %d:)[0-9a-f]{8}' % 5400, r'\g<1>00000000', m.log(1)); again = netlogs.compare(m.log(0), early)
+        check('also when one PC looked at an earlier step too soon', again['first different step'] == step and again['different before that, then the same again'], again)
         check('and the unit', found['units that differ'], found)
         check('and that the orders were the same', not found['orders that differ'], found['orders that differ'])
         for i in (0, 1):
