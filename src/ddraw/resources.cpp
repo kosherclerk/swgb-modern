@@ -310,14 +310,11 @@ void LoadPalette() {
 }
 
 void* __fastcall ResGetHook(uint32_t type, uint32_t id, int* allocFlag, int* size) {
-    // Above 1280-class sizes (a zoomed-out battlefield) the engine asks for a
-    // fourth panel set (51151..51158) that the game does not have: serve the
-    // 1280 panels (51141..51148), widened like the others.
-    if (type == 0x736c7020 /* 'slp ' */ && g_W > 0 && id >= 51151 && id <= 51158) id -= 10;
     void* p = g_orig(type, id, allocFlag, size);
     if (!p) return p;
     const bool layout = type == 0x62696e61 /* 'bina' */ && std::ranges::find(g_layoutIds, id) != g_layoutIds.end();
-    const bool panel = id >= 51141 && id <= 51148, tree = IsTreeArt(id) && State().modeH == g_H;
+    // the panels of 8 civilizations, 15 in Expanding Fronts (see ApplyPanelSet)
+    const bool panel = id >= 51141 && id <= 51155, tree = IsTreeArt(id) && State().modeH == g_H;
     const ScreenArt* screen = FindScreenArt(id);
     if (!layout && !(type == 0x736c7020 && g_W > 0 && (panel || tree || screen))) return p;
     std::string copy;

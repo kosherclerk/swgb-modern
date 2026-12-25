@@ -15,7 +15,7 @@ The mod also hooks the window and mouse functions, so the game always thinks it 
 
 All patches are applied **in memory**. The mod checks the original bytes first and only patches executables it recognizes: Clone Campaigns 1.1 and the base game.
 
-**Widescreen.** The mod hooks the engine's resource loader to rewrite the interface layout and create wider panel art on the fly. Nothing is written to the game's data files. To widen the panel, it looks for the plainest vertical path through the info panel and stretches the art there, so that no decoration gets cut or repeated. The path is found with dynamic programming over color differences.
+**Widescreen.** The mod hooks the engine's resource loader to rewrite the interface layout and create wider panel art on the fly. Nothing is written to the game's data files. To widen the panel, it looks for the plainest vertical path through the info panel and stretches the art there, so that no decoration gets cut or repeated. The path is found with dynamic programming over color differences. The panel's picture is chosen by civilization at every size. Above 1600x1200 the engine would look for a different set of pictures, which the original games don't have.
 
 **Smooth scrolling.** The original engine only moves the camera in steps of at least half a tile. The mod instead moves it by the same whole number of pixels every frame. The camera position is aligned to 2 pixels, which matches the fog's checkerboard pattern, or to 1 pixel with smooth fog. The original uses 8. Slopes also no longer shift the view while scrolling.
 
