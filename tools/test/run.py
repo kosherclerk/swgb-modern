@@ -40,7 +40,7 @@ offline = [('text layer, screens like the game', script('textlayer.sh', 500, 2, 
            ('mod manager', ['dotnet', 'run', '--project', os.path.join(here, 'mods')])]
 # no game either, but only when a part of the DLLs is tested: small windows, and all cores for half a minute
 nogame = [('random calls with sanitizers', script('sanitize.sh')), ('Vulkan validation', script('vkcheck.sh'))]
-ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', game('camera.py', 1)), ('camera, 120 Hz', game('camera.py', 1, 'auto', 120)), ('camera, 120 Hz option at 60 Hz', game('camera.py', 1, 'auto', 60)), ('zoom', game('zoom.py', 0)), ('zoom with HD text', game('zoom.py', 1)), ('battle that starts zoomed out', game('zoomstart.py')), ('zoom keys', game('zoomkeys.py')), ('zoom keys, base game', game('zoomkeys.py', 'Battlegrounds.exe')),
+ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', game('camera.py', 1)), ('camera, 120 Hz', game('camera.py', 1, 'auto', 120)), ('camera, 120 Hz option at 60 Hz', game('camera.py', 1, 'auto', 60)), ('screens at 75 and 144 Hz', game('rate.py')), ('zoom', game('zoom.py', 0)), ('zoom with HD text', game('zoom.py', 1)), ('battle that starts zoomed out', game('zoomstart.py')), ('zoom keys', game('zoomkeys.py')), ('zoom keys, base game', game('zoomkeys.py', 'Battlegrounds.exe')),
           ('only the visible part is drawn', game('zoomview.py', 1)), ('only the visible part is drawn, base game', game('zoomview.py', 'Battlegrounds.exe', 0)), ('hint while zoomed', game('hint.py')), ('hint while zoomed, base game', game('hint.py', 'Battlegrounds.exe', 0)),
           ('smooth fog while scrolling', game('fog.py')), ('smooth fog while scrolling, base game', game('fog.py', 'Battlegrounds.exe')), ('HD text: databank, cards, scores', game('hdtext.py')), ('zoom and menus', game('dialog.py')),
           ('tooltip while zoomed', game('tooltip.py')), ('tooltip while zoomed, base game', game('tooltip.py', 'Battlegrounds.exe', 0)),
@@ -76,7 +76,7 @@ everything = offline + nogame + ingame + eftests
 NEEDS = [(r'ddraw/inputline', 'inputline'), (r'src/launcher/Core/(Installer|CdMusic|GameStart)', 'versions fourgb'), (r'SaveBackups|ddraw/savebackup', 'savebackup autosave'), (r'src/launcher/Lang|tools/(check_lang|cstext)', ''), (r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/(launcher\.ps1|userdotnet|linux\.sh|wine|onwine|mods/)', ''),
          (r'ddraw/text(layer|overlay)', 'hdtext zoom zoomview savezoom dialog tooltip techtree'), (r'ddraw/effects', 'fog camera'),
          (r'ddraw/zoom', 'zoom zoomkeys efzoom zoomstart zoomview hint savezoom dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'techtree tooltip savebackup savezoom'),
-         (r'ddraw/patches', 'inputline camera fog zoom zoomview hint savezoom dialog tooltip techtree screens mouse autosave start menus multiplayer'), (r'ddraw/netlog', 'multiplayer autosave mouse'), (r'ddraw/(mapground|netturn)', 'multiplayer'), (r'test/(peer|netstate)\.py', 'multiplayer'),
+         (r'ddraw/patches', 'inputline camera rate fog zoom zoomview hint savezoom dialog tooltip techtree screens mouse autosave start menus multiplayer'), (r'ddraw/netlog', 'multiplayer autosave mouse'), (r'ddraw/(mapground|netturn)', 'multiplayer'), (r'test/(peer|netstate)\.py', 'multiplayer'),
          (r'ddraw/(presenter|backends/)|shaders', 'vkcheck partial renderers safestart inputline'), (r'ddraw/window', 'keys zoomkeys mouse screens behind window dialog inputline savezoom'),
          (r'ddraw/(audiofix|netfix)|src/dsound/', 'sanitize menus versions multiplayer'), (r'ddraw/video', 'window'),
          (r'ddraw/(capture|diag|crash)', 'sanitize renderers'), (r'ddraw/dllmain', 'versions menus start autosave sanitize')]
@@ -214,7 +214,7 @@ elif games:
     # Expanding Fronts has one set of settings for all copies: the tests with others come last
     last = [t for t in games if (t[1][1].endswith(('fog.py', 'efzoom.py')) or 'own' in t[1]) and t in eftests]
     # and these measure when each picture comes: not beside the busy ones (software renderer)
-    timed = [t for t in games if t[1][1].endswith('camera.py')]
+    timed = [t for t in games if t[1][1].endswith(('camera.py', 'rate.py'))]
     first = sorted((t for t in games if t not in last + timed), key=lambda t: -('renderers' in t[1][1] or 'partial' in t[1][1]))     # the long ones first
     with_ef = any(t in eftests for t in games)
     try:

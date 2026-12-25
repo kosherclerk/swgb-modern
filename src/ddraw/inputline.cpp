@@ -95,8 +95,13 @@ bool OnTimer(UINT_PTR id) {
 }
 
 // [Debug] InputLine=1: on Windows too, for tests.
+bool Drawn() {
+    static const bool drawn = WineVersion() || CfgBool("Debug", "InputLine", false);
+    return drawn;
+}
+
 void Install(HWND game) {
-    if (!WineVersion() && !CfgBool("Debug", "InputLine", false)) return;
+    if (!Drawn()) return;
     g_game = game;
     SetTimer(game, kTimer, 33, nullptr);
 }

@@ -5,5 +5,6 @@ namespace swgbm {
 namespace InputLine {
 void Install(HWND game);
 bool OnTimer(UINT_PTR id);    // true: it was this one's
+bool Drawn();                 // whether it does that here (under Wine, or for a test)
 }
 }

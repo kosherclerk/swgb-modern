@@ -29,6 +29,8 @@ All patches are applied **in memory**. The mod checks the original bytes first a
 
 **Zoom keys.** They move the zoom in the same steps as the wheel and only while you play, not in menus or while you type a message.
 
+**Frame rate.** The original redraws the battlefield 10 times and moves the units at most 20 times per second. The mod does both once for every picture shown, so each picture has something new at 60, 75 or 144 Hz. Above 100 pictures per second, the units move for every second one.
+
 **Full screens with zoom on.** To zoom out, the game has to draw a picture larger than your screen. Save Game and the scenario editor would fill all of it, with tiny text or with buttons outside the part you see. The mod gives them the size of your screen instead (`0x4b7970` in Clone Campaigns sets the size of every screen) and shows only that corner of the picture.
 
 ## Multiplayer

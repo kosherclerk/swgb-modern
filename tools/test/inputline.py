@@ -1,6 +1,6 @@
 """A line to type in, drawn into the picture (inputline.cpp). Under Wine on Wayland the control itself
 is covered; here it is cut away, so only the mod's picture of it can be seen. The name must appear
-letter by letter and look like the real control, with a caret. The second game has zoom and HD text on:
+letter by letter and look like the real control, with a caret and without coloured edges. The second game has zoom and HD text on:
 Save Game must be shown whole, not cut like the battlefield.
 usage: inputline.py [program] [folder with another build's DLLs]"""
 import sys
@@ -21,6 +21,11 @@ def place(h):
 def light(p): return sum(1 for v in memoryview(p.data).cast('I') if max(v & 255, v >> 8 & 255, v >> 16 & 255) > 120)
 
 
+def coloured(p):
+    """pixels of another hue than the letters, which are white: ClearType's edges are orange and blue"""
+    return sum(1 for v in memoryview(p.data).cast('I') if max(v & 255, v >> 8 & 255, v >> 16 & 255) > 90 and max(v & 255, v >> 8 & 255, v >> 16 & 255) - min(v & 255, v >> 8 & 255, v >> 16 & 255) > 60)
+
+
 def check(name):
     if not typing(): grab().save('inputline_none.png'); bad.append(name + ': no line to type in'); return
     time.sleep(.3); box = place(control()); empty = light(grab(*box))
@@ -33,6 +38,8 @@ def check(name):
     def unlike(p): return sum(1 for a, b in zip(memoryview(real.data).cast('I'), memoryview(p.data).cast('I')) if any(abs((a >> k & 255) - (b >> k & 255)) > 24 for k in (0, 8, 16)))
     four, off = [light(p) for p in blinks], min(map(unlike, blinks))
     print('%s: line %s, cut away %d; light pixels: empty %d, 4 letters %d to %d, 10 letters %d; %d of %d pixels unlike the control' % (name, box, cut, empty, min(four), max(four), ten, off, box[2] * box[3]))
+    print('  coloured pixels: control %d, mine %d' % (coloured(real), coloured(blinks[0])))
+    if coloured(real) + coloured(blinks[0]): bad.append(name + ': the letters have coloured edges')
     if not cut: bad.append(name + ': the control could not be cut away')
     if min(four) < empty + 100 or ten < empty + (min(four) - empty) * 1.6: bad.append(name + ': the letters are not seen')
     if off > 60: bad.append(name + ': unlike the control')
