@@ -47,7 +47,9 @@ def serve():
                 try: value = eval(compile(code, '<peer>', 'eval'), here)
                 except SyntaxError: value = exec(code, here)
                 reply(True, value)
-            except Exception as e: reply(False, '%s: %r' % (code[:80], e))
+            except Exception as e:
+                ended = here['s'].p.poll()
+                reply(False, '%s: %r' % (code[:80], e) + ('' if ended is None else ', the game ended with code %#x; its log: %s' % (ended, here['s'].log()[-1500:])))
 
 
 if __name__ == '__main__': serve()
