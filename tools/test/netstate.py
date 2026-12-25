@@ -56,6 +56,16 @@ class Net:
             if 0 < r[0] <= 400 and all(0 < x <= 2000 and x == int(x) for x in r): self.write(values, struct.pack('<f', r[0] + 100)); return hex(at - player)
         raise RuntimeError('no resources found')
 
+    def nudge(self):
+        """moves a unit of the second player by a quarter of a tile, on this PC only: too little for the engine's sums"""
+        world = self.u(self.u(self.at) + 0x420); units = self.u(self.u(self.u(world + 0x4C) + 8) + 0x78)
+        spots = [self.u(self.u(units + 4) + 4 * i) + 0x48 for i in range(self.u(units + 8))]
+        x = {at: struct.unpack('<f', self.read(at, 4))[0] for at in spots}
+        # best a building: it stands on a corner or in the middle of a tile, and stays there
+        at = min((at for at in spots if x[at] % 1 < .7), key=lambda at: x[at] % .5 != 0)
+        self.write(at, struct.pack('<f', x[at] + .25))
+        return self.u(world + 0x10)
+
     def state(self):
         """None outside a battle; sums: {(player, turn): (time, sums...)}"""
         game = self.u(self.at); world = self.u(game + 0x420) if game else 0

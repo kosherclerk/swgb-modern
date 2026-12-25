@@ -14,6 +14,7 @@ import random
 import winreg
 os.environ['SWGB_BACKGROUND'] = '1'
 import gamelib
+import netlogs
 import netstate
 from peer import Peer
 
@@ -256,8 +257,12 @@ def difference():
     """does this test, and the mod's log, notice when the worlds are not the same?"""
     with Match() as m:
         m.room(); m.start(0); m.play(12); m.same(3)
-        m.b('n.plant()'); m.play(15)
+        moved = m.b('n.nudge()'); m.play(3); m.b('n.plant()'); m.play(15)
         check('the test notices', m.wrong)
+        found = netlogs.compare(m.log(0), m.log(1)); step = found['first different step']
+        check('the two logs show the first different step', found['steps compared'] > 100 and step and 0 <= step - moved < 300, (moved, found))
+        check('and the unit', found['units that differ'], found)
+        check('and that the orders were the same', not found['orders that differ'], found['orders that differ'])
         for i in (0, 1):
             log = m.log(i)
             check('the log of player %d says so, and what' % (i + 1), 'network game: OUT OF SYNC at turn' in log and re.search(r'  different: (world|players \d)', log), log[-1500:])
