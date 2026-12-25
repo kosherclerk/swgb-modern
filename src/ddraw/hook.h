@@ -2,6 +2,9 @@
 #include "../common/common.h"
 
 namespace swgbm {
+// Wine's version, or nullptr on Windows.
+const char* WineVersion();
+
 // Replace an import of `module` (the main exe if null) from DLL `dll` named
 // `func` (or MAKEINTRESOURCEA(ordinal), if it is imported by ordinal).
 // Returns the original function pointer, or null if not imported.

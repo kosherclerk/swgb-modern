@@ -5,6 +5,7 @@
 // being activated.
 #include <winsock2.h>
 #include <windows.h>
+#include <tlhelp32.h>
 #include <d3d11.h>
 #include <d3d11_4.h>
 #include <dxgi1_2.h>
@@ -32,13 +33,14 @@ static HWND g_main;
 static int kAway = -8000;
 
 // the first bytes of a function replaced by a jump; the original stays callable
+template <class F> static F Reroute(const char* name, F hook, const char* lib);
 template <class F> static F Detour(const char* name, F hook, const char* lib = "user32.dll") {
     uint8_t* p = (uint8_t*)GetProcAddress(LoadLibraryA(lib), name);
     if (!p) return nullptr;
     // user32's exports start either with "jmp [import]" (6 bytes) or with
     // "mov edi,edi; push ebp; mov ebp,esp" (5) or a system call "mov eax,n" (5)
     const int n = p[0] == 0xFF && p[1] == 0x25 ? 6 : (p[0] == 0x8B && p[1] == 0xFF && p[2] == 0x55) || p[0] == 0xB8 ? 5 : 0;
-    if (!n) { OutputDebugStringA(name); return nullptr; }
+    if (!n) return Reroute(name, hook, lib);
     uint8_t* t = (uint8_t*)VirtualAlloc(nullptr, 32, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     memcpy(t, p, n);
     t[n] = 0xE9; *(int32_t*)(t + n + 1) = (int32_t)(p + n - (t + n + 5));
@@ -47,6 +49,42 @@ template <class F> static F Detour(const char* name, F hook, const char* lib = "
     p[0] = 0xE9; *(int32_t*)(p + 1) = (int32_t)((uint8_t*)hook - (p + 5));
     VirtualProtect(p, n, old, &old);
     return (F)t;
+}
+
+// Wine's functions can start with anything. Then every module that uses the function gets
+// the hook in its import table, and those loaded later through the library's export table.
+// The mod has its own copies of some addresses by now: they are in its data.
+template <class F> static F Reroute(const char* name, F hook, const char* lib) {
+    uint8_t* b = (uint8_t*)LoadLibraryA(lib);
+    F was = (F)(void*)GetProcAddress((HMODULE)b, name);
+    if (!was) return nullptr;
+    auto headers = [](uint8_t* m) { return (IMAGE_NT_HEADERS*)(m + ((IMAGE_DOS_HEADER*)m)->e_lfanew); };
+    auto put = [](void* at, DWORD v) { DWORD old; if (VirtualProtect(at, 4, PAGE_READWRITE, &old)) { *(DWORD*)at = v; VirtualProtect(at, 4, old, &old); } };
+    auto e = (IMAGE_EXPORT_DIRECTORY*)(b + headers(b)->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress);
+    for (DWORD i = 0; i < e->NumberOfNames; i++)
+        if (!strcmp((char*)b + ((DWORD*)(b + e->AddressOfNames))[i], name))
+            put((DWORD*)(b + e->AddressOfFunctions) + ((WORD*)(b + e->AddressOfNameOrdinals))[i], (DWORD)(uintptr_t)hook - (DWORD)(uintptr_t)b);
+    HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, GetCurrentProcessId());
+    MODULEENTRY32W m = {sizeof(m)};
+    for (BOOL ok = Module32FirstW(s, &m); ok; ok = Module32NextW(s, &m)) {
+        HMODULE self;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)(void*)hook, &self);
+        const DWORD at = headers(m.modBaseAddr)->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress;
+        if (!at || m.hModule == self) continue;
+        for (auto d = (IMAGE_IMPORT_DESCRIPTOR*)(m.modBaseAddr + at); d->Name; d++)
+            for (auto t = (DWORD*)(m.modBaseAddr + d->FirstThunk); *t; t++)
+                if (*t == (DWORD)(uintptr_t)was) put(t, (DWORD)(uintptr_t)hook);
+        if (_wcsicmp(m.szModule, L"ddraw.dll")) continue;
+        auto sec = IMAGE_FIRST_SECTION(headers(m.modBaseAddr));
+        for (int i = headers(m.modBaseAddr)->FileHeader.NumberOfSections; i--; sec++)
+            if (sec->Characteristics & IMAGE_SCN_MEM_WRITE)
+                for (DWORD o = 0; o + 4 <= sec->Misc.VirtualSize; o += 4) {
+                    auto t = (DWORD*)(m.modBaseAddr + sec->VirtualAddress + o);
+                    if (*t == (DWORD)(uintptr_t)was) put(t, (DWORD)(uintptr_t)hook);
+                }
+    }
+    CloseHandle(s);
+    return was;
 }
 
 // a function whose original isn't needed any more, whatever it starts with
@@ -199,6 +237,7 @@ static BOOL WINAPI hGetClipCursor(LPRECT r) {
 // lets go of its pointer object then (0x428DDD), and the
 // mod opens the pause menu. So those messages don't reach them.
 static HWND g_focus;
+static bool g_tagged;                // the window stands on the screen (Wine): the real pointer sends messages too
 static bool g_ours;                  // a WM_KILLFOCUS from Focus()
 template <int N> struct Shield {     // 0: around the engine's window procedure, 1: around the mod's
     static WNDPROC next;
@@ -206,6 +245,11 @@ template <int N> struct Shield {     // 0: around the engine's window procedure,
     static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if ((m == WM_ACTIVATEAPP && !w) || (m == WM_ACTIVATE && LOWORD(w) == WA_INACTIVE) || (m == WM_KILLFOCUS && !g_ours)) return 0;
         if (m == WM_NCACTIVATE && !w) return TRUE;
+        // the test's own mouse messages carry this bit, the others are left out
+        if (N == 1 && g_tagged && m >= WM_MOUSEFIRST && m <= WM_MOUSELAST) {
+            if (!(w & 0x8000)) return 0;
+            w &= ~(WPARAM)0x8000;
+        }
         return CallWindowProcA(next, h, m, w, l);
     }
     static void Set(HWND h) {
@@ -225,15 +269,37 @@ static void NoActivation() {
     static thread_local bool done = false;
     if (!done) { done = true; SetWindowsHookExW(WH_CBT, Watch, nullptr, GetCurrentThreadId()); }
 }
+// Windows offers the front to a new window, and to the next one when a game on the screen
+// closes. Refused by one of these, nothing is in front, and the test on the screen gets no
+// input any more. So they are never offered it.
+static DWORD Aside(DWORD ex, DWORD& style, bool& show) {
+    show = false;
+    if (style & WS_CHILD) return ex;
+    show = style & WS_VISIBLE;
+    style &= ~WS_VISIBLE;
+    return ex | WS_EX_NOACTIVATE;
+}
+static decltype(&SetWindowLongW) oSetWindowLongW;      // the mod sets the style anew
+static LONG WINAPI hSetWindowLongW(HWND h, int i, LONG v) { return oSetWindowLongW(h, i, i == GWL_EXSTYLE && Top(h) ? v | WS_EX_NOACTIVATE : v); }
 static decltype(&CreateWindowExA) oCreateWindowExA;
 static decltype(&CreateWindowExW) oCreateWindowExW;
 static HWND WINAPI hCreateWindowExA(DWORD ex, LPCSTR c, LPCSTR n, DWORD s, int x, int y, int w, int h, HWND p, HMENU m, HINSTANCE i, LPVOID l) {
     NoActivation();
+    bool show;
+    ex = Aside(ex, s, show);
     HWND made = oCreateWindowExA(ex, c, n, s, x, y, w, h, p, m, i, l);
     if (made && !(s & WS_CHILD) && h > 300) Shield<0>::Set(made);
+    if (made && show) ShowWindow(made, SW_SHOWNOACTIVATE);
     return made;
 }
-static HWND WINAPI hCreateWindowExW(DWORD ex, LPCWSTR c, LPCWSTR n, DWORD s, int x, int y, int w, int h, HWND p, HMENU m, HINSTANCE i, LPVOID l) { NoActivation(); return oCreateWindowExW(ex, c, n, s, x, y, w, h, p, m, i, l); }
+static HWND WINAPI hCreateWindowExW(DWORD ex, LPCWSTR c, LPCWSTR n, DWORD s, int x, int y, int w, int h, HWND p, HMENU m, HINSTANCE i, LPVOID l) {
+    NoActivation();
+    bool show;
+    ex = Aside(ex, s, show);
+    HWND made = oCreateWindowExW(ex, c, n, s, x, y, w, h, p, m, i, l);
+    if (made && show) ShowWindow(made, SW_SHOWNOACTIVATE);
+    return made;
+}
 static HWND Focus(HWND h) {
     HWND had = g_focus;
     if (h != had) {
@@ -399,9 +465,10 @@ BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID) {
     CreateThread(nullptr, 0, Pictures, nullptr, 0, nullptr);
     wchar_t away[16];
     if (GetEnvironmentVariableW(L"SWGBM_AWAY", away, 16)) kAway = _wtoi(away);
+    g_tagged = kAway == 0;
 #define HOOK(f) (o##f = Detour(#f, &h##f)) == nullptr
 #define REPLACE(f) !Replace(#f, (void*)&h##f)
-    if (HOOK(SetWindowPos) || HOOK(ShowWindow) || HOOK(CreateWindowExA) || HOOK(CreateWindowExW)) return FALSE;
+    if (HOOK(SetWindowPos) || HOOK(ShowWindow) || HOOK(SetWindowLongW) || HOOK(CreateWindowExA) || HOOK(CreateWindowExW)) return FALSE;
     if (REPLACE(GetCursorPos) || REPLACE(SetCursorPos) || REPLACE(ClipCursor) || REPLACE(GetClipCursor) ||
         REPLACE(GetForegroundWindow) || REPLACE(SetForegroundWindow) || REPLACE(BringWindowToTop) ||
         REPLACE(GetFocus) || REPLACE(SetFocus) || REPLACE(GetActiveWindow) || REPLACE(SetActiveWindow) ||

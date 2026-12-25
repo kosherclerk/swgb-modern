@@ -3,6 +3,11 @@
 
 namespace swgbm {
 
+const char* WineVersion() {
+    auto version = (const char*(CDECL*)())GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version");
+    return version ? version() : nullptr;
+}
+
 void* HookIAT(HMODULE module, const char* dll, const char* func, void* replacement) {
     auto base = (uint8_t*)(module ? module : GetModuleHandleW(nullptr));
     auto dos = (IMAGE_DOS_HEADER*)base;

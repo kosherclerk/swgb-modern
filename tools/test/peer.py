@@ -8,7 +8,7 @@ import sys
 
 class Peer:
     def __init__(self, folder, place, exe='battlegrounds_x1.exe', env=None, **settings):
-        env = dict(os.environ, SWGB_GAME=folder, SWGB_BACKGROUND='1', SWGBM_AWAY=str(-8000 - 4000 * place), **(env or {}))
+        env = dict(os.environ, SWGB_GAME=folder, SWGB_BACKGROUND='1', SWGBM_AWAY='0' if os.environ.get('SWGB_WINE') == '1' else str(-8000 - 4000 * place), **(env or {}))
         self.p = subprocess.Popen([sys.executable, os.path.abspath(__file__), exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
         self.send(settings)
 

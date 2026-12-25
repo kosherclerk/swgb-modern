@@ -5,6 +5,7 @@
 // call the game makes that exposes real coordinates is translated through the
 // viewport the presenter actually draws the image into.
 #include "window.h"
+#include "inputline.h"
 #include "presenter.h"
 #include "hook.h"
 #include "capture.h"
@@ -85,7 +86,7 @@ HFONT ScaledFont(HFONT f) {
     Viewport v = Presenter::Get().CurrentViewport();
     if (!f || g_gh <= 0 || v.h <= 0) return f;
     int s1000 = (int)((int64_t)v.h * 1000 / ShownH());
-    if (s1000 <= 1000) return f;
+    if (s1000 == 1000) return f;
     LOGFONTA lf = {};
     if (!GetObjectA(f, sizeof(lf), &lf)) return f;
     lf.lfFaceName[LF_FACESIZE - 1] = 0;
@@ -109,6 +110,16 @@ void MapChildRect(int& x, int& y, int& w, int& h) {
     Window::GameToClient(x, y);
     Window::GameToClient(x2, y2);
     w = x2 - x; h = y2 - y;
+}
+
+// What the game asked for. The engine makes the line of a new screen while the old one is
+// still shown, which can have another scale (zoom), and the player can resize the window.
+struct Line { HWND h; int x, y, w, h_; HFONT font; };
+std::vector<Line> g_lines;
+
+Line* FindLine(HWND h) {
+    for (Line& l : g_lines) if (l.h == h) return &l;
+    return nullptr;
 }
 
 RECT ViewportScreenRect() {
@@ -214,7 +225,10 @@ void ApplyWindowMode() {
             int gw = ShownW(), gh = ShownH();
             int s = std::max(1, std::min((mw - 40) / gw, (mh - 80) / gh));
             ww = gw * s; wh = gh * s;
-            if (ww > mw || wh > mh || (s == 1 && gw * 1.3 < mw * 0.6)) { double f = std::min(mw * 0.8 / gw, mh * 0.8 / gh); ww = (int)(gw * f); wh = (int)(gh * f); }
+            // with its frame: without a taskbar, a window as large as the screen would stand out of it
+            RECT f1 = {0, 0, ww, wh};
+            AdjustWindowRectEx(&f1, WS_OVERLAPPEDWINDOW, FALSE, WS_EX_APPWINDOW);
+            if (f1.right - f1.left > mw || f1.bottom - f1.top > mh || (s == 1 && gw * 1.3 < mw * 0.6)) { double f = std::min(mw * 0.8 / gw, mh * 0.8 / gh); ww = (int)(gw * f); wh = (int)(gh * f); }
         }
         DWORD style = WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN;
         SetWindowLongW(g_hwnd, GWL_STYLE, style);
@@ -237,6 +251,33 @@ void ApplyWindowMode() {
 // A minimized window keeps the place it had, so it gets the new one when it is restored.
 void PlaceOrLater() { if (IsIconic(g_hwnd)) g_stale = true; else ApplyWindowMode(); }
 
+// Wine on X11: the window manager may shrink the new window to the desktop without
+// its panel (KDE: 1920x1036 of 1920x1080), and it stayed that way until the game
+// changed its resolution. Once the window is there, the same request is granted.
+bool g_wine = false;
+void KeepMonitorSize() {
+    static int off = 0, tries = 0;
+    RECT r;
+    if (!g_wine || g_windowed || !g_active || IsIconic(g_hwnd) || !pGetWindowRect(g_hwnd, &r)) { off = 0; return; }
+    MONITORINFO mi = {sizeof(mi)};
+    GetMonitorInfoW(ChosenMonitor(), &mi);
+    if (EqualRect(&r, &mi.rcMonitor)) { off = tries = 0; return; }
+    if (++off < 3 || tries >= 10) return;      // time for the window manager to answer; it may insist
+    off = 0;
+    LOG("window: %ldx%ld at %ld,%ld instead of the whole monitor, asking again (%d)", r.right - r.left, r.bottom - r.top, r.left, r.top, ++tries);
+    ApplyWindowMode();
+}
+
+// The launcher on Linux can't see the windows of a Wayland desktop. It names a
+// file (SWGBM_READY) that is made once the window is there.
+void TellLauncher() {
+    wchar_t file[1024];
+    const DWORD n = GetEnvironmentVariableW(L"SWGBM_READY", file, 1024);
+    if (!n || n >= 1024) return;
+    HANDLE f = CreateFileW(file, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS, 0, nullptr);
+    if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+}
+
 // Focus at start. Windows gives a new window the focus only if nothing else
 // took it in the meantime, and the launcher closing or minimising hands it to
 // the window behind. Asked for until we have it, for the first seconds only.
@@ -253,6 +294,14 @@ void TakeFocus() {
         // refused: allowed again while sharing the input queue of the window in
         // front (never with a program that does not respond: we would hang too)
         const DWORD other = front ? GetWindowThreadProcessId(front, nullptr) : 0, self = GetCurrentThreadId();
+        if (!front) {
+            // Nothing is in front to share with, and Windows can refuse all the same. It
+            // allows this to the program with the last input: an empty one, which moves nothing.
+            INPUT none = {};
+            none.type = INPUT_MOUSE;
+            SendInput(1, &none, sizeof(none));
+            SetForegroundWindow(g_hwnd);
+        }
         if (other && other != self && !IsHungAppWindow(front) && AttachThreadInput(self, other, TRUE)) {
             BringWindowToTop(g_hwnd);
             SetForegroundWindow(g_hwnd);
@@ -260,6 +309,25 @@ void TakeFocus() {
         }
     }
     pSetTimer(g_hwnd, kFocusTimer, 250, nullptr);
+}
+
+// When the focus at start was refused and TakeFocus had to share an input queue,
+// Windows activates the window only by half: when the player switches away for the
+// first time, no message comes, and the pause menu would stay closed. So this looks
+// which window is in front, and makes up for the message.
+void NoticeSwitch() {
+    static bool seen = false;       // not while the game is still coming to the front
+    static int off = 0;
+    const HWND front = GetForegroundWindow();
+    DWORD pid = 0;
+    if (front) GetWindowThreadProcessId(front, &pid);
+    const bool ours = front == g_hwnd;
+    seen = seen || ours;
+    if (!seen || !front || ours == g_active || (!ours && pid == GetCurrentProcessId())) { off = 0; return; }
+    if (++off < 3) return;          // the message may be on its way
+    off = 0;
+    LOG("the game is %s, but Windows did not say so", ours ? "in front" : "no longer in front");
+    pSendMessageA(g_hwnd, WM_ACTIVATEAPP, ours, 0);
 }
 
 // --------------------------------------------------------------- hooks
@@ -329,6 +397,12 @@ BOOL WINAPI H_SetWindowPos(HWND h, HWND after, int x, int y, int cx, int cy, UIN
             RECT r; pGetWindowRect(h, &r);
             POINT p = {r.left, r.top}; pScreenToClient(g_hwnd, &p);
             int gx = x, gy = y, gw = cx, gh = cy;
+            if (Line* l = FindLine(h)) {
+                if (f & SWP_NOMOVE) { gx = l->x; gy = l->y; } else { l->x = x; l->y = y; }
+                if (f & SWP_NOSIZE) { gw = l->w; gh = l->h_; } else { l->w = cx; l->h_ = cy; }
+                MapChildRect(gx, gy, gw, gh);
+                return pSetWindowPos(h, after, gx, gy, gw, gh, f & ~(SWP_NOMOVE | SWP_NOSIZE));
+            }
             MapChildRect(gx, gy, gw, gh);
             if (f & SWP_NOMOVE) { gx = p.x; gy = p.y; }
             if (f & SWP_NOSIZE) { gw = r.right - r.left; gh = r.bottom - r.top; }
@@ -350,12 +424,22 @@ BOOL WINAPI H_InvalidateRect(HWND h, const RECT* r, BOOL erase) {
 }
 BOOL WINAPI H_MoveWindow(HWND h, int x, int y, int cx, int cy, BOOL rp) {
     if (h && h == g_hwnd) return TRUE;
-    if (IsGameChild(h)) MapChildRect(x, y, cx, cy);
+    if (IsGameChild(h)) {
+        if (Line* l = FindLine(h)) { l->x = x; l->y = y; l->w = cx; l->h_ = cy; }
+        MapChildRect(x, y, cx, cy);
+    }
     return pMoveWindow(h, x, y, cx, cy, rp);
 }
 HWND WINAPI H_CreateWindowExA(DWORD ex, LPCSTR cls, LPCSTR name, DWORD style, int x, int y, int w, int h, HWND parent,
                               HMENU menu, HINSTANCE inst, LPVOID param) {
-    if (g_hwnd && parent == g_hwnd && (style & WS_CHILD) && x != (int)CW_USEDEFAULT) MapChildRect(x, y, w, h);
+    if (g_hwnd && parent == g_hwnd && (style & WS_CHILD) && x != (int)CW_USEDEFAULT) {
+        Line line = {nullptr, x, y, w, h, nullptr};
+        MapChildRect(x, y, w, h);
+        line.h = pCreateWindowExA(ex, cls, name, style, x, y, w, h, parent, menu, inst, param);
+        std::erase_if(g_lines, [&](const Line& l) { return l.h == line.h || !IsWindow(l.h); });
+        if (line.h) g_lines.push_back(line);
+        return line.h;
+    }
     if (!parent && !(style & WS_CHILD)) {
         // A window's DPI awareness is fixed by the creating thread's context.
         // Mods such as Expanding Fronts switch the thread to DPI-unaware, which
@@ -373,7 +457,10 @@ HWND WINAPI H_CreateWindowExA(DWORD ex, LPCSTR cls, LPCSTR name, DWORD style, in
 }
 
 LRESULT WINAPI H_SendMessageA(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
-    if (msg == WM_SETFONT && IsGameChild(h)) wp = (WPARAM)ScaledFont((HFONT)wp);
+    if (msg == WM_SETFONT && IsGameChild(h)) {
+        if (Line* l = FindLine(h)) l->font = (HFONT)wp;
+        wp = (WPARAM)ScaledFont((HFONT)wp);
+    }
     return pSendMessageA(h, msg, wp, lp);
 }
 
@@ -430,8 +517,9 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         n++;
         if (GetTickCount() - t0 >= 5000) { LOG("WM_TIMER(1): %.1f/s", n * 1000.0 / (GetTickCount() - t0)); n = 0; t0 = GetTickCount(); }
     }
+    if (msg == WM_TIMER && InputLine::OnTimer(wp)) return 0;
     if (msg == WM_TIMER && wp == kFocusTimer) { TakeFocus(); return 0; }
-    if (msg == WM_TIMER && wp == kLockTimer) { ApplyCursorClip(); return 0; }
+    if (msg == WM_TIMER && wp == kLockTimer) { KeepMonitorSize(); NoticeSwitch(); ApplyCursorClip(); Window::PlaceLines(); return 0; }
     if (msg == WM_APP + 0x5157) { // settings changed on disk
         g_windowed = CfgStr("Display", "Mode", "borderless") == "windowed";
         g_lockCursor = CfgBool("Display", "LockCursor", true);
@@ -574,8 +662,11 @@ void Window::Attach(HWND hwnd) {
     if (g_hwnd == hwnd) return;
     g_hwnd = hwnd;
     g_gameProc = (WNDPROC)SetWindowLongPtrA(hwnd, GWLP_WNDPROC, (LONG_PTR)SubclassProc);
+    if (const char* wine = WineVersion()) { g_wine = true; LOG("Wine %s", wine); }
     ApplyWindowMode();
+    TellLauncher();
     pSetTimer(hwnd, kLockTimer, 100, nullptr);
+    InputLine::Install(hwnd);
     TakeFocus();
 }
 
@@ -587,6 +678,20 @@ void Window::SetGameSize(int w, int h) {
 void Window::Relayout() { ApplyWindowMode(); }
 HWND Window::Hwnd() { return g_hwnd; }
 bool Window::IsActive() { return g_active; }
+
+void Window::PlaceLines() {
+    for (const Line& l : g_lines) {
+        RECT r;
+        if (!IsGameChild(l.h) || !pGetWindowRect(l.h, &r)) continue;
+        POINT p = {r.left, r.top};
+        pScreenToClient(g_hwnd, &p);
+        int x = l.x, y = l.y, w = l.w, h = l.h_;
+        MapChildRect(x, y, w, h);
+        if (x == p.x && y == p.y && w == r.right - r.left && h == r.bottom - r.top) continue;
+        pSetWindowPos(l.h, nullptr, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+        if (l.font) pSendMessageA(l.h, WM_SETFONT, (WPARAM)ScaledFont(l.font), TRUE);
+    }
+}
 
 void Window::ClientToGame(int& x, int& y) {
     Viewport v = Presenter::Get().CurrentViewport();

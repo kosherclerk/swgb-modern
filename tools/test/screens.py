@@ -31,6 +31,7 @@ with Session(exe=exe, Zoom__Enabled=zoom) as s:
     s.campaign(); move(SW // 2, SH // 2 - 200); time.sleep(.3)
     check('on the battlefield (%s)' % screen(s), screen(s) == 'Game Screen')
     away(); check('switching away opens the menu (%s)' % screen(s), screen(s) == 'Game Screen / Menu Dialog')
+    if bad: print('\n'.join('      ' + l for l in s.log().splitlines()[-25:]))
     away(); check('... and leaves an open menu alone (%s)' % screen(s), screen(s) == 'Game Screen / Menu Dialog' and s.log().count('focus lost') == 1)
     s.pause_menu('restart'); time.sleep(.8)                # Restart
     with Film(384, 216) as f:

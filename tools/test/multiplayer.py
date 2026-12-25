@@ -1,7 +1,8 @@
 """Network games on this PC: two hidden copies of the game play each other through DirectPlay.
 Their connections stay on this computer (agent.cpp). Both players give orders, and the sums that
 the engine makes of its world are compared: every PC has to compute exactly the same game.
-usage: multiplayer.py [scenario ...] [--dlls=folder with an older build]      without a name: all but ef"""
+usage: multiplayer.py [scenario ...] [--dlls=folder with an older build]      without a name: all but ef
+Under Wine without the scenario with the launcher's part."""
 import glob
 import json
 import msvcrt
@@ -19,7 +20,7 @@ from peer import Peer
 ALL = dict(Enhancements__HDText=1, Enhancements__SmoothFog=1, Zoom__Enabled=1, Fixes__GameFPS=120, Fixes__AutoSaveMinutes='0.1')
 FEW = {'Fixes__GameFPS': 0, 'Display__Renderer': 'software', 'Display__GameWidth': 1024, 'Display__GameHeight': 768, 'Fixes__FastNetworkCheck': 0,
        'Fixes__PauseOnFocusLoss': 0, 'Display__LockCursor': 0}
-HOME = os.path.join(gamelib.ROOT, '..', '_test_net')
+HOME = os.path.join(gamelib.ROOT, 'build', 'net') if gamelib.WINE else os.path.join(gamelib.ROOT, '..', '_test_net')
 DLLS = next((os.path.abspath(a[7:]) for a in sys.argv if a.startswith('--dlls=')), None)
 bad = []
 
@@ -27,6 +28,11 @@ bad = []
 def check(what, ok, more=''):
     print(('  ok    ' if ok else '  WRONG ') + what + ('' if ok else ': %s' % (more,)), flush=True)
     if not ok: bad.append(what)
+
+
+def spot(x, y):
+    """a place on a 3840x2160 screen, as arguments for the game's own process"""
+    return '%d * SW // 3840, %d * SH // 2160' % (x, y)
 
 
 class Lan:
@@ -117,7 +123,7 @@ class Match:
         random.seed(1); end = time.time() + seconds; n = 0; self.turns = {}; self.wrong = []
         while time.time() < end:
             for i, p in enumerate(self.both):
-                p.send('(move(500, 250), _button(2), move(3300, 1450), _button(4), move(%d, %d), _button(8), _button(16))' % (random.randint(300, 3500), random.randint(150, 1500)))
+                p.send('(move(%s), _button(2), move(%s), _button(4), move(%s), _button(8), _button(16))' % (spot(500, 250), spot(3300, 1450), spot(random.randint(300, 3500), random.randint(150, 1500))))
             for p in self.both: p.answer()
             if also: also(n)
             n += 1; time.sleep(.6); self.look()
@@ -175,6 +181,9 @@ def versions():
 
 
 def base():
+    """Can fail without our fault, in 1 of 20 or so. The engine puts a building's own ground under it only on its owner's PC,
+    and Gungans get shallow water (terrain 4). When the map maker then tries a fish on the command center, one PC
+    takes the place and the other does not. The game without the mod does the same: start number 4 at 0x5C63E7."""
     with Match(ALL, FEW, exe=('Battlegrounds.exe',) * 2) as m: m.room(); m.start(); m.play(28); m.same(7)
 
 
@@ -211,7 +220,7 @@ def vanished():
         # the players are asked what to do: go on. That happens when DirectPlay gives the other one up
         gone, voted = time.time(), False
         while time.time() < gone + 150:
-            if not voted and m.a('n.screen()').endswith('Vote System Dialog'): time.sleep(1); m.a('click(2010, 1218)'); voted = True
+            if not voted and m.a('n.screen()').endswith('Vote System Dialog'): time.sleep(1); m.a('click(%s)' % spot(2010, 1218)); voted = True
             if m.a('n.state()')['turn'] > at + 6: print('  went on after %.0f s' % (time.time() - gone)); break
             time.sleep(1)
         else: check('the battle goes on without them', False, m.a('n.screen()'))
@@ -226,9 +235,9 @@ def leave(p):
     while time.time() < end:
         now, before = p('n.screen()'), last; last = now
         if now == 'Main Menu': return True
-        do = {'Game Screen': 'key(0x79)', 'Game Screen / Menu Dialog': "s.pause_menu('quit')", 'Game Screen / QuitGameDialog': 'click(1731, 1137)',
+        do = {'Game Screen': 'key(0x79)', 'Game Screen / Menu Dialog': "s.pause_menu('quit')", 'Game Screen / QuitGameDialog': 'click(%s)' % spot(1731, 1137),
               'Achievements Screen': 's.menu(709, 515)'}.get(now)
-        if now == before == 'Game Screen / Menu Dialog': do = 'click(1936, 906)'      # after a won battle the menu is shorter
+        if now == before == 'Game Screen / Menu Dialog': do = 'click(%s)' % spot(1936, 906)      # after a won battle the menu is shorter
         if do: p(do)
         time.sleep(.7)
     print('  stuck at ' + p('n.screen()')); return False
@@ -255,7 +264,7 @@ SCENARIOS = {f.__name__: f for f in (settings, unmodded, versions, base, line, d
 
 
 if __name__ == '__main__':
-    chosen = [a for a in sys.argv[1:] if a in SCENARIOS] or [n for n in SCENARIOS if n != 'ef']
+    chosen = [a for a in sys.argv[1:] if a in SCENARIOS] or [n for n in SCENARIOS if n != 'ef' and not (gamelib.WINE and n == 'versions')]
     gamelib.Agent.build()                                      # once, not by both players
     # DirectPlay has one door per PC: one match at a time
     os.makedirs(HOME, exist_ok=True)

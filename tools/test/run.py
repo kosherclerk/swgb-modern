@@ -10,6 +10,7 @@ the mouse and the screen, --single runs one test after another on the screen.
 --version=steam, gog-old or steam-real: the game tests with the program of that version of
 the game (gamelib.as_version). Expanding Fronts brings its own programs and is left out.
 steam-real uses Steam's own programs, one at a time: Steam must be running (about 20 minutes).
+--wine: under Wine on Linux (started by wine.sh), one game at a time.
 Several games run at once, most of them beside the visible screen (agent.cpp), each
 worker in a light copy of the game folders in ../_test_slots."""
 import os
@@ -21,7 +22,8 @@ import threading
 import time
 
 if sys.version_info < (3, 15): sys.exit('The tests need Python 3.15, this is %d.%d: py -3.15 tools/test/run.py' % sys.version_info[:2])
-import userdotnet
+WINE = '--wine' in sys.argv
+if not WINE: import userdotnet
 
 here = os.path.dirname(os.path.abspath(__file__))
 bash = r'C:\Program Files\Git\bin\bash.exe'
@@ -45,34 +47,36 @@ ingame = [('camera, fog pattern', game('camera.py', 0)), ('camera, smooth fog', 
           ('technology tree, 1440 lines', game('techtree.py', 1, 1440)),
           ('technology tree', game('techtree.py', 0)), ('technology tree, HD text', game('techtree.py', 1)),
           ('arrow keys', game('keys.py')), ('arrow keys, base game', game('keys.py', 'Battlegrounds.exe')),
-          ('focus and screens', game('screens.py')), ('focus and screens with zoom, base game', game('screens.py', 'Battlegrounds.exe', 1)),
+          ('focus and screens', game('screens.py')), ('focus taken from another program', game('behind.py')), ('focus and screens with zoom, base game', game('screens.py', 'Battlegrounds.exe', 1)),
           ('mouse lock', game('mouse.py')), ('mouse lock, base game, windowed', game('mouse.py', 'Battlegrounds.exe', 'windowed')),
           ('window, closing in the intro, odd settings', game('window.py')),
           ('menus without freezes', game('menus.py')), ('menus without freezes, base game', game('menus.py', 'Battlegrounds.exe')),
           ('first start without a wait', game('start.py')), ('first start without a wait, base game', game('start.py', 'Battlegrounds.exe')),
           ('autosave', game('autosave.py')), ('autosave, base game', game('autosave.py', 'Battlegrounds.exe')),
           ('saved game backups', game('savebackup.py')), ('saved game backups, base game', game('savebackup.py', 'Battlegrounds.exe')),
+          ('names and chat while typing', game('inputline.py')), ('names and chat while typing, base game', game('inputline.py', 'Battlegrounds.exe')),
           ("GOG's old version", game('versions.py', 'gog')), ('Steam version (stand-in)', game('versions.py', 'steam')),
           ('4 GB option', game('fourgb.py')), ('4 GB option, base game', game('fourgb.py', 'Battlegrounds.exe')),
           ('driver that crashes at the start', game('safestart.py')), ('network games', game('multiplayer.py')),
           ('partial updates', game('partial.py', 'd3d11')), ('partial updates in the other renderers', game('partial.py', 'd3d12', 'vulkan', 'd3d10', 'opengl', 'software')),
           ('renderers and quitting', game('renderers.py'))]
+if WINE: ingame.append(('on the screen under Wine', game('onwine.py')))
 ef = 'battlegrounds_x2.exe'
 has_ef = os.path.exists(os.path.join(os.environ.get('SWGB_GAME') or os.path.join(here, '..', '..', '..', '_test_ef', 'Game'), ef))
 eftests = [('Expanding Fronts: ' + n, game(*a)) for n, a in (
     ('smooth fog', ('fog.py', ef)), ('zoom', ('zoom.py', ef, 0)), ('zoom with HD text', ('zoom.py', ef, 1)), ('zoom and menus', ('dialog.py', ef)), ("zoom at EF's resolution", ('efzoom.py', ef, 0)), ("zoom at EF's resolution, HD text", ('efzoom.py', ef, 1)), ('battle that starts zoomed out', ('zoomstart.py', ef)), ('zoom keys', ('zoomkeys.py', ef)), ("zoom keys at EF's resolution", ('zoomkeys.py', ef, 'own')), ('saved game backups', ('savebackup.py', ef)),
     ('only the visible part is drawn', ('zoomview.py', ef, 1)),
     ('tooltip while zoomed', ('tooltip.py', ef)), ('technology tree', ('techtree.py', ef, 1)), ('HD text', ('hdtext.py', ef)),
-    ('4 GB option', ('fourgb.py', ef)), ('network game', ('multiplayer.py', 'ef')),
+    ('4 GB option', ('fourgb.py', ef)), ('names and chat while typing', ('inputline.py', ef)), ('network game', ('multiplayer.py', 'ef')),
     ('focus and screens', ('screens.py', ef, 1)), ('mouse lock', ('mouse.py', ef)), ('menus without freezes', ('menus.py', ef)), ('autosave', ('autosave.py', ef)), ('first start without a wait', ('start.py', ef)))]
 everything = offline + nogame + ingame + eftests
 
 # which tests a source file needs (the first that fits); a file not listed here needs all of them
-NEEDS = [(r'src/launcher/Core/(Installer|CdMusic|GameStart)', 'versions fourgb'), (r'SaveBackups|ddraw/savebackup', 'savebackup autosave'), (r'src/launcher/Lang|tools/(check_lang|cstext)', ''), (r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/(launcher\.ps1|userdotnet)', ''),
+NEEDS = [(r'ddraw/inputline', 'inputline'), (r'src/launcher/Core/(Installer|CdMusic|GameStart)', 'versions fourgb'), (r'SaveBackups|ddraw/savebackup', 'savebackup autosave'), (r'src/launcher/Lang|tools/(check_lang|cstext)', ''), (r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/(launcher\.ps1|userdotnet|linux\.sh|wine|onwine|mods/)', ''),
          (r'ddraw/text(layer|overlay)', 'hdtext zoom zoomview dialog tooltip techtree'), (r'ddraw/effects', 'fog camera'),
          (r'ddraw/zoom', 'zoom zoomkeys efzoom zoomstart zoomview dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'techtree tooltip savebackup'),
-         (r'ddraw/patches', 'camera fog zoom zoomview dialog tooltip techtree screens mouse autosave start menus multiplayer'), (r'ddraw/netlog', 'multiplayer autosave mouse'), (r'test/(peer|netstate)\.py', 'multiplayer'),
-         (r'ddraw/(presenter|backends/)|shaders', 'vkcheck partial renderers safestart'), (r'ddraw/window', 'keys zoomkeys mouse screens window dialog'),
+         (r'ddraw/patches', 'inputline camera fog zoom zoomview dialog tooltip techtree screens mouse autosave start menus multiplayer'), (r'ddraw/netlog', 'multiplayer autosave mouse'), (r'test/(peer|netstate)\.py', 'multiplayer'),
+         (r'ddraw/(presenter|backends/)|shaders', 'vkcheck partial renderers safestart inputline'), (r'ddraw/window', 'keys zoomkeys mouse screens behind window dialog inputline'),
          (r'ddraw/(audiofix|netfix)|src/dsound/', 'sanitize menus versions multiplayer'), (r'ddraw/video', 'window'),
          (r'ddraw/(capture|diag|crash)', 'sanitize renderers'), (r'ddraw/dllmain', 'versions menus start autosave sanitize')]
 
@@ -117,13 +121,13 @@ if not chosen: sys.exit('nothing failed last time')
 if '--list' in sys.argv:
     print('\n'.join(n for n, _ in chosen)); sys.exit()
 failed = []
-if not has_ef and any(t in eftests for t in chosen):
+if not has_ef and not WINE and any(t in eftests for t in chosen):
     # a release must have been tested with it: missing is no pass
     print('FAIL  Expanding Fronts was not tested: there is no copy of it in ../_test_ef/Game')
     failed.append('Expanding Fronts (no copy)'); chosen = [t for t in chosen if t not in eftests]
 # only on the screen: the pointer, the focus and the window themselves, and the renderers
 # whose picture can't be read from inside a hidden game (agent.cpp)
-SCREEN = ('mouse', 'screens', 'window', 'keys', 'renderers')
+SCREEN = ('mouse', 'screens', 'behind', 'window', 'keys', 'renderers')
 on_screen = lambda t: os.path.splitext(os.path.basename(t[1][1]))[0] in SCREEN or 'software' in t[1]
 games = [t for t in chosen if t in ingame + eftests]
 version = next((a.split('=')[1] for a in sys.argv if a.startswith('--version=')), None)
@@ -132,6 +136,14 @@ if version:
     if '--single' in sys.argv: sys.exit('--version needs the workers, without --single')
     os.environ['SWGB_VERSION'] = version
     chosen = games = [t for t in games if t not in eftests and not t[1][1].endswith(('versions.py', 'fourgb.py', 'multiplayer.py'))]
+if WINE:
+    # Without those that need the launcher, tkinter or the picture on the screen; onwine.py has their
+    # parts that work there. Expanding Fronts when the game folder has it.
+    asked = games
+    chosen = games = [t for t in games if (t not in eftests or has_ef) and not (on_screen(t) and 'onwine.py' not in t[1][1]) and not t[1][1].endswith(('versions.py', 'fourgb.py', 'inputline.py'))]
+    left = [n for n, t in asked if (n, t) not in games]
+    if left: print('left out under Wine: ' + ', '.join(left))
+    if not games: sys.exit('no test left')
 if '--free' in sys.argv:
     left = [t for t in games if on_screen(t)]; games = [t for t in games if t not in left]
     if left: print('left out, they need the screen: ' + ', '.join(n for n, _ in left))
@@ -142,7 +154,7 @@ if games:                                           # another program's fault ot
         time.sleep(.5)
     else: sys.exit('a game is running: close it first')
     # the launcher's part (gamelib.launcher): once for all workers, which cannot build in one folder at once
-    subprocess.run(['dotnet', 'build', '-v', 'q', os.path.join(here, 'mods')], stdout=subprocess.DEVNULL, check=True); os.environ['SWGB_BUILT'] = '1'
+    if not WINE: subprocess.run(['dotnet', 'build', '-v', 'q', os.path.join(here, 'mods')], stdout=subprocess.DEVNULL, check=True); os.environ['SWGB_BUILT'] = '1'
 
 
 def slot(n):
@@ -187,7 +199,13 @@ if games:
     for d in (1, -1): ctypes.windll.user32.mouse_event(1, d, 0, 0, 0)
     time.sleep(3)
 
-if '--single' in sys.argv:
+if WINE:
+    for n, c in games:
+        own = 'onwine.py' in c[1]
+        env = dict(os.environ, SWGB_WINE='1', SWGB_BESIDE='1', SWGBM_AWAY='0', **({} if own else {'SWGB_BACKGROUND': '1'}))
+        t = time.time(); r = subprocess.run(c, capture_output=True, text=True, errors='replace', env=env); report(n, r.returncode, r.stdout + r.stderr, time.time() - t)
+        if own: print(r.stdout, flush=True)
+elif '--single' in sys.argv:
     for n, c in games:
         t = time.time(); r = subprocess.run(c, capture_output=True, text=True, errors='replace'); report(n, r.returncode, r.stdout + r.stderr, time.time() - t)
 elif games:

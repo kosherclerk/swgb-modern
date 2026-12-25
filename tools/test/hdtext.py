@@ -31,12 +31,13 @@ def old_font(p):
 
 def drag(x, y0, y1, area, seconds, speed):
     """drags a scroll bar up and down; pictures of the area meanwhile"""
-    shots = {}
-    move(x, y0 + 15); time.sleep(.1); gamelib._button(2); t0 = time.time()
+    shots = {}; taken = 0
+    move(x, y0 + int(4 * k)); time.sleep(.1); gamelib._button(2); t0 = time.time()
     while time.time() - t0 < seconds:
         move(x, (y0 + y1) / 2 - math.cos((time.time() - t0) * speed) * (y1 - y0) / 2); time.sleep(.004)
-        p = grab(*area); shots[zlib.crc32(p.data)] = p
+        p = grab(*area); shots[zlib.crc32(p.data)] = p; taken += 1
     gamelib._button(4); time.sleep(.2)
+    print('%d pictures taken in %.1f s' % (taken, time.time() - t0))
     return list(shots.values())
 
 
@@ -95,10 +96,12 @@ with Session(exe=exe, dlls=sys.argv[1] if len(sys.argv) > 1 else None, Display__
         end = time.time() + seconds
         while time.time() < end: shots.append(grab(*area)); time.sleep(.02)
         for v in keys: key(v, False)
+    fixed = []
     for turn in range(6):                                # again if somebody overtook meanwhile: the lines change places
-        still = []
-        for v in (0x25, 0x26, 0x27): go((v,), .5, []); time.sleep(.3); still.append(memoryview(grab(*area).data).cast('I'))
-        fixed = [i for i, v in enumerate(still[0]) if v == still[1][i] == still[2][i] and v & 0xFFFFFF]     # the same over any ground: letters
+        now = []
+        for v in (0x25, 0x26, 0x27): go((v,), .5, []); time.sleep(.3); now.append(memoryview(grab(*area).data).cast('I'))
+        same = [i for i, v in enumerate(now[0]) if v == now[1][i] == now[2][i] and v & 0xFFFFFF]     # the same over any ground: letters
+        if turn == 0 or len(same) > len(fixed): fixed, still = same, now
         if len(fixed) > 3000: break
     shots = []
     for keys in ((0x26,), (0x28,), (0x27, 0x28), (0x25, 0x26), (0x25,), (0x27,)): go(keys, .9, shots)
@@ -110,10 +113,13 @@ with Session(exe=exe, dlls=sys.argv[1] if len(sys.argv) > 1 else None, Display__
     usual = letters(still[0]); shares = []; most = 0
     for p in shots:
         parts = [a / b for a, b in zip(letters(memoryview(p.data).cast('I')), usual)]
-        shares.append(min(parts, default=0)); most = max(most, max(parts, default=0))
-    print('scores: %d letter pixels, %d colours, %d pictures, %.0f to %.0f %% of them there' % (len(fixed), len(colours), len(shots), 100 * min(shares), 100 * most))
+        shares.append(min(parts, default=0))
+        # more of a colour with the letters as they were: a unit of that player went by under them
+        v = memoryview(p.data).cast('I'); kept = sum(v[i] == still[0][i] for i in fixed) / max(1, len(fixed))
+        if max(parts, default=0) > most and kept < .8: most = max(parts); fullest = p
+    print('scores: %d letter pixels, %d colours, %d pictures, %.0f %% of them always there' % (len(fixed), len(colours), len(shots), 100 * min(shares)))
     if len(fixed) < 500: bad.append('scores: not found')
-    elif most > 1.3: bad.append('scores: old font')
+    elif most > 1.3: bad.append('scores: old font'); fullest.save('hdtext_scores_old.png')
     elif min(shares) < .8: bad.append('scores: letters missing'); shots[shares.index(min(shares))].save('hdtext_scores.png')
     grab().save('hdtext_end.png')
     if not s.alive(): bad.append('the game ended')

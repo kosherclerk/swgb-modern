@@ -27,11 +27,16 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 GAME = os.environ.get('SWGB_GAME') or (os.path.join(ROOT, '..', '_test_ef', 'Game') if any('_x2' in a for a in sys.argv) else os.path.join(ROOT, '..', 'Game'))
 BACKGROUND = os.environ.get('SWGB_BACKGROUND') == '1'
 BESIDE = BACKGROUND or os.environ.get('SWGB_BESIDE') == '1'         # other tests have games running too (run.py)
-OUT = os.path.join(tempfile.gettempdir(), 'swgbm-test')
+OUT = os.environ.get('SWGB_OUT') or os.path.join(tempfile.gettempdir(), 'swgbm-test')
 os.makedirs(OUT, exist_ok=True)
+# SWGB_SLOW=2: a PC on which the game needs longer to show things: the tests' pauses for it last twice as long
+if SLOW := float(os.environ.get('SWGB_SLOW') or 0):
+    _sleep = time.sleep
+    time.sleep = lambda t: _sleep(t * SLOW if .2 <= t <= 3 else t)
 user, gdi, kernel = C.windll.user32, C.windll.gdi32, C.windll.kernel32
 user.SetProcessDpiAwarenessContext(C.c_void_p(-4))
 SW, SH = user.GetSystemMetrics(0), user.GetSystemMetrics(1)
+WINE = os.environ.get('SWGB_WINE') == '1'        # on Linux (wine.sh): one game at a time, on the screen; what it shows can't be read from outside
 for f in (user.GetForegroundWindow, user.GetDC, gdi.CreateCompatibleDC, gdi.CreateDIBSection, gdi.SelectObject):
     f.restype = C.c_void_p
 
@@ -92,6 +97,7 @@ class Agent:
 
     @classmethod
     def build(cls):
+        if WINE: return                         # it comes with the tests
         src = [os.path.join(ROOT, 'tools', 'test', f) for f in ('agent.cpp', 'agent_start.cpp')]
         out = [os.path.join(cls.DIR, f) for f in ('agent.dll', 'agent_start.exe')]
         if all(os.path.exists(o) and os.path.getmtime(o) > os.path.getmtime(s) for s, o in zip(src, out)): return
@@ -153,7 +159,8 @@ class Agent:
         if child and child != w and msg != 0x20A:
             p = (C.c_long * 2)(x, y); user.MapWindowPoints(C.c_void_p(w), C.c_void_p(child), p, 1); w, x, y = child, p[0], p[1]
         if msg == 0x20A: x += int(os.environ.get('SWGBM_AWAY', '-8000'))       # the wheel: on the screen, not in the window
-        cls.post(w, msg, cls.held | data << 16, (y & 0xFFFF) << 16 | x & 0xFFFF)
+        own = 0x8000 if WINE and w == cls.main() else 0          # agent.cpp leaves out the real pointer's
+        cls.post(w, msg, cls.held | own | data << 16, (y & 0xFFFF) << 16 | x & 0xFFFF)
 
     @classmethod
     def key(cls, vk, up):
@@ -210,9 +217,22 @@ def key(vk, down=None):
         _send(i); time.sleep(.04)
 
 
+def typing(seconds=4):
+    """waits until a line to type in has the focus (known only of a game in the background)"""
+    end = time.time() + seconds
+    while BACKGROUND and time.time() < end:
+        focus = struct.unpack_from('<I', Agent.memory, 320)[0]
+        if focus and focus != Agent.main() and user.IsWindow(C.c_void_p(focus)): return True
+        time.sleep(.05)
+    return not BACKGROUND
+
+
 def text(s):
+    # Wine on X11 makes no letters of posted keys (real ones are fine): there the letters themselves
+    line = struct.unpack_from('<I', Agent.memory, 320)[0] if WINE and BACKGROUND else 0
     for c in s.upper():
-        key(ord(c))
+        if line and line != Agent.main(): Agent.post(line, 0x102, ord(c.lower()), 1); time.sleep(.04)
+        else: key(ord(c))
 
 
 class Image:
@@ -246,6 +266,7 @@ def grab(x=0, y=0, w=None, h=None):
     w, h = w or SW, h or SH
     if BACKGROUND:
         return Agent.picture(x, y, w, h)
+    if WINE: return Image(w, h, bytes(w * h * 4))
     screen = C.c_void_p(user.GetDC(None))
     p = _bitmap(w, h, lambda dc: gdi.BitBlt(dc, 0, 0, w, h, screen, x, y, 0x00CC0020))
     user.ReleaseDC(None, screen)
@@ -329,20 +350,26 @@ def as_version(exe):
 
 def copies(top, ef=False):
     """makes light copies of the test games in the folder top: Game and, if asked for, EF. Big files are
-    links to the test copies', which nothing writes to; the rest are copies"""
+    links to the test copies', which nothing writes to; the rest are copies. Under Wine there is one
+    game folder (wine.sh), of Expanding Fronts or not"""
     top = os.path.abspath(top); mark = os.path.join(top, 'made by run.py')
     if os.path.exists(top):
         if not os.path.exists(mark): sys.exit(top + ' is not mine: move it away')
         shutil.rmtree(top)
     os.makedirs(top); open(mark, 'w').close()
-    for name, folder in (('Game', os.path.join(ROOT, '..', 'Game')), ('EF', os.path.join(ROOT, '..', '_test_ef', 'Game')))[:2 if ef else 1]:
+    folders = [('Game', os.path.join(ROOT, '..', 'Game')), ('EF', os.path.join(ROOT, '..', '_test_ef', 'Game'))][:2 if ef else 1]
+    if WINE: folders = [('EF' if ef else 'Game', GAME)]
+    for name, folder in folders:
         for d, _, files in os.walk(folder):
             to = os.path.join(top, name, os.path.relpath(d, folder)); os.makedirs(to, exist_ok=True)
             for f in files:
                 a, b = os.path.join(d, f), os.path.join(to, f)
                 # Expanding Fronts makes wide*.drs anew at every start
-                if os.path.getsize(a) > 1 << 20 and not f.lower().startswith(('wide', 'swgbm')): os.link(a, b)
-                else: shutil.copy2(a, b)
+                if os.path.getsize(a) > 1 << 20 and not f.lower().startswith(('wide', 'swgbm')):
+                    try: os.link(a, b); continue
+                    except OSError:
+                        if not WINE: raise                      # there: on another file system
+                shutil.copy2(a, b)
     return top
 
 
@@ -536,6 +563,7 @@ class Session:
 
     def settle(self, limit=5, quiet=.6):
         """waits until the picture stops changing"""
+        if WINE and not BACKGROUND: time.sleep(min(limit, 2.5)); return
         last, since, end = None, time.time(), time.time() + limit
         while time.time() < end:
             now = zlib.crc32(grab(SW // 4, SH // 4, SW // 2, SH // 2).data)
@@ -592,7 +620,8 @@ class Session:
         else: self.screen('Multimedia Screen', 8); time.sleep(.6)      # the briefing
         self.briefing = grab()
         key(0x1B)
-        self.wait_log(r'game (?!800x600)\d+x\d+ ->' if self.wrapper else 'screen: Game Screen', 12)
+        if not self.wait_log(r'game (?!800x600)\d+x\d+ ->' if self.wrapper else 'screen: Game Screen', 25):
+            grab().save('no_battle.png'); raise RuntimeError('no battle came: see no_battle.png')
         self.screen('Game Screen / Objective Dialog', 3)
         if not objectives: key(0x0D); self.screen('Game Screen', 3)    # Objectives: OK
         time.sleep(.5)

@@ -12,10 +12,26 @@ K = SH / 1080
 def at(x, y): return int(x * K), int(y * K)
 
 
+def messages_over(s):
+    """The mission's messages change by the clock, also in a paused game: 5 and 12 s after the start of
+    the battle, with any kind of drawing. On a slow PC the pause comes between them, and the two games
+    could show different ones. So wait until the last one is gone (each stays for 7 s)."""
+    start = next(int(re.match(r'\[\s*(\d+)\]', l).group(1)) for l in s.log().splitlines() if 'screen: Game Screen' in l)
+    def age(): return (C.windll.kernel32.GetTickCount() - start) / 1000
+    paused, changes = age(), []
+    if paused > 3:
+        last, since, end = None, age(), time.time() + 40
+        while age() - since < 8.5 and time.time() < end:
+            p = grab(0, 0, SW // 2, int(300 * K)).data
+            if last is not None and p != last: changes.append('%.1f' % age()); since = age()
+            last = p; time.sleep(.05)
+    print('paused %.1f s after the start; messages changed at %s' % (paused, ', '.join(changes) or '-'))
+
+
 def steps(s):
     s.campaign()
-    key(0x72)                                                   # F3: nothing moves by itself
-    move(*at(960, 60)); time.sleep(2); yield 'still'
+    key(0x72); move(*at(960, 60)); time.sleep(.5)               # F3: nothing moves by itself
+    messages_over(s); time.sleep(1.5); yield 'still'
     key(0x73); time.sleep(.6); yield 'score'                    # F4
     key(0x73); time.sleep(.6); yield 'score off'
     move(*at(1650, 975)); time.sleep(1.3); yield 'tooltip'
@@ -62,12 +78,17 @@ def pair():
     sys.exit('FAIL  the still picture differs in 9 of 9 games')
 
 
-part, whole = pair()
-bad = 0
-for (name, a), (_, b) in zip(part, whole):
-    n = differing(a, b)
-    ok = few(n, a)
-    bad += not ok
-    print('%-4s %-20s %d of %d pixels differ' % ('ok' if ok else 'FAIL', name, n, len(a.data) // 4))
-    if n: a.save('zoomview_%s_1.png' % name); b.save('zoomview_%s_2.png' % name)
+# A step that differs is looked at in up to two more pairs; a fault of the drawing is there in all.
+bad = None
+for turn in range(3):
+    part, whole = pair()
+    now = set()
+    for (name, a), (_, b) in zip(part, whole):
+        if bad is not None and name not in bad: continue
+        n = differing(a, b)
+        if not few(n, a): now.add(name)
+        print('%-4s %-20s %d of %d pixels differ' % ('ok' if few(n, a) else 'FAIL', name, n, len(a.data) // 4))
+        if n: a.save('zoomview_%s_1.png' % name); b.save('zoomview_%s_2.png' % name)
+    bad = now
+    if not bad: break
 sys.exit(1 if bad else 0)

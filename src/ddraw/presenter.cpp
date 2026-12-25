@@ -116,6 +116,17 @@ void Presenter::ClearOverlay() {
     if (frameEvent_) SetEvent(frameEvent_);
 }
 
+void Presenter::SetInput(std::vector<InputBox> boxes) {
+    {
+        Locked hold(ovLock_);
+        const auto same = [](const InputBox& a, const InputBox& b) { return a.SamePlace(b) && a.pixels == b.pixels; };
+        if (std::equal(boxes.begin(), boxes.end(), input_.begin(), input_.end(), same)) return;
+        input_ = std::move(boxes);
+        inputChanged_ = true;
+    }
+    if (frameEvent_) SetEvent(frameEvent_);
+}
+
 Viewport Presenter::ComputeViewport(int cw, int ch, int gw, int gh) {
     ScaleMode mode = (ScaleMode)scaleMode_;
     if (cw <= 0 || ch <= 0 || gw <= 0 || gh <= 0) return {0, 0, std::max(cw, 1), std::max(ch, 1)};
@@ -333,6 +344,48 @@ bool Presenter::TakeOverlay() {
     return changed;
 }
 
+// The text layer (or nothing) with the lines to type in on it, while there are any.
+Overlay* Presenter::AddInput(Overlay* texts, bool textsChanged, const Viewport& vp, const Frame& f, bool& changed) {
+    Overlay& o = inputOv_;
+    bool moved = o.width != vp.w || o.height != vp.h || lastOverlay_ != &o || textsChanged;
+    bool fresh;
+    {
+        Locked hold(ovLock_);
+        fresh = inputChanged_;
+        inputChanged_ = false;
+        if (fresh) {
+            moved |= !std::equal(input_.begin(), input_.end(), inputShown_.begin(), inputShown_.end(), [](auto& a, auto& b) { return a.SamePlace(b); });
+            inputShown_ = input_;
+        }
+    }
+    if (inputShown_.empty() || vp.w <= 0 || vp.h <= 0) return texts;
+    o.dirtyY0 = o.dirtyY1 = 0;
+    if (!moved && !fresh) return &o;
+    changed = true;
+    if (moved) {
+        o.width = vp.w; o.height = vp.h;
+        if (texts && texts->width == vp.w && texts->height == vp.h) o.pixels = texts->pixels;
+        else o.pixels.assign((size_t)vp.w * vp.h, 0);
+        o.visible = true;
+        o.x = o.y = 0; o.w = (float)f.width; o.h = (float)f.height;
+    }
+    int top = vp.h, bottom = 0;
+    for (const InputBox& b : inputShown_) {
+        const int x0 = std::max(0, (int)b.x - vp.x), x1 = std::min(vp.w, (int)(b.x + b.w) - vp.x);
+        const int y0 = std::max(0, (int)b.y - vp.y), y1 = std::min(vp.h, (int)(b.y + b.h) - vp.y);
+        if (x1 <= x0 || y1 <= y0) continue;
+        for (int y = y0; y < y1; y++) {
+            const uint32_t* from = b.pixels.data() + (size_t)(y + vp.y - b.y) * b.w + (x0 + vp.x - b.x);
+            uint32_t* to = o.pixels.data() + (size_t)y * vp.w + x0;
+            for (int x = x0; x < x1; x++) *to++ = *from++ | 0xFF000000;
+        }
+        top = std::min(top, y0); bottom = std::max(bottom, y1);
+    }
+    o.MarkAll();
+    if (!moved && bottom > top) { o.dirtyY0 = top; o.dirtyY1 = bottom; }
+    return &o;
+}
+
 void Presenter::Run() {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
     RendererGuard guard(GameDir() + L"\\SWGBModern.start", CfgStr("Display", "Renderer", "auto"));
@@ -412,6 +465,7 @@ void Presenter::Run() {
         // videos (and other producers) first, then the text layer
         bool ovDirty = TakeOverlay();
         Overlay* use = ovRender_.visible ? &ovRender_ : textOv_.visible ? &textOv_ : nullptr;
+        if (use != &ovRender_) use = AddInput(use, textDirty, ViewportFor(frame, cw, ch), frame, ovDirty);
         ovDirty = ovDirty || use != lastOverlay_ || (use == &textOv_ && textDirty);
         if (use && (redraw || use != lastOverlay_)) use->MarkAll();
         lastOverlay_ = use;
