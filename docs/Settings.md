@@ -38,6 +38,7 @@ Changes to the filter, scaling, window mode, VSync and frame rate limit apply as
 | `SmoothScroll` | `1` | Scroll smoothly every frame instead of jumping half a tile at a time |
 | `ScrollSpeedPct` | `80` | Scroll speed with `SmoothScroll`, as a percentage of the in-game setting |
 | `PauseOnFocusLoss` | `1` | Open the game menu when you switch to another program. This pauses single-player games. |
+| `FastTurns` | `0` | Multiplayer: orders take effect after about 0.2 seconds instead of 0.4, and the slow start of a game is shorter. Only the player who creates the game needs it. Slow connections still get longer turns. Not used in Expanding Fronts, which has its own solution. |
 | `AutoSaveMinutes` | `0` | Save single-player games every so many minutes of play, as *Autosave 1*, *Autosave 2* and so on. `0` turns it off. |
 | `AutoSaveFiles` | `5` | How many autosaves to keep. The oldest one is replaced. |
 | `SaveBackups` | `5` | When you save over an existing game, keep this many older versions of it in `SWGBModern\save backups`. To get one back, use *Restore a saved game...* on the Fixes tab. `0` turns it off. |

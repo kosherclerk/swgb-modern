@@ -57,7 +57,7 @@ void Watch(const uint8_t* game, bool battlefield) {
     static DWORD checked = 0, since = 0, report = 0, longest = 0;
     static bool on = false, told = false, same = true;
     static const uint8_t* played = nullptr;
-    static uint32_t turn = 0, bad = 0, kind[8] = {}, time = 0;
+    static uint32_t turn = 0, turnLength = 0, bad = 0, kind[8] = {}, time = 0;
     const DWORD now = GetTickCount();
     if (now - checked < 100) return;
     checked = now;
@@ -75,10 +75,13 @@ void Watch(const uint8_t* game, bool battlefield) {
     memcpy(k, net + 0x1FBC, sizeof(k));
     if (!on || t < turn) {
         LOG("network game: started, this is player %u; %d people, %d computer players", At<uint32_t>(net, 0x10E0), People(net), (int)std::count(k, k + 8, 4u));
-        on = same = true; told = false; played = world; longest = 0; bad = b; turn = t; since = report = now;
+        on = same = true; told = false; turnLength = 0; played = world; longest = 0; bad = b; turn = t; since = report = now;
         memcpy(kind, k, sizeof(k));
     }
     time = At<uint32_t>(world, 0x10);
+    const uint8_t* speed = At<const uint8_t*>(net, 0x15FC);       // see netturn.cpp
+    const uint32_t length = speed && !IsBadReadPtr(speed, 0x130) ? At<uint32_t>(speed, 0x11C) * At<uint32_t>(speed, 0x12C) : 0;
+    if (length != turnLength) { turnLength = length; LOG("network game: turns of %u ms from turn %u", length, t); }
     for (int i = 0; i < 8; i++)
         if (k[i] != kind[i]) { LOG("network game: player %d changed from %u to %u at turn %u%s", i + 1, kind[i], k[i], t, kind[i] == 2 ? " (left)" : ""); kind[i] = k[i]; }
     if (b != bad) { bad = b; same = false; OutOfSync(sums, b); }

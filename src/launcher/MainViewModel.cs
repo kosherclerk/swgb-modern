@@ -257,6 +257,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string Filter { get; set => Set(ref field, value); } = "nearest";
     public bool VSync { get; set => Set(ref field, value); } = true;
     public bool PauseOnFocusLoss { get; set => Set(ref field, value); } = true;
+    public bool FastTurns { get; set => Set(ref field, value); }
     public bool LockCursor { get; set => Set(ref field, value); } = true;
     public int MaxFps { get; set => Set(ref field, value); }
     public string ResolutionMode { get; set { Set(ref field, value); On(nameof(IsCustomResolution)); On(nameof(IsScaledResolution)); } } = "auto";
@@ -408,6 +409,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         MaxFps = ini.GetInt("Display", "MaxFPS", 0);
         LockCursor = ini.GetBool("Display", "LockCursor", true);
         PauseOnFocusLoss = ini.GetBool("Fixes", "PauseOnFocusLoss", true);
+        FastTurns = ini.GetBool("Fixes", "FastTurns", false);
         CustomWidth = ini.GetInt("Display", "GameWidth", 1920);
         CustomHeight = ini.GetInt("Display", "GameHeight", 1080);
         PanelStyle = Pick(PanelStyles, ini.GetString("Widescreen", "PanelStyle", "stretch"), "stretch");
@@ -499,6 +501,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ini.Set("Display", "MaxFPS", MaxFps);
         ini.Set("Display", "LockCursor", LockCursor);
         ini.Set("Fixes", "PauseOnFocusLoss", PauseOnFocusLoss);
+        ini.Set("Fixes", "FastTurns", FastTurns);
         bool widescreen = ResolutionMode != "classic";
         var (w, h) = EffectiveResolution();
         ini.Set("Display", "GameWidth", widescreen ? w : 0);

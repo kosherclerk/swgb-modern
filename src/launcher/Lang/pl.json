@@ -389,6 +389,8 @@
  "VSync (prevents tearing and limits the frame rate to your monitor's refresh rate)": "VSync (zapobiega rozrywaniu obrazu i ogranicza liczbę klatek do częstotliwości monitora)",
  "Frame rate limit (0 = monitor)": "Limit klatek na sekundę (0 = monitor)",
  "Keep the mouse inside the game while playing (not in menus or when paused)": "Trzymaj mysz w grze podczas rozgrywki (nie w menu ani podczas pauzy)",
+ "Orders take effect sooner (only the player who creates the game needs this)": "Rozkazy działają szybciej (wystarczy u gracza, który tworzy grę)",
+ "On a good connection, an order takes about 0.2 seconds instead of 0.4, and the slow start of a multiplayer game is shorter. Expanding Fronts already has its own solution.": "Przy dobrym połączeniu rozkaz trwa około 0,2 zamiast 0,4 sekundy, a powolny początek gry wieloosobowej jest krótszy. Expanding Fronts ma już własne rozwiązanie.",
  "Open the game menu when you Alt+Tab (pauses single-player games)": "Otwieraj menu gry po Alt+Tab (wstrzymuje grę jednoosobową)",
  "Audio": "Dźwięk",
  "AUDIO ENGINE": "SILNIK DŹWIĘKU",
