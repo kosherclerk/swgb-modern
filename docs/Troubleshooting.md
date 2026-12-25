@@ -36,7 +36,7 @@ Windows protects `Program Files`. Run the launcher once as administrator, or mov
 - If a game goes out of sync, the players' files are different. Click *Multiplayer check...* on the Play tab and compare codes with the other player. It tells you which files don't match.
 - If orders take effect too slowly on a good connection, turn on *Orders take effect sooner* on the Fixes tab. Only the player who creates the game needs it.
 - The mod doesn't change the multiplayer simulation, so it also works when other players don't use it.
-- The log shows how a network game went: when players left, when the game waited for others, and whether the PCs stayed in sync. If they didn't, look for `OUT OF SYNC`. The lines below it show what was different. To compare, you need the logs of both players. Player names aren't written down.
+- The log shows how a network game went: when players left, when the game waited for others, and whether the PCs stayed in sync. If they didn't, look for `OUT OF SYNC`. The lines below it show what was different. To compare, you need the logs of both players: `py tools/test/netlogs.py <log 1> <log 2>` in the source folder shows the first step that was different, and which orders and units. Player names aren't written down.
 
 ## Reporting a bug
 
