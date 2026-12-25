@@ -523,11 +523,13 @@ bool ViewPlace(const uint8_t* view, RECT& all, RECT& now, RECT& need) {
     return now.left >= 0 && now.top >= 0 && now.left + now.right == all.right && now.top + now.bottom == all.bottom;
 }
 
-void PlaceView(uint8_t* view) {
+// True: the view has another place now.
+bool PlaceView(uint8_t* view) {
     RECT all, now, need;
-    if (!ViewPlace(view, all, now, need)) return;
+    if (!ViewPlace(view, all, now, need)) return false;
     g_wholeDrawn = EqualRect(&need, &all);   // each time: a new battle starts with a new view
-    if (!EqualRect(&now, &need)) {
+    const bool moved = !EqualRect(&now, &need);
+    if (moved) {
         if (!g_wholeDrawn) Zoom::Drawn(need);
         const auto place = At<PlaceFn>(*(uint8_t**)view, 0x0C);
         place(view, nullptr, need.left, need.top, need.right - need.left, need.bottom - need.top);
@@ -537,8 +539,8 @@ void PlaceView(uint8_t* view) {
     }
     const auto area = At<const uint8_t*>(view, 0x20);
     DDSurface* target = area ? At<DDSurface*>(area, 0x3C) : nullptr;
-    if (!target || EqualRect(&now, &all)) return;
-    TextOverlay::Wipe(target, all, now);
+    if (target && !EqualRect(&now, &all)) TextOverlay::Wipe(target, all, now);
+    return moved;
 }
 
 // Expanding Fronts at its own resolution: how large the picture and the battlefield
@@ -558,9 +560,17 @@ void LearnSize(const uint8_t* view) {
 void __fastcall ViewDrawHook(uint8_t* view, void* edx) {
     g_view = view;
     if (Zoom::Waiting()) LearnSize(view);
-    if (Zoom::On()) PlaceView(view);
+    const bool moved = Zoom::On() && PlaceView(view);
     ClearObjects(view);
+    // After drawing, the view looks for the object under the mouse in the list of the
+    // last picture (+358h): +35Ch found, +360h which one, +36Ch its hint. When the view
+    // has just moved, the places in that list are wrong. It finds nothing, and the game
+    // hides the hint at the bottom left and shows it again only 1/8 s after that. So
+    // what was there before stays for this one picture.
+    int under[2], hint;
+    memcpy(under, view + 0x35C, sizeof(under)); memcpy(&hint, view + 0x36C, sizeof(hint));
     g_viewDraw(view, edx);
+    if (moved) { memcpy(view + 0x35C, under, sizeof(under)); memcpy(view + 0x36C, &hint, sizeof(hint)); }
 }
 
 void* __fastcall ViewDeleteHook(uint8_t* view, void* edx, int flags) {
