@@ -57,11 +57,19 @@ Two hidden copies of the game play each other on one PC through DirectPlay. They
 | `versions` | The 4 GB copy against the Steam version (stand-in) |
 | `base`, `ef` | The base game and Expanding Fronts |
 | `line` | A slow connection that loses packets |
+| `fast`, `fastall`, `fastline` | `FastTurns` against a player without the mod, with the mod on both sides, and on a slow connection. The turns must be short and the game must not run faster than the original. |
 | `difference` | One world is changed on purpose, and the test and the log have to notice |
 | `vanished` | One player's game ends without a word |
 | `again` | The game menu, leaving, a second match, then a single-player mission |
 
 Windows has room for one match at a time, so these tests run one after another. They can't replace a game between two PCs: routers, firewalls, the internet and more than two people aren't covered.
+
+```bash
+py -3.15 tools/test/netbench.py                  # Expanding Fronts and FastTurns on four lines, about 12 minutes
+py -3.15 tools/test/netbench.py original fast lan # only these
+```
+
+`netbench.py` measures how fast network games are, the same way for the original game, the mod and Expanding Fronts: the time from a click until the unit moves on both PCs, the length of the turns and the longest one, the pace of the game, the slow start, and what is sent. The lines are a good one and three with a delay, two of which also lose packets.
 
 ### Fuzzing
 

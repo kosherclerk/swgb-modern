@@ -390,7 +390,7 @@
  "Frame rate limit (0 = monitor)": "Ліміт кадрів (0 = монітор)",
  "Keep the mouse inside the game while playing (not in menus or when paused)": "Утримувати мишу в межах гри під час гри (не в меню і не на паузі)",
  "Orders take effect sooner (only the player who creates the game needs this)": "Накази діють швидше (потрібно лише гравцеві, який створює гру)",
- "On a good connection, an order takes about 0.2 seconds instead of 0.4, and the slow start of a multiplayer game is shorter. Expanding Fronts already has its own solution.": "За доброго з'єднання наказ виконується приблизно через 0,2 секунди замість 0,4, а повільний початок мережевої гри коротший. Expanding Fronts уже має власне рішення.",
+ "On a good connection, an order takes about 0.1 seconds instead of 0.4, and the slow start of a multiplayer game is shorter. Expanding Fronts already has its own solution.": "За доброго з'єднання наказ виконується приблизно через 0,1 секунди замість 0,4, а повільний початок мережевої гри коротший. Expanding Fronts уже має власне рішення.",
  "Open the game menu when you Alt+Tab (pauses single-player games)": "Відкривати меню гри після Alt+Tab (ставить одиночну гру на паузу)",
  "Audio": "Звук",
  "AUDIO ENGINE": "ЗВУКОВИЙ РУШІЙ",
