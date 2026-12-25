@@ -254,11 +254,13 @@ void PlaceOrLater() { if (IsIconic(g_hwnd)) g_stale = true; else ApplyWindowMode
 // Wine on X11: the window manager may shrink the new window to the desktop without
 // its panel (KDE: 1920x1036 of 1920x1080), and it stayed that way until the game
 // changed its resolution. Once the window is there, the same request is granted.
+// Also while another program is in front: the squeezed picture has rows of pixels missing,
+// which makes the letters ragged. ApplyWindowMode leaves the other program in front.
 bool g_wine = false;
 void KeepMonitorSize() {
     static int off = 0, tries = 0;
     RECT r;
-    if (!g_wine || g_windowed || !g_active || IsIconic(g_hwnd) || !pGetWindowRect(g_hwnd, &r)) { off = 0; return; }
+    if (!g_wine || g_windowed || IsIconic(g_hwnd) || !pGetWindowRect(g_hwnd, &r)) { off = 0; return; }
     MONITORINFO mi = {sizeof(mi)};
     GetMonitorInfoW(ChosenMonitor(), &mi);
     if (EqualRect(&r, &mi.rcMonitor)) { off = tries = 0; return; }
