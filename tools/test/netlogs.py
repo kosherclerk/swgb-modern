@@ -1,6 +1,9 @@
 """Where did the worlds of two players part? Compares the logs of two PCs after "OUT OF SYNC", see
 src/ddraw/netlog.cpp: the first step with different positions, orders that were not the same or not carried
-out at the same time, and the units that are not in the same place.
+out at the same time, the first step in which they did not draw the same random numbers, and the units that
+are not in the same place. Every step begins with the number the one before it left, so the fault is in the
+step before the first one with another number. Callers that only one PC has are normal (sounds, the computer
+player): the engine puts the number back after them.
 usage: netlogs.py <SWGBModern.log of one player> <that of the other>"""
 import re, struct, sys
 
@@ -14,6 +17,21 @@ def read(text):
     orders = {tuple(map(int, k.split('/'))): (int(t), *rest.split(',')) for k, t, rest in (re.split('[@:]', x) for x in take('orders'))}
     units = {tuple(map(int, k.split('/'))): tuple(struct.unpack('>f', bytes.fromhex(v))[0] for v in xy.split(',')) for k, xy in (x.split(':') for x in take('units'))}
     return steps, orders, units
+
+
+def draws(text):
+    """{time: (the random number at the start of the step, [who drew one in it])}"""
+    part = ([''] + [x for x in text.split('OUT OF SYNC') if '  exact positions' in x])[-1]
+    words = ' '.join(re.findall(r'  random numbers[^:]*:[^ ]* (.*)', part)).split()
+    return {int(t): (r.split(',')[0], r.split(',')[1:]) for t, r in (x.split(':') for x in words)}
+
+
+def parted(a, b):
+    """the last step that began with the same random number and what both did in it, and the first that did not"""
+    a, b = draws(a), draws(b); both = sorted(a.keys() & b.keys())[1:]        # the first one can be cut off
+    first = next((i for i, t in enumerate(both) if a[t][0] != b[t][0]), None)
+    if first is None: return None
+    return {'first step': both[first], **({'step before': both[first - 1], 'one player': a[both[first - 1]][1], 'the other': b[both[first - 1]][1]} if first else {})}
 
 
 def equal(a, b):
@@ -31,6 +49,7 @@ def compare(a, b):
     since = max(min(s, default=0), min(t, default=0))        # orders that both still remember
     return {'steps compared': len(both), 'first different step': first, 'last same step': same if same >= 0 else None, 'different before that, then the same again': alone,
             'orders that differ': {k: (o.get(k), p.get(k)) for k in sorted(o.keys() | p.keys(), key=lambda k: k[1]) if not equal(o.get(k), p.get(k)) and all(q[k][0] > since for q in (o, p) if k in q)},
+            'random numbers differ': parted(a, b),
             'units that differ': {k: (u.get(k), v.get(k)) for k in sorted(u.keys() | v.keys()) if u.get(k) != v.get(k)}}
 
 

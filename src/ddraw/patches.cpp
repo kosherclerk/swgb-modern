@@ -92,12 +92,13 @@ struct ExeLayout {
     uintptr_t panelSetup;                  // size and place of a screen or dialog
     uintptr_t loop, turnCalc, turnEnd;     // see netturn.cpp
     uintptr_t panelSet;                    // choice of the bottom panel's picture: "cmp width,1600"
+    uintptr_t rand;                        // see netlog.cpp
     uint32_t layoutTableId;                // "Resolution Specific Rects" table
     std::vector<ImmSite> sites;            // 1280x1024 mode identification
 };
 
 const ExeLayout kCloneCampaigns = {
-    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x6a3684, 0x5efa13, 0x463922, 0x4d2a40, 0x4d2b40, 0x6691a4, 0x557c10, 0x5c9df0, 0x615430, 0x4b7970, 0x425e93, 0x447fc0, 0x432e50, 0x4fdaf1, 53290,
+    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x6a3684, 0x5efa13, 0x463922, 0x4d2a40, 0x4d2b40, 0x6691a4, 0x557c10, 0x5c9df0, 0x615430, 0x4b7970, 0x425e93, 0x447fc0, 0x432e50, 0x4fdaf1, 0x632bdd, 53290,
     {
         {0x45a364, 0x500, 'W'},                          // in-game mode select from config
         {0x45acb9, 0x500, 'W'}, {0x45acbe, 0x400, 'H'},  // options screen apply
@@ -111,7 +112,7 @@ const ExeLayout kCloneCampaigns = {
     }};
 
 const ExeLayout kBaseGame = {
-    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x6a0fd4, 0x5ebcb3, 0x462ef2, 0x4d2540, 0x4d2640, 0x6660c8, 0x555cf0, 0x5c63b0, 0x611790, 0x4b7450, 0x425603, 0x447690, 0x4325b0, 0x4fc67e, 50006,
+    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x6a0fd4, 0x5ebcb3, 0x462ef2, 0x4d2540, 0x4d2640, 0x6660c8, 0x555cf0, 0x5c63b0, 0x611790, 0x4b7450, 0x425603, 0x447690, 0x4325b0, 0x4fc67e, 0x62ee6d, 50006,
     {
         {0x459a04, 0x500, 'W'},
         {0x45a359, 0x500, 'W'}, {0x45a35e, 0x400, 'H'},
@@ -838,6 +839,7 @@ void ApplyEngine(const ExeLayout& L) {
     ApplyScreens(L);
     ApplyMapView(L);
     ApplyAutoSave(L);
+    NetLog::Apply(L.game, L.rand);
     MapGround::Apply(L.game, L.groundRule, L.mapMaker, L.seen);
     NetTurn::Apply(L.loop, L.turnCalc, L.turnEnd);
     g_trace = CfgBool("Debug", "CameraTrace", false);
@@ -858,6 +860,7 @@ void ApplyExpandingFronts(const ExeLayout& L) {
     WatchScreens(L);
     ApplyMapView(L);
     ApplyAutoSave(L);
+    NetLog::Apply(L.game, L.rand);
     MapGround::Apply(L.game, L.groundRule, L.mapMaker, L.seen);   // EF has its own netturn.cpp: turns from 34 ms, and it goes on in the background
     Effects::InstallEngineHooks(L.blitter, L.blitState);
     if (!own) { ApplyScreenSize(L); return; }

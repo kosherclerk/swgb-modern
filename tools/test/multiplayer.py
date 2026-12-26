@@ -268,6 +268,11 @@ def difference():
         for i in (0, 1):
             log = m.log(i)
             check('the log of player %d says so, and what' % (i + 1), 'network game: OUT OF SYNC at turn' in log and re.search(r'  different: (world|players \d)', log), log[-1500:])
+    with Match() as m:
+        m.room(); m.start(0); m.play(8); m.same(2)
+        at = m.b('n.reroll()'); m.play(8); found = netlogs.compare(m.log(0), m.log(1))['random numbers differ']
+        check('the logs show the first step with another random number', found and 0 <= found['first step'] - at < 300, (at, found))
+        check('and who drew one in the step before', found and '61f9c1' in found.get('one player', []) and '61f9c1' in found.get('the other', []), found)
 
 
 def vanished():
