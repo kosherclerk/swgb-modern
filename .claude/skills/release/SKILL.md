@@ -19,15 +19,16 @@ from the user's own request. If they gave no version number, propose one.
    Known limits. Say what was not tested. `gh release view` shows the last ones.
 4. Tag `v<version>` and push the tag. The Release workflow builds it on GitHub,
    signs its origin and leaves a draft release. Players can't see a draft.
-5. Download the draft's exe into an empty folder (`gh release download v<version>`)
-   and check that very file, not a local build:
-   - `gh attestation verify SWGBModern.exe --repo kosherclerk/swgb-modern`
-   - `py -3.15 tools/check_personal.py SWGBModern.exe`
+5. Download the draft's two files, `SWGBModern.exe` and `SWGBModern-linux-x64`, into
+   an empty folder (`gh release download v<version>`) and check those very files,
+   not a local build:
+   - `gh attestation verify <file> --repo kosherclerk/swgb-modern`
+   - `py -3.15 tools/check_personal.py <file>`
    - Get the DLLs in it with `gh run download <run id> -n package`, copy them to
      `build/out` and run `py -3.15 tools/test/run.py quick` and `run.py camera hdtext`.
 6. Publish: `gh release edit v<version> --draft=false --latest --notes-file <notes>`
-7. Compare the asset's `digest` from `gh release view v<version> --json assets`
-   with the `sha256sum` of the file checked in step 5.
+7. Compare each asset's `digest` from `gh release view v<version> --json assets`
+   with the `sha256sum` of the files checked in step 5.
 8. Wait for the Published release workflow, which downloads and starts the file.
 
 Releases are locked on GitHub: once published, the file and the tag of a version
