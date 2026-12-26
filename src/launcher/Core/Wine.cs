@@ -31,6 +31,10 @@ public static class Wine
     /// </summary>
     public static bool Wayland => Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is { Length: > 0 } && Program is { } wine && HasWaylandDriver(wine) && Version(wine) >= 11;
 
+    /// <summary>Whether the desktop is a Wayland one, also when the player asked for X11 with WAYLAND_DISPLAY= (empty).</summary>
+    public static bool WaylandDesktop => Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is { Length: > 0 }
+        || "wayland".Equals(Environment.GetEnvironmentVariable("XDG_SESSION_TYPE"), StringComparison.OrdinalIgnoreCase);
+
     private static bool HasWaylandDriver(string wine)
     {
         // wine is often a link: /usr/bin/wine -> /opt/wine-stable/bin/wine

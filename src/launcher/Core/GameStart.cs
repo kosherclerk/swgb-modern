@@ -74,6 +74,8 @@ public static class GameStart
             start = Wine.Command(log, wine, [program, "NOSTARTUP"], OnWayland);
             LauncherLog.Write("the game's window: " + (OnWayland ? "Wayland" : "X11"));
         }
+        // the mod draws at another pace then, and Wine doesn't tell it
+        start.Environment["SWGBM_XWAYLAND"] = !OnWayland && Wine.WaylandDesktop ? "1" : "0";
         start.Environment["SWGBM_READY"] = Wine.PathOf(GameProcess.ExpectWindow());
         start.WorkingDirectory = Path.GetDirectoryName(program)!;
         return Process.Start(start) ?? throw new InvalidOperationException(T("The game did not start."));
