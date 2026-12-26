@@ -73,11 +73,11 @@ public sealed class ReportDialog : LauncherDialog
             return c;
         }
         var withDump = dump == null ? null : Option(F($"Include the latest crash dump ({dump.LastWriteTime:g}, {dump.Length / 1e6:0} MB)"),
-            T("Helps to find a crash. It is a copy of parts of the game's memory, which may include your player name, chat messages and folder names."));
+            T("Helps to find the cause of a crash. The file is a copy of parts of the game's memory, which may include your player name, chat messages and folder names."));
         var size = capture?.EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length) ?? 0;
         var withCapture = capture == null ? null : Option(F($"Include the latest capture ({capture.LastWriteTime:g}, {size / 1e6:0} MB)"),
             T("The video and pictures you saved with the capture key."));
-        p.Children.Add(Line(T("If the problem can be repeated, turn on diagnostics on the Updates tab and repeat it first. The log then contains more details."), "Muted", 14));
+        p.Children.Add(Line(T("If you can make the problem happen again, turn on diagnostics on the Updates tab first and then repeat it. The log will contain more details."), "Muted", 14));
 
         p.Children.Add(Row(
             Button(T("Create..."), () => { Dump = withDump?.IsChecked == true ? dump : null; Capture = withCapture?.IsChecked == true ? capture : null; Close(true); }, main: true),

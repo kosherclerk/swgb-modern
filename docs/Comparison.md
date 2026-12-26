@@ -8,7 +8,7 @@ The details about other projects come from their own documentation as of Decembe
 |---|---|---|---|---|
 | **Supports** | Many 2D DirectDraw games, including this one | Glide, DirectDraw and Direct3D games up to Direct3D 9 | DirectX 1–7 games | Galactic Battlegrounds and its mods |
 | **Approach** | Reimplements DirectDraw using OpenGL, Direct3D 9 or GDI | Reimplements the old APIs using Direct3D 11 and 12 | Keeps Windows' own DirectDraw and fixes its problems | Reimplements DirectDraw using Direct3D 10.1/11/12, Vulkan, OpenGL or the CPU |
-| **Platforms** | Windows ME to 11, and Wine on Linux, macOS and Android | Windows | Windows Vista to 11 | 64-bit Windows 10 and 11 |
+| **Platforms** | Windows ME to 11, and Wine on Linux, macOS and Android | Windows | Windows Vista to 11 | 64-bit Windows 10 and 11, and Wine on Linux |
 | **Upscaling** | Custom shaders | Bicubic, Lanczos, integer | See its wiki | Five built-in filters |
 | **Game-specific features** | Compatibility settings for many games | No | No | Widescreen interface, 60 fps, HD text, smooth fog, zoom |
 | **Audio** | No | No | No | Yes |
@@ -16,7 +16,7 @@ The details about other projects come from their own documentation as of Decembe
 
 ## When to use something else
 
-- **You're on Linux, macOS or an older version of Windows.** Use cnc-ddraw. SWGB Modern isn't tested there.
+- **You're on macOS or an older version of Windows.** Use cnc-ddraw. SWGB Modern isn't tested there.
 - **You want one tool for all your old games.** Any of the other three will do.
 - **You want custom shaders, such as a CRT effect.** cnc-ddraw supports them. SWGB Modern doesn't.
 

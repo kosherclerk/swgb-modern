@@ -10,6 +10,10 @@ on:
         description: Version tag, for example v2.0.2
         type: string
         required: true
+      linux:
+        description: Check the file for Linux (versions after 2.0.9)
+        type: boolean
+        default: true
       origin:
         description: Check where it was built (versions after 2.0.2)
         type: boolean
@@ -64,3 +68,27 @@ jobs:
           path: build/launcher
           if-no-files-found: ignore
           retention-days: 14
+  linux:
+    if: github.event_name == 'release' && !github.event.release.prerelease || inputs.linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download without signing in
+        run: curl -fsSL --retry 5 --retry-all-errors --create-dirs -o download/SWGBModern-linux-x64 "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/SWGBModern-linux-x64"
+      - name: Checksum
+        run: |
+          want=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" -q '.assets[] | select(.name == "SWGBModern-linux-x64") | .digest')
+          have=sha256:$(sha256sum download/SWGBModern-linux-x64 | cut -d' ' -f1)
+          echo "$TAG: GitHub says $want, downloaded $have"
+          [ "$want" = "$have" ]
+      - name: Built by this repository
+        run: gh attestation verify download/SWGBModern-linux-x64 --repo "$GITHUB_REPOSITORY"
+      - uses: ./.github/actions/desktop
+      - name: Launcher
+        run: tools/test/linux.sh download/SWGBModern-linux-x64

@@ -140,15 +140,13 @@ jobs:
         with:
           name: linux
           path: dist
-      - name: A desktop without a screen
+      - uses: ./.github/actions/desktop
+      - name: Known security problems in the launcher's packages
+        if: inputs.long
         run: |
-          sudo apt-get update -q && sudo apt-get install -yq xvfb weston libice6 libsm6 libfontconfig1 libx11-6 libxrandr2
-          Xvfb :7 -screen 0 1920x1080x24 &
-          export XDG_RUNTIME_DIR=$(mktemp -d) && chmod 700 "$XDG_RUNTIME_DIR"
-          weston --backend=headless --socket=wayland-7 --width=1920 --height=1080 > weston.txt 2>&1 &
-          for i in $(seq 40); do [ -S "$XDG_RUNTIME_DIR/wayland-7" ] && break; sleep .25; done
-          [ -S "$XDG_RUNTIME_DIR/wayland-7" ] || { cat weston.txt; exit 1; }
-          { echo "DISPLAY=:7"; echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR"; echo "WAYLAND_DISPLAY=wayland-7"; } >> "$GITHUB_ENV"
+          dotnet restore src/launcher
+          dotnet list src/launcher package --vulnerable --include-transitive | tee packages.txt
+          if grep -q 'has the following vulnerable' packages.txt; then exit 1; fi
       - name: Window and Linux parts
         run: dotnet run --project tools/test/window -- build/window
       - name: Finished launcher

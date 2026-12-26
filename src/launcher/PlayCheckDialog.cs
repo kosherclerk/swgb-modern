@@ -21,7 +21,7 @@ public partial class MainWindow
         {
             var mine = await Task.Run(() => PlayCheck.Of(game.Dir, game.Variant));
             _vm.Status = "";
-            await new PlayCheckDialog(game.Name, mine, _vm.DirectPlayMissing).ShowDialog(this);
+            await new PlayCheckDialog(game.Name, mine, _vm.DirectPlayMissing || _vm.ShowMultiplayerNeeds).ShowDialog(this);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _vm.Status = ""; await FileError(T("Could not read the game files"), ex); }
         finally { _checkingFiles = false; }
@@ -63,8 +63,9 @@ public sealed class PlayCheckDialog : LauncherDialog
             foreach (var d in differences) result.Children.Add(Line("•  " + d, above: 4));
             if (differences.Count > 0 && mine.Variant == other.Variant) result.Children.Add(Line(T("Both of you need the same version of the game with the same mods."), "Muted", 8));
         };
-        if (noDirectPlay) p.Children.Add(Line(T("DirectPlay isn't installed on this PC. LAN and IP games need it. You can enable it on the Fixes tab."), "Accent"));
-        p.Children.Add(Line(T("With more than two players, compare each player's code with yours. The code contains no personal information. Only the check needs SWGB Modern: players without it can still join."), "Muted", 10));
+        if (noDirectPlay) p.Children.Add(Line(OperatingSystem.IsWindows() ? T("DirectPlay isn't installed on this PC. LAN and IP games need it. You can enable it on the Fixes tab.")
+            : T("Multiplayer needs Microsoft's DirectPlay, which isn't installed yet. The Fixes tab shows how to install it."), "Accent"));
+        p.Children.Add(Line(T("With more than two players, compare each player's code with yours. The code contains no personal information. Players without SWGB Modern can join, but they can't use this check. In Expanding Fronts, everyone should have the newest version of SWGB Modern, because it fixes a fault that can put the game out of sync."), "Muted", 10));
         var close = Row(Button(T("Close"), Close));
         p.Children.Add(close);
         Content = p;

@@ -248,7 +248,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool CanUninstall => ModIdle && IsInstalled;
     public string InstallStateText { get; set => Set(ref field, value); } = "";
     public string Version => "v" + Installer.Version;
-    public string DirectPlayText => SystemInfo.DirectPlayInstalled() ? T("Installed") : T("Not installed (the game may not start without it)");
+    public string DirectPlayText => MultiplayerNeeds != null ? T("Wine's own version. Single player works, but multiplayer needs Microsoft's.")
+        : SystemInfo.DirectPlayInstalled() ? T("Installed") : T("Not installed (the game may not start without it)");
+    /// <summary>On Linux without Microsoft's DirectPlay: the command that installs it.</summary>
+    public string? MultiplayerNeeds => OperatingSystem.IsWindows() || Wine.HasDirectPlay(Wine.Prefix) ? null : Wine.DirectPlayCommand;
+    public bool ShowMultiplayerNeeds => MultiplayerNeeds != null;
     public bool DirectPlayMissing => !SystemInfo.DirectPlayInstalled();
     public void DirectPlayChanged() { On(nameof(DirectPlayText)); On(nameof(DirectPlayMissing)); }
 

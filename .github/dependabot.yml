@@ -1,4 +1,4 @@
-# The launcher has no NuGet packages; the compilers are pinned in checks.yml by hand.
+# The compilers are pinned in checks.yml by hand.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -9,4 +9,13 @@ updates:
       default-days: 7
     groups:
       actions:
+        patterns: ['*']
+  - package-ecosystem: nuget              # Avalonia, the launcher's window
+    directories: [/src/launcher, /tools/test/window]
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      packages:
         patterns: ['*']

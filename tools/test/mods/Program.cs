@@ -360,6 +360,16 @@ try
     foreach (var d in store[true]) Check("placeholder is not taken for DirectPlay", !SystemInfo.DirectPlayInstalled(d));
     if (!store[true].Any()) Console.WriteLine("      no DirectPlay placeholder on this PC");
     Check("no files, no DirectPlay", !SystemInfo.DirectPlayInstalled(P("Log")));
+    // on Linux: Wine's own DirectPlay or Microsoft's
+    bool InWine(string folder, string mark)
+    {
+        Directory.CreateDirectory(P("Prefix", "drive_c", "windows", folder));
+        foreach (var f in new[] { "dplayx.dll", "dpwsockx.dll" }) File.WriteAllText(P("Prefix", "drive_c", "windows", folder, f), "MZ".PadRight(0x40) + mark.PadRight(0x100));
+        return Wine.HasDirectPlay(P("Prefix"));
+    }
+    Check("no Wine folder, no DirectPlay", !Wine.HasDirectPlay(P("Prefix")));
+    Check("Wine's DirectPlay is not Microsoft's", !InWine("system32", "Wine builtin DLL") && InWine("system32", "This program"));
+    Check("the 32-bit files count", !InWine("syswow64", "Wine builtin DLL") && InWine("syswow64", "This program"));
 
     // a 32-bit program without a window that never ends, like a game stuck at its start
     var stuckExe = P("Stuck", "battlegrounds_x1.4gb.exe"); Directory.CreateDirectory(P("Stuck"));

@@ -116,6 +116,25 @@ public static class Wine
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or AggregateException) { return $"Wine: {wine}, {e.Message}"; }
     }
 
+    /// <summary>
+    /// Whether a prefix has Microsoft's DirectPlay. The game starts with Wine's own, but can't create a
+    /// network game with it. Wine writes "Wine builtin DLL" (or "placeholder") behind the first header of its files.
+    /// </summary>
+    public static bool HasDirectPlay(string prefix)
+    {
+        string windows = Path.Combine(prefix, "drive_c", "windows"), wow = Path.Combine(windows, "syswow64");
+        return new[] { "dplayx.dll", "dpwsockx.dll" }.All(f =>
+        {
+            var file = Path.Combine(Directory.Exists(wow) ? wow : Path.Combine(windows, "system32"), f);
+            if (!File.Exists(file)) return false;
+            using var s = File.OpenRead(file); var start = new byte[0x60];
+            return s.ReadAtLeast(start, start.Length, false) == start.Length && !Encoding.ASCII.GetString(start, 0x40, 0x20).StartsWith("Wine ");
+        });
+    }
+
+    /// <summary>What the player enters in a terminal to install it.</summary>
+    public static string DirectPlayCommand => $"WINEPREFIX=\"{Prefix}\" winetricks directplay";
+
     // ------------------------------------------------------------ registry
     // Read from Wine's file, because starting Wine for it takes a second or more. Written by Wine's own
     // regedit: while a program runs, the registry is in memory and the file only follows later.

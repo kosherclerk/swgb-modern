@@ -45,7 +45,7 @@
               <ComboBox Grid.Column="1" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}" HorizontalAlignment="Left" MinWidth="360"/>
             </Grid>
             <TextBlock Classes="hint" IsVisible="{Binding IsExpandingFronts}"
-                       Text="Expanding Fronts has settings of its own. If they keep your resolution and zoom from the Display tab from working, SWGB Modern asks what to do when you click Play. You can change this at any time with 'EF settings...'."/>
+                       Text="Expanding Fronts has its own settings, and some of them override your resolution and zoom from the Display tab. If that happens, SWGB Modern asks you what to do when you click Play. You can change your answer later with 'EF settings...'."/>
             <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
               <Button Content="Hotkeys..." Click="Hotkeys_Click" IsEnabled="{Binding CanInstall}"/>
               <Button Content="Multiplayer check..." Click="PlayCheck_Click" IsEnabled="{Binding CanInstall}"/>
@@ -191,7 +191,7 @@
             <TextBlock Classes="hint" Text="{Binding ResolutionSummary}"/>
             <StackPanel IsVisible="{Binding IsScaledResolution}">
               <CheckBox Content="Scale only the interface and show more of the map" IsChecked="{Binding NativeMap}"/>
-              <TextBlock Classes="hint" Text="For 1440p and 4K monitors with a scale above 1x. The panel is as large as the scale you chose, while the battlefield starts zoomed out to your monitor's own resolution, so units are smaller. You can zoom in with the mouse wheel. Turn on HD text to keep messages readable. Uses about as much CPU as playing at the native resolution."/>
+              <TextBlock Classes="hint" Text="Keeps the command panel large but draws the units smaller, so you see more of the map. For 1440p and 4K monitors with a scale above 1x. You can zoom in with the mouse wheel. Turn on HD text to keep messages readable. Uses about as much CPU as playing at the native resolution."/>
             </StackPanel>
             <TextBlock Classes="section" Text="ZOOM"/>
             <Grid>
@@ -214,7 +214,7 @@
               <TextBlock Grid.Row="1" Classes="label" Text="Upscaling filter"/>
               <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding Filters}" SelectedValue="{Binding Filter}" SelectedValueBinding="{Binding Value}" MinWidth="320"/>
             </Grid>
-            <TextBlock Classes="hint" Text="Nearest is pixel-perfect at whole-number scales. Sharp looks similar but handles fractional scales better. Bilinear is soft. Bicubic and Lanczos are smoother. The Software renderer uses Sharp in place of the experimental filters."/>
+            <TextBlock Classes="hint" Text="Nearest is pixel-perfect at whole-number scales. Sharp looks similar but handles fractional scales better. Bilinear is soft. Bicubic and Lanczos are smooth but crisper than Bilinear. The Software renderer can't use these two and uses Sharp instead."/>
 
             <TextBlock Classes="section" Text="TIMING"/>
             <CheckBox Content="VSync (prevents tearing and limits the frame rate to your monitor's refresh rate)" IsChecked="{Binding VSync}"/>
@@ -288,11 +288,15 @@
             <CheckBox Content="Save a crash dump if the game crashes (never uploaded)" IsChecked="{Binding CrashDumps}"/>
             <CheckBox Content="Write a log file (SWGBModern.log)" IsChecked="{Binding Log}"/>
             <TextBlock Classes="section" Text="MULTIPLAYER"/>
-            <CheckBox Content="Orders take effect sooner (only the player who creates the game needs this)" IsChecked="{Binding FastTurns}"/>
-            <TextBlock Classes="hint" Text="On a good connection, an order takes about 0.1 seconds instead of 0.4, and the slow start of a multiplayer game is shorter. Expanding Fronts already has its own solution."/>
+            <CheckBox Content="Faster orders in multiplayer (only the player who creates the game needs this)" IsChecked="{Binding FastTurns}"/>
+            <TextBlock Classes="hint" Text="Your units react about 0.1 seconds after an order instead of 0.4, if the connection is good. The game speed stays the same, and the jerky first seconds of a match are over sooner. Has no effect in Expanding Fronts, where orders are already fast."/>
             <TextBlock><Run Text="DirectPlay: "/><Run Text="{Binding DirectPlayText, Mode=OneWay}"/></TextBlock>
             <Button Content="Enable DirectPlay (requires administrator rights)" HorizontalAlignment="Left" Margin="0,8,0,0"
                     IsVisible="{Binding DirectPlayMissing}" Click="DirectPlay_Click"/>
+            <StackPanel IsVisible="{Binding ShowMultiplayerNeeds, Mode=OneWay}">
+              <TextBlock Classes="hint" Text="To install Microsoft's DirectPlay, close the game, install the package winetricks and enter this in a terminal. Then start the launcher again."/>
+              <TextBox Text="{Binding MultiplayerNeeds, Mode=OneWay}" IsReadOnly="True"/>
+            </StackPanel>
           </StackPanel>
         </ScrollViewer>
       </TabItem>

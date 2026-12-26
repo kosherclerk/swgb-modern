@@ -143,7 +143,7 @@ public static class SystemInfo
     /// </summary>
     public static bool DirectPlayInstalled(string? folder = null)
     {
-        if (folder == null && !OperatingSystem.IsWindows()) return true;       // Wine has its own
+        if (folder == null && !OperatingSystem.IsWindows()) return true;       // Wine has its own, enough to start the game (Wine.HasDirectPlay)
         folder ??= Environment.GetFolderPath(Environment.SpecialFolder.SystemX86);
         return new[] { "dplayx.dll", "dpwsockx.dll" }.All(f => Path.Combine(folder, f) is var p && File.Exists(p) &&
             !string.Equals(System.Diagnostics.FileVersionInfo.GetVersionInfo(p).OriginalFilename, "wcodstub.dll", StringComparison.OrdinalIgnoreCase));

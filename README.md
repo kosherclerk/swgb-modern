@@ -2,7 +2,7 @@
 
 # SWGB Modern
 
-**Play Star Wars: Galactic Battlegrounds on modern Windows, with widescreen, 60 fps, sharp text and zoom.**
+**Play Star Wars: Galactic Battlegrounds on modern Windows and Linux, with widescreen, 60 fps, sharp text and zoom.**
 
 [![Release](https://img.shields.io/github/v/release/kosherclerk/swgb-modern)](../../releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/kosherclerk/swgb-modern/total)](../../releases)
@@ -24,11 +24,11 @@ SWGB Modern works with the base game and Clone Campaigns, from GOG or Steam. You
 
 ## Install
 
-1. Download `SWGBModern.exe` from the [latest release](../../releases/latest).
+1. Download `SWGBModern.exe` from the [latest release](../../releases/latest). On Linux, download `SWGBModern-linux-x64` and make it executable (`chmod +x SWGBModern-linux-x64`).
 2. Run it. It finds your game automatically, or you can select the folder yourself.
 3. Choose your settings and click **PLAY**.
 
-You need 64-bit Windows 10 or 11. The mod installs itself the first time you click Play. Always start the game from the launcher: it [works around problems](docs/HowItWorks.md#game-versions) of some versions. If you have both the GOG and the Steam version, choose one in the *Game folder* list. Each keeps its own settings.
+You need 64-bit Windows 10 or 11, or 64-bit Linux with [Wine](https://www.winehq.org/). See [Linux](docs/HowItWorks.md#linux) for the details. The mod installs itself the first time you click Play. Always start the game from the launcher: it [works around problems](docs/HowItWorks.md#game-versions) of some versions. If you have both the GOG and the Steam version, choose one in the *Game folder* list. Each keeps its own settings.
 
 The mod only adds files and never changes the game's own. If you already use another `ddraw.dll` or `dsound.dll`, it is kept as a backup. To remove the mod, click *Uninstall* in the launcher.
 
@@ -76,12 +76,14 @@ Prefer the original look? Choose the *Faithful* profile to get only the compatib
 - Launcher in English, German, Polish and Ukrainian.
 - Hotkey editor in the launcher.
 - Multiplayer check that finds different game files before they cause an out-of-sync error.
+- Optional faster orders in multiplayer: units react after about 0.1 seconds instead of 0.4.
 - Optional 4 GB memory mode.
 - Built-in mod manager, with support for Expanding Fronts.
 
 ### Stability
 - If a graphics driver keeps crashing the game, the mod switches to a different renderer.
-- Changes to the game are made in memory only, and they don't affect the multiplayer simulation.
+- Changes to the game are made in memory only. Players with and without the mod can play together.
+- Fixes for two faults that could put network games out of sync, one with Gungans and one in Expanding Fronts.
 - Crash dumps stay on your PC. Nothing is uploaded.
 
 ## Performance
@@ -96,7 +98,7 @@ This is the same mission at 4K, compared with [cnc-ddraw](https://github.com/Fun
 | **SWGB Modern**, widescreen at 60 fps | **2%** | **9%** | **17%** | 2% | **53** |
 | **SWGB Modern**, all enhancements | **1%** | **12%** | **21%** | 3% | **52** |
 
-cnc-ddraw supports hundreds of games and also runs on Linux, macOS and older versions of Windows. SWGB Modern supports only this game, which lets it add things a general wrapper can't. See the [full comparison](docs/Comparison.md) or the [test setup](docs/Performance.md).
+cnc-ddraw supports hundreds of games and also runs on macOS and older versions of Windows. SWGB Modern supports only this game, which lets it add things a general wrapper can't. See the [full comparison](docs/Comparison.md) or the [test setup](docs/Performance.md).
 
 ## Mods
 
