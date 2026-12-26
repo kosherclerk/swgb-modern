@@ -7,7 +7,7 @@ Two hidden copies play each other on this PC (multiplayer.py), so one clock sees
   sent     packets and bytes per second of one PC
   lost     clicks after which no unit moved: mostly because they stood there already (-v clicks again)
 usage: netbench.py [game ...] [line ...] [--seconds=20] [--dlls=folder with another build]
-  games: ef mod fast original fast+original     lines: lan dsl far bad     without names: ef and fast on all lines
+  games: ef mod fast original fast+original     lines: lan dsl far bad wifi burst     without names: ef and fast on all lines
 The results go to test/out/netbench.json and the last ones are shown for comparison."""
 import ctypes as C
 import json
@@ -17,8 +17,8 @@ import threading
 import multiplayer as M
 from multiplayer import *
 
-# as sent, each way: ms (up to half as long again) and lost packets in 100
-LINES = dict(lan=None, dsl='15,0', far='50,1', bad='150,3')
+# as sent, each way: ms (up to half as long again), lost packets in 100, and for how many ms all after one of these are lost too
+LINES = dict(lan=None, dsl='15,0', far='50,1', bad='150,3', wifi='20,1,30', burst='50,2,8')
 PLAIN = dict(wrapper=os.path.join(gamelib.ROOT, '..', '_wrappers', 'Game_cnc'), wrapper_ini={'renderer': 'gdi'})
 SAME = {k: v for k, v in M.FEW.items() if k not in ('Display__Renderer', 'Fixes__GameFPS')}
 FAST = dict(SAME, Fixes__FastTurns=1)
@@ -127,7 +127,7 @@ def measure(name, line, seconds):
         speed = m.a("(lambda c: (n.u(c+0x11C), n.u(c+0x12C), [n.u(c+0x1E8+4*i) for i in range(2)]))(n.u(n.u(n.u(n.at)+0x1B4)+0x15FC))")
         w.end = True; w.join()
         if '-v' in sys.argv and GAMES[name][0] is not PLAIN:
-            for i in (0, 1): print('\n'.join('   %d ' % (i + 1) + l for l in m.log(i).splitlines() if re.search('network game: (turns of .*x|waiting|went|messages|player)', l)), flush=True)
+            for i in (0, 1): print('\n'.join('   %d ' % (i + 1) + l for l in m.log(i).splitlines() if re.search('network game: (turns of .*x|waiting|went|messages|not a local|player)', l)), flush=True)
         per = [sum(l[k] - f[k] for f, l in zip(first, last)) / 2 / took for k in range(4)]
         return dict(order=statistics.median(own), clicked=[round(v) for v in own], order95=percentile(own, 95), other=statistics.median(other), clicks=len(own), lost=len(lost), why=sorted(set(lost)), speed=(time1[1] - time0[1]) / 1000 / (time1[0] - time0[0]) / factor, turn=usual, turn95=percentile(turn, 95),
                     longest=max(turn), start=start, packets=per[0] + per[2], bytes=per[1] + per[3], length=speed[0] * speed[1], buf=speed[0], gran=speed[1], wait=speed[2],

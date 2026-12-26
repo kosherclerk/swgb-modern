@@ -51,7 +51,7 @@ The `FastTurns` option changes that. The host measures how long the messages of 
 
 The game speed stays the same. That takes extra work, because every turn in the original has one step more than its length says. In a long turn nobody notices, but with short turns the game would run up to 60% too fast. The host therefore holds it at the original pace.
 
-**Lost messages.** When a message gets lost, the original sends it again after about half a second, and until then everyone waits. The mod notices this and sends each message twice from then on. This also works with players who don't have the mod, because the messages are numbered and the original ignores the ones it already has (`0x435359`).
+**Lost messages.** When a message gets lost, the original sends it again after about half a second, and until then everyone waits. With `FastTurns`, the mod therefore sends each message twice, about 30 ms apart, unless everyone is on a local network. In other games, it starts to do so after the first lost message. This also works with players who don't have the mod, because the messages are numbered and the original ignores the ones it already has (`0x435359`).
 
 **Switching away.** In the original, the game of a player who switches to another program only gets a few steps per second, and everyone else may have to wait for it. The mod keeps a multiplayer game running at full speed in the background (`0x425e93`).
 

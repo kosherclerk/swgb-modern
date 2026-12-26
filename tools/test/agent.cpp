@@ -402,10 +402,11 @@ static int WSAAPI hBind(SOCKET s, const sockaddr* a, int n) {
     here.sin_addr.s_addr = 0x0100007F;                                   // 127.0.0.1
     return oBind(s, (sockaddr*)&here, sizeof(here));
 }
-// Every packet, the search for games in the local network included. SWGBM_LINE=<ms>,<percent>:
-// a bad line, on which packets take that long, up to half as long again, and some get lost.
+// Every packet, the search for games in the local network included. SWGBM_LINE=<ms>,<percent>[,<ms>]:
+// a bad line, on which packets take that long, up to half as long again, and some get lost. With a
+// third number, everything that is sent so long after a lost one is lost too, as on real lines.
 static decltype(&sendto) oSendTo;
-static int g_delay, g_loss;
+static int g_delay, g_loss, g_burst;
 static CRITICAL_SECTION g_line;
 struct Packet { Packet* next; SOCKET s; sockaddr_in to; DWORD due; int size, flags; char data[1]; };
 static Packet* g_packets;
@@ -438,7 +439,10 @@ static int WSAAPI hSendTo(SOCKET s, const char* b, int len, int f, const sockadd
     static unsigned random = 12345;
     EnterCriticalSection(&g_line);
     random = random * 1103515245 + 12345;
-    if ((int)((random >> 16) % 100) >= g_loss) {
+    static DWORD deaf = GetTickCount();
+    const bool lost = (int)(GetTickCount() - deaf) < 0;
+    if (!lost && (int)((random >> 16) % 100) < g_loss) deaf = GetTickCount() + g_burst;
+    else if (!lost) {
         auto p = (Packet*)HeapAlloc(GetProcessHeap(), 0, sizeof(Packet) + len);
         p->s = s; p->to = here; p->due = GetTickCount() + g_delay + (random >> 8) % (g_delay / 2 + 1); p->size = len; p->flags = f;
         memcpy(p->data, b, len);
@@ -456,7 +460,7 @@ BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID) {
     wchar_t line[32];
     if (GetEnvironmentVariableW(L"SWGBM_LINE", line, 32)) {
         g_delay = _wtoi(line);
-        if (const wchar_t* c = wcschr(line, L',')) g_loss = _wtoi(c + 1);
+        if (const wchar_t* c = wcschr(line, L',')) { g_loss = _wtoi(c + 1); if ((c = wcschr(c + 1, L','))) g_burst = _wtoi(c + 1); }
         InitializeCriticalSection(&g_line);
         CreateThread(nullptr, 0, Line, nullptr, 0, nullptr);
     }

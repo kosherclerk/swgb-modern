@@ -1,5 +1,7 @@
 #pragma once
 #include "../common/common.h"
+#include <initializer_list>
+#include <vector>
 
 namespace swgbm {
 // Wine's version, or nullptr on Windows.
@@ -14,8 +16,23 @@ bool PatchBytes(void* addr, const void* data, size_t len);
 bool PatchCheck(uintptr_t addr, const void* expect, size_t len);
 // Write a 5-byte relative JMP/CALL at addr to target (pads with NOPs up to len).
 bool PatchJump(uintptr_t addr, void* target, size_t len, bool call = false);
-// Small executable allocations (stubs, trampolines), packed into shared pages.
-uint8_t* ExecAlloc(size_t len);
+// A few instructions of our own, for places in the engine that need more than a changed
+// byte. Put together first; a jump or call is worked out when the code gets its place.
+class Cave {
+public:
+    void u8(uint8_t v) { code_.push_back(v); }
+    void u32(uint32_t v) { for (int i = 0; i < 4; i++) u8((uint8_t)(v >> (i * 8))); }
+    void raw(std::initializer_list<uint8_t> bytes) { code_.insert(code_.end(), bytes); }
+    void copy(uintptr_t from, size_t len) { code_.insert(code_.end(), (const uint8_t*)from, (const uint8_t*)from + len); }
+    void to(uintptr_t target) { targets_.push_back({code_.size(), target}); u32(0); }   // the end of a jump or call: how far it goes
+    void jmp(uintptr_t target) { u8(0xE9); to(target); }
+    void call(uintptr_t target) { u8(0xE8); to(target); }
+    uint8_t* Place();                                        // null: no memory
+    bool From(uintptr_t at, size_t len, bool call = false);  // placed, and `len` bytes at `at` go there
+private:
+    std::vector<uint8_t> code_;
+    std::vector<std::pair<size_t, uintptr_t>> targets_;
+};
 // Detour a function whose first `len` bytes equal `prologue` (whole
 // instructions, >= 5) to `hook`. Returns a callable trampoline to the
 // original (prologue + jump back), or null if the bytes do not match.

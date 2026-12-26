@@ -10,6 +10,7 @@
 #include "netlog.h"
 #include "mapground.h"
 #include "netturn.h"
+#include "ftol.h"
 #include <vector>
 #include <span>
 #include <functional>
@@ -20,35 +21,11 @@
 namespace swgbm {
 namespace {
 
-// Tiny x86 code emitter for code caves.
-struct Cave {
-    std::vector<uint8_t> b;
-    void u8(uint8_t v) { b.push_back(v); }
-    void u32(uint32_t v) { for (int i = 0; i < 4; i++) b.push_back((uint8_t)(v >> (i * 8))); }
-    void raw(std::initializer_list<uint8_t> l) { b.insert(b.end(), l); }
-    // jmp rel32 to absolute target, resolved when placed
-    std::vector<std::pair<size_t, uintptr_t>> rel;
-    void jmp(uintptr_t target) { u8(0xE9); rel.push_back({b.size(), target}); u32(0); }
-    void call(uintptr_t target) { u8(0xE8); rel.push_back({b.size(), target}); u32(0); }
-    uintptr_t Place() {
-        auto mem = ExecAlloc(b.size());
-        if (!mem) return 0;
-        memcpy(mem, b.data(), b.size());
-        for (auto& r : rel) {
-            int32_t d = (int32_t)(r.second - ((uintptr_t)mem + r.first + 4));
-            memcpy(mem + r.first, &d, 4);
-        }
-        FlushInstructionCache(GetCurrentProcess(), mem, b.size());
-        return (uintptr_t)mem;
-    }
-};
-
 // Patch `len` bytes at `at` (verified against `expect`) with a jump to the cave.
 bool Detour(uintptr_t at, std::initializer_list<uint8_t> expect, Cave& c, const char* what) {
     std::vector<uint8_t> e(expect);
     if (!PatchCheck(at, e.data(), e.size())) { LOG("patch %s: bytes at %08x differ - skipped", what, (unsigned)at); return false; }
-    uintptr_t cave = c.Place();
-    if (!cave || !PatchJump(at, (void*)cave, e.size())) { LOG("patch %s: failed", what); return false; }
+    if (!c.From(at, e.size())) { LOG("patch %s: failed", what); return false; }
     LOG("patch %s: ok", what);
     return true;
 }
@@ -93,12 +70,13 @@ struct ExeLayout {
     uintptr_t loop, turnCalc, turnEnd;     // see netturn.cpp
     uintptr_t panelSet;                    // choice of the bottom panel's picture: "cmp width,1600"
     uintptr_t rand;                        // see netlog.cpp
+    uintptr_t ftol;                        // see ftol.h
     uint32_t layoutTableId;                // "Resolution Specific Rects" table
     std::vector<ImmSite> sites;            // 1280x1024 mode identification
 };
 
 const ExeLayout kCloneCampaigns = {
-    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x6a3684, 0x5efa13, 0x463922, 0x4d2a40, 0x4d2b40, 0x6691a4, 0x557c10, 0x5c9df0, 0x615430, 0x4b7970, 0x425e93, 0x447fc0, 0x432e50, 0x4fdaf1, 0x632bdd, 53290,
+    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x6a3684, 0x5efa13, 0x463922, 0x4d2a40, 0x4d2b40, 0x6691a4, 0x557c10, 0x5c9df0, 0x615430, 0x4b7970, 0x425e93, 0x447fc0, 0x432e50, 0x4fdaf1, 0x632bdd, 0x632bac, 53290,
     {
         {0x45a364, 0x500, 'W'},                          // in-game mode select from config
         {0x45acb9, 0x500, 'W'}, {0x45acbe, 0x400, 'H'},  // options screen apply
@@ -112,7 +90,7 @@ const ExeLayout kCloneCampaigns = {
     }};
 
 const ExeLayout kBaseGame = {
-    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x6a0fd4, 0x5ebcb3, 0x462ef2, 0x4d2540, 0x4d2640, 0x6660c8, 0x555cf0, 0x5c63b0, 0x611790, 0x4b7450, 0x425603, 0x447690, 0x4325b0, 0x4fc67e, 0x62ee6d, 50006,
+    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x6a0fd4, 0x5ebcb3, 0x462ef2, 0x4d2540, 0x4d2640, 0x6660c8, 0x555cf0, 0x5c63b0, 0x611790, 0x4b7450, 0x425603, 0x447690, 0x4325b0, 0x4fc67e, 0x62ee6d, 0x62ee3c, 50006,
     {
         {0x459a04, 0x500, 'W'},
         {0x45a359, 0x500, 'W'}, {0x45a35e, 0x400, 'H'},
@@ -272,18 +250,9 @@ void ApplyViewRounding(const ExeLayout& L) {
     const uintptr_t m = L.viewFrac;
     if (!m || !PatchCheck(m, a, sizeof(a)) || !PatchCheck(m + 0x2c, b, sizeof(b))) { LOG("view rounding: not found"); return; }
     int n = 0;
-    for (uintptr_t call : {m + 0x0b, m + 0x2e}) {
-        int32_t rel = (int32_t)((uintptr_t)&SwgbmFloorFtol - (call + 5));
-        n += PatchBytes((void*)(call + 1), &rel, 4) ? 1 : 0;
-    }
+    for (uintptr_t call : {m + 0x0b, m + 0x2e}) n += PatchJump(call, (void*)&SwgbmFloorFtol, 5, true);
     static const uint8_t tileY[] = {0x0F, 0xAF, 0xD3, 0x03, 0xD1};   // imul edx,ebx; add edx,ecx
-    bool flat = false;
-    if (PatchCheck(m + 0x95, tileY, sizeof(tileY))) {
-        uint8_t call[5] = {0xE8};
-        int32_t rel = (int32_t)((uintptr_t)&SwgbmFlatYStub - (m + 0x95 + 5));
-        memcpy(call + 1, &rel, 4);
-        flat = PatchBytes((void*)(m + 0x95), call, sizeof(call));
-    }
+    const bool flat = PatchCheck(m + 0x95, tileY, sizeof(tileY)) && PatchJump(m + 0x95, (void*)&SwgbmFlatYStub, sizeof(tileY), true);
     LOG("view position: offsets rounded down (%d of 2), slopes %s", n, flat ? "ignored" : "not found");
 }
 
@@ -307,19 +276,15 @@ void ApplySmoothScroll(const ExeLayout& L) {
         const uintptr_t m = st.calc, fldSt0 = m + st.len - 3;   // "fld st0; call" ends the pattern
         if (!m || !PatchCheck(m, st.bytes, st.len) || !PatchCheck(m + st.firstStep, fldStart, 2)) continue;
         // push interval; push ratio (st0); call; result in st0; on to the clamp
-        auto stub = ExecAlloc(32);
-        uint8_t* c = stub;
-        auto put = [&](std::initializer_list<uint8_t> bytes) { for (uint8_t v : bytes) *c++ = v; };
-        auto rel = [&](uintptr_t target) { int32_t r = (int32_t)(target - ((uintptr_t)c + 4)); memcpy(c, &r, 4); c += 4; };
-        put({0xFF, 0x74, 0x24, (uint8_t)st.interval});   // push dword [esp+interval]
-        put({0x83, 0xEC, 0x04, 0xD9, 0x1C, 0x24});       // sub esp,4; fstp dword [esp]
-        put({0xE8}); rel((uintptr_t)&SwgbmScrollDistance);
-        put({0x83, 0xC4, 0x08});                         // add esp,8
-        put({0xE9}); rel(m + st.clamp);
-        uint8_t jmp[7] = {0xE9, 0, 0, 0, 0, 0x90, 0x90};                            // replaces "fld st0; call ftol"
-        int32_t to = (int32_t)((uintptr_t)stub - (fldSt0 + 5)); memcpy(jmp + 1, &to, 4);
+        Cave c;
+        c.raw({0xFF, 0x74, 0x24, (uint8_t)st.interval});   // push dword [esp+interval]
+        c.raw({0x83, 0xEC, 0x04, 0xD9, 0x1C, 0x24});       // sub esp,4; fstp dword [esp]
+        c.call((uintptr_t)&SwgbmScrollDistance);
+        c.raw({0x83, 0xC4, 0x08});                         // add esp,8
+        c.jmp(m + st.clamp);
         uint32_t startAddr = (uint32_t)(uintptr_t)&g_scrollStart;
-        if (PatchBytes((void*)fldSt0, jmp, sizeof(jmp)) && PatchBytes((void*)(m + st.firstStep + 2), &startAddr, 4)) ok++;
+        // replaces "fld st0; call ftol"
+        if (c.From(fldSt0, 7) && PatchBytes((void*)(m + st.firstStep + 2), &startAddr, 4)) ok++;
     }
     static const uint8_t align[] = {0xF6, 0xC1, 0x07, 0x74, 0x21, 0x33, 0xFF, 0x66, 0x3B, 0xCF, 0x7F, 0x03, 0x8D, 0x70, 0x07, 0x83, 0xE6, 0xF8};
     static const uint8_t alignY[] = {0xF6, 0xC3, 0x07, 0x74, 0x1E, 0x66, 0x3B, 0xDF, 0x8B, 0xC2, 0x7F, 0x03, 0x8D, 0x42, 0x07, 0x24, 0xF8};
@@ -831,8 +796,15 @@ void ApplyAutoSave(const ExeLayout& L) {
     Detour(at, {b[0], b[1], b[2], b[3], b[4], b[5]}, c, "autosave");
 }
 
+void ApplyFtol(const ExeLayout& L) {
+    const bool ok = IsProcessorFeaturePresent(PF_SSE3_INSTRUCTIONS_AVAILABLE) && PatchCheck(L.ftol, kFtol, sizeof(kFtol)) &&
+                    PatchBytes((void*)L.ftol, kFastFtol, sizeof(kFastFtol));
+    LOG("faster number conversion: %s", ok ? "ok" : "skipped");
+}
+
 void ApplyEngine(const ExeLayout& L) {
     LOG("engine patches for %s", L.name);
+    ApplyFtol(L);
     ApplyFrameRate(L);
     ApplySmoothScroll(L);
     ApplyViewRounding(L);
@@ -863,8 +835,7 @@ void ApplyFirstAttack() {
     c.call(load);
     c.u8(0x59);                                // pop ecx
     c.u8(0xC3);                                // ret
-    const uintptr_t stub = PatchCheck(at, code, sizeof(code)) ? c.Place() : 0;
-    const bool ok = stub && PatchJump(at + 11, (void*)stub, 5, true);
+    const bool ok = PatchCheck(at, code, sizeof(code)) && c.From(at + 11, 5, true);
     LOG("Expanding Fronts, first attack of a game: %s", ok ? "ok" : "not recognised");
 }
 
@@ -879,6 +850,7 @@ void ApplyExpandingFronts(const ExeLayout& L) {
                  L"Resolution Patch Enabled", RRF_RT_REG_DWORD, nullptr, &own, &size);
     LOG("engine patches for Expanding Fronts, screen size: %s", own ? "EF's own" : "this mod's");
     ApplyFirstAttack();
+    ApplyFtol(L);
     WatchScreens(L);
     ApplyMapView(L);
     ApplyAutoSave(L);

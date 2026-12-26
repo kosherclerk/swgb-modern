@@ -392,8 +392,9 @@ def fast(line=None, all_=False):
         check('short turns', (start < 100 and later < (55 if all_ else 80)) if not line else later < 700, (start, later))
         check('the pace of the original', (.95 if line else 1.05) < speed < 1.16, speed)
         check('knows who has the mod', ('player 2 has this mod' in m.log(0)) == (other is FEW), m.log(0)[-900:])
-        if line: check('lost messages are noticed', 'from now on each is sent twice' in m.log(0), m.log(0)[-900:])
-        else: check('nobody waited', 'waiting for' not in m.log(0), m.log(0)[-900:])
+        twice = 'each message is sent twice' in m.log(0)
+        if line: check('messages are sent twice on a bad line', twice, m.log(0)[-900:])
+        else: check('nobody waited', 'waiting for' not in m.log(0), m.log(0)[-900:]); check('no message is sent twice in a local network', not twice, m.log(0)[-900:])
 
 
 def fastall():

@@ -353,14 +353,14 @@ static void FixShadows(uintptr_t blitter, uintptr_t blitState) {
     int n = 0;
     for (uintptr_t at : {blitter + 0x5D6, blitter + 0x1336}) {
         const uint32_t next = (uint32_t)blitState + 0x44, span = (uint32_t)blitState + 0x3C;
-        uint8_t was[6] = {0xC7, 0x05}, *cave;
+        uint8_t was[6] = {0xC7, 0x05};
         memcpy(was + 2, &next, 4);
-        if (!PatchCheck(at, was, sizeof(was)) || !(cave = ExecAlloc(21))) continue;
-        cave[0] = 0x89; cave[1] = 0x1D; memcpy(cave + 2, &span, 4);      // mov [state+3Ch],ebx
-        memcpy(cave + 6, (const void*)at, 10);
-        int32_t rel = (int32_t)(at + 10 - ((uintptr_t)cave + 21));
-        cave[16] = 0xE9; memcpy(cave + 17, &rel, 4);
-        n += PatchJump(at, cave, 10) ? 1 : 0;
+        if (!PatchCheck(at, was, sizeof(was))) continue;
+        Cave c;
+        c.raw({0x89, 0x1D}); c.u32(span);                                // mov [state+3Ch],ebx
+        c.copy(at, 10);
+        c.jmp(at + 10);
+        n += c.From(at, 10);
     }
     LOG("shadows: %d of 2 places patched", n);
 }

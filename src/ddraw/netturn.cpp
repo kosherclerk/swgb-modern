@@ -53,25 +53,16 @@ int __cdecl GoesOn(const uint8_t* game) {
     return on;
 }
 
-struct Code {                                                      // a few instructions of our own
-    uint8_t* s = ExecAlloc(48);
-    int n = 0;
-    void raw(std::initializer_list<uint8_t> b) { for (uint8_t x : b) s[n++] = x; }
-    void to(uintptr_t target) { const int32_t rel = (int32_t)(target - (uintptr_t)(s + n + 4)); memcpy(s + n, &rel, 4); n += 4; }
-    bool from(uintptr_t at, size_t len) { FlushInstructionCache(GetCurrentProcess(), s, n); return PatchJump(at, s, len); }
-};
-
 void ApplyLoop(uintptr_t at) {
     // cmp byte [..],bl; jne peek; cmp [esi+30h],ebx; je wait; mov eax,[esi+1DCh]
     static const uint8_t code[] = {0x75, 0x4A, 0x39, 0x5E, 0x30, 0x74, 0x23, 0x8B, 0x86, 0xDC, 0x01};
     if (!PatchCheck(at + 6, code, sizeof(code))) { LOG("network games in the background: not recognised"); return; }
-    Code c;
-    if (!c.s) return;
+    Cave c;
     c.raw({0x39, 0x5E, 0x30, 0x0F, 0x85}); c.to(at + 0x0D);        // cmp [esi+30h],ebx; jne: active
-    c.raw({0x60, 0x56, 0xE8}); c.to((uintptr_t)&GoesOn);           // pushad; push esi; call
+    c.raw({0x60, 0x56}); c.call((uintptr_t)&GoesOn);               // pushad; push esi; call
     c.raw({0x83, 0xC4, 0x04, 0x85, 0xC0, 0x61, 0x0F, 0x85}); c.to(at + 0x52);      // add esp,4; test eax,eax; popad; jne peek
-    c.raw({0xE9}); c.to(at + 0x30);                                // jmp wait
-    LOG("network games in the background: %s", c.from(at + 8, 5) ? "ok" : "failed");
+    c.jmp(at + 0x30);                                              // jmp wait
+    LOG("network games in the background: %s", c.From(at + 8, 5) ? "ok" : "failed");
 }
 
 typedef int(__fastcall* CalcFn)(uint8_t* speed, void* edx, uint32_t* gran, uint32_t* buf, int send);
@@ -86,6 +77,7 @@ SendFn g_send;
 bool g_fast = false;
 
 const double kPace = 0.9;                                          // real time of the world's, as at 9 x 30
+const double kLocal = 80;                                          // ms: longer turns are not for a local network, or for a slow PC
 double Now() {
     static const double f = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return 1000.0 / q.QuadPart; }();
     LARGE_INTEGER q; QueryPerformanceCounter(&q); return q.QuadPart * f;
@@ -95,10 +87,11 @@ struct Match {
     uint32_t turn = 0, buf = 0, gran = 0;                          // the turn that runs now
     double start = 0, length = 0, begun = 0;                       // when it had to start, its time, and when it did
     double seen = 0, early = 0;                                    // when all messages for it, and for the next one, were there
-    bool lost = false, twice = false;                              // messages get lost: see SendTo
+    bool lost = false, twice = false;                              // messages get lost; each is sent twice: see SendTo
     bool controlled = false;                                       // we have set the length
     std::vector<float> late;                                       // when they came, ms after it began; less than 0: before
     double first = 0; uint32_t turns = 0;                          // when this length began, and how many turns ago
+    int guesses = 0;                                               // how many lengths there were that are timed here
     double since = 0, hold = 0;                                    // longer turns were needed, and stay for a while
     uint32_t last[10] = {}, low[10] = {}, flips[10] = {}, frame[10] = {};      // the values that each player sent
     bool mod[10] = {};                                             // plays with this mod
@@ -130,26 +123,61 @@ double End(const uint8_t* net) {
 }
 
 // Lost messages. The engine sends one again when it is not acknowledged, and until then, for
-// half a second, everybody waits. So once a message was that late, each packet is sent
-// twice. Any player may do that: messages are numbered, and the original drops one that it
-// has already (0x435359; +1DD0h on, +1DE4h + 4i the last number of player i).
+// half a second, everybody waits. So each packet is sent twice when the turns stay too long for
+// a local network, or once a message was that late. Any player may do that: messages are
+// numbered, and the original drops one that it has already (0x435359; +1DD0h on, +1DE4h + 4i
+// the last number of player i), and keeps one that comes too early (0x438A00). On a real line
+// several packets in a row get lost, so the second one goes a little later.
+const double kAgain = 30;                                          // ms
 typedef int(WINAPI* SendToFn)(uintptr_t socket, const char* data, int size, int flags, const void* to, int length);
 SendToFn g_sendTo;
+struct Again { double due; uintptr_t socket; int flags, size, length; char to[32], data[512]; };
+std::vector<Again> g_again;                                        // DirectPlay may send from a thread of its own
+CRITICAL_SECTION g_againLock;
+volatile bool g_twice = false;
+
+void SendAgain() {
+    if (!g_twice) return;
+    Locked hold(g_againLock);
+    const double now = Now();
+    size_t n = 0;
+    for (; n < g_again.size() && g_again[n].due <= now; n++) {
+        const Again& a = g_again[n];
+        g_sendTo(a.socket, a.data, a.size, a.flags, a.to, a.length);
+    }
+    g_again.erase(g_again.begin(), g_again.begin() + n);
+}
+
 int WINAPI SendTo(uintptr_t socket, const char* data, int size, int flags, const void* to, int length) {
     const int sent = g_sendTo(socket, data, size, flags, to, length);
-    if (g_match.twice && sent == size && size <= 512) g_sendTo(socket, data, size, flags, to, length);
+    if (!g_twice || sent != size || size > (int)sizeof(Again::data) || !to || length < 0 || length > (int)sizeof(Again::to)) return sent;
+    Locked hold(g_againLock);
+    if (g_again.size() >= 256) return sent;                         // nobody looks: the game is busy
+    Again& a = g_again.emplace_back();
+    a.due = Now() + kAgain; a.socket = socket; a.flags = flags; a.size = size; a.length = length;
+    memcpy(a.to, to, length); memcpy(a.data, data, size);
     return sent;
 }
 
-void SendTwice() {
+void SendTwice(const char* why) {
     HMODULE m = GetModuleHandleA("dpwsockx.dll");                  // DirectPlay's part for TCP/IP, loaded when it is needed
     void* was = nullptr;
+    if (!g_sendTo) g_sendTo = (SendToFn)GetProcAddress(GetModuleHandleA("ws2_32.dll"), "sendto");    // for a call right after the hook
     for (const char* dll : {"WS2_32.dll", "WSOCK32.dll"})
         for (const char* name : {(const char*)MAKEINTRESOURCEA(20), "sendto"})
             if (m && !was) was = HookIAT(m, dll, name, (void*)&SendTo);
+    static const bool made = (InitializeCriticalSection(&g_againLock), true); (void)made;
     if (was && was != (void*)&SendTo) g_sendTo = (SendToFn)was;
-    g_match.twice = was && g_sendTo;
-    LOG("network game: messages get lost; %s", g_match.twice ? "from now on each is sent twice" : "they cannot be sent twice");
+    { Locked hold(g_againLock); g_again.clear(); }                 // of the last game
+    g_match.late.clear();                                          // how late messages were so far says little about it from now on
+    g_match.twice = true;                                          // also when it is not possible: tried once
+    g_twice = was && g_sendTo;
+    LOG("network game: %s; %s", why, g_twice ? "from now on each message is sent twice" : "they cannot be sent twice");
+}
+
+void Forget() {                                                    // the last game
+    g_match = {};
+    g_twice = false;
 }
 
 // Called often: begins a turn, and notes when the others have reached it.
@@ -157,7 +185,8 @@ void Look(const uint8_t* net, const uint8_t* speed) {
     Match& m = g_match;
     const uint32_t turn = At<uint32_t>(net, 0x10C8);
     const double now = Now();
-    if (turn < m.turn) m = {};                                     // another game
+    if (turn < m.turn) Forget();                                   // another game
+    SendAgain();
     if (turn != m.turn) {
         const double usual = End(net);
         // The loop comes here once per picture, so a turn begins up to a picture late. The next
@@ -166,15 +195,18 @@ void Look(const uint8_t* net, const uint8_t* speed) {
         m.turn = turn; m.seen = m.early; m.early = 0;
         m.buf = At<uint32_t>(speed, 0x11C); m.gran = At<uint32_t>(speed, 0x12C);
         const double length = (m.buf + 1) * m.gran * kPace;
-        if (length != m.length) { m.first = now; m.turns = 0; } else m.turns++;
+        const bool paced = Paced(net, speed);
+        if (length != m.length) { m.first = now; m.turns = 0; m.guesses += paced; } else m.turns++;
         m.length = length;
         m.begun = now;
+        // the first length is a guess from the slow start, also on a local network too long
+        if (!m.twice && length > kLocal && paced && (m.guesses > 1 || m.turns > 25) && At<uint8_t>(net, 0x1DD0)) SendTwice("not a local network");
         if (m.seen) m.late.push_back((float)(m.seen - now));
     }
     if (!m.seen && Reached(net, turn)) {
         m.seen = now; m.late.push_back((float)(now - m.begun));
         // from when it did begin: in the original's turns, which are not timed here, start can be up to a turn early
-        if (!m.lost && turn > 20 && now > m.begun + m.length + 200 && At<uint8_t>(net, 0x1DD0)) { m.lost = true; SendTwice(); }
+        if (!m.lost && turn > 20 && now > m.begun + m.length + 200 && At<uint8_t>(net, 0x1DD0)) { m.lost = true; if (!m.twice) SendTwice("messages get lost"); }
     }
     if (m.seen && !m.early && Reached(net, turn + 1)) m.early = now;
     if (m.late.size() > 40) m.late.erase(m.late.begin());
@@ -206,7 +238,7 @@ int __fastcall Step(uint8_t* speed, void* edx, uint32_t turn) {
 // All steps of the turn are done. May it end?
 int __cdecl Hold(uint8_t* net) {
     uint8_t* speed = At<uint8_t*>(net, 0x15FC);
-    if (!Playing(net)) { g_match = {}; return 1; }                 // before each battle, so nothing is left of the last one
+    if (!Playing(net)) { Forget(); return 1; }                     // before each battle, so nothing is left of the last one
     Look(net, speed);
     if (!Paced(net, speed)) return 1;
     TimePicture(speed);
@@ -243,7 +275,10 @@ int __fastcall Calc(uint8_t* speed, void* edx, uint32_t* gran, uint32_t* buf, in
     if (!g_fast || !At<uint32_t>(net, 0x10E4)) return g_calc(speed, edx, gran, buf, send);
     Match& m = g_match;
     if (!Playing(net) || !send || At<uint32_t>(speed, 0x140)) return 0;
-    const uint32_t enough = m.controlled ? 20 : 2;
+    // Turns to look at before the next change. Long ones are often from the first guess, made
+    // from two turns with a lost message: 20 of them would be eight seconds or more. They may
+    // get shorter after 10, but not longer: that takes more than one bad moment.
+    const uint32_t enough = !m.controlled ? 2 : m.length > 250 ? 10 : 20;
     if (m.late.size() < enough) return 0;
     // How long do messages take? The others begin a turn when the host's message for the last
     // one arrives (End; without this mod they do that anyway), and theirs takes as long again:
@@ -266,6 +301,7 @@ int __fastcall Calc(uint8_t* speed, void* edx, uint32_t* gran, uint32_t* buf, in
     const uint32_t oldBuf = At<uint32_t>(speed, 0x11C), oldGran = At<uint32_t>(speed, 0x12C);
     const double old = (oldBuf + 1) * oldGran * kPace;
     if (m.controlled) {
+        if (length > old && m.late.size() < 20) return 0;
         if (length > old * 1.05) {
             m.hold = m.hold ? std::min(m.hold * 2, 240000.0) : 15000;
             m.since = now;
@@ -298,14 +334,13 @@ void ApplyTurns(uintptr_t calc, uintptr_t end) {
         !PatchCheck(received, receivedIs, sizeof(receivedIs)) || !PatchCheck(least, leastIs, sizeof(leastIs)) || !PatchCheck(end, endIs, sizeof(endIs)) ||
         !PatchCheck(step + 0x13, call, 1) || !PatchCheck(step + 0x1A, call, 1) || !PatchCheck(send, call, 1)) { LOG("shorter turns: not recognised"); return; }
     g_lap = (TimerFn)Target(step + 0x13); g_reset = (TimerFn)Target(step + 0x1A); g_send = (SendFn)Target(send);
-    Code c;
-    if (!c.s) return;
-    c.raw({0x60, 0x55, 0xE8}); c.to((uintptr_t)&Hold);             // pushad; push ebp (net); call
+    Cave c;
+    c.raw({0x60, 0x55}); c.call((uintptr_t)&Hold);                 // pushad; push ebp (net); call
     c.raw({0x83, 0xC4, 0x04, 0x85, 0xC0, 0x61, 0x75, 0x07});       // add esp,4; test eax,eax; popad; jne on
-    c.raw({0x33, 0xC0, 0xE9}); c.to(end + 0x8A8);                  // xor eax,eax; jmp: no step now
-    c.raw({0x8B, 0x85, 0xC0, 0x47, 0, 0, 0xE9}); c.to(end + 6);    // on: as before
+    c.raw({0x33, 0xC0}); c.jmp(end + 0x8A8);                       // xor eax,eax; jmp: no step now
+    c.raw({0x8B, 0x85, 0xC0, 0x47, 0, 0}); c.jmp(end + 6);         // on: as before
     const uint8_t ten = 10;
-    bool ok = c.from(end, 6) && PatchBytes((void*)(least + 1), &ten, 1);
+    bool ok = c.From(end, 6) && PatchBytes((void*)(least + 1), &ten, 1);
     ok = ok && (g_calc = (CalcFn)HookFunction(calc, calcIs, sizeof(calcIs), (void*)&Calc));
     ok = ok && (g_step = (StepFn)HookFunction(step, stepIs, sizeof(stepIs), (void*)&Step));
     ok = ok && (g_frame = (FrameFn)HookFunction(frame, frameIs, sizeof(frameIs), (void*)&Frame));

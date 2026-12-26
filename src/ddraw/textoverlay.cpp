@@ -113,6 +113,16 @@ void Known(const uint8_t* __restrict m, uint8_t* __restrict bg, uint8_t* __restr
 void CopyMask(const uint8_t* __restrict l, const uint8_t* __restrict b, uint8_t* __restrict m, uint8_t keyed, uint8_t lo, uint8_t hi, int n) {
     for (int i = 0; i < n; i++) m[i] = Pick(l[i], 2 - (keyed & (b[i] >= lo) & (b[i] <= hi)), 0);
 }
+bool Any(const uint8_t* m, int n) {
+    uint8_t some = 0;
+    for (int i = 0; i < n; i++) some |= m[i];
+    return some != 0;
+}
+bool AnyEqual(const uint8_t* __restrict l, const uint8_t* __restrict a, const uint8_t* __restrict b, int n) {   // where l is 1
+    uint8_t some = 0;
+    for (int i = 0; i < n; i++) some |= l[i] & (a[i] == b[i]);
+    return some != 0;
+}
 int Count(const uint8_t* m, size_t n) {   // of a mask of ones
     int c = 0;
     for (size_t i = 0; i < n; i++) c += m[i];
@@ -201,6 +211,11 @@ Still Kept(const Item& it, const uint8_t* cur, int cp, std::vector<uint8_t>& kee
         }
         return !seen ? Still::Unseen : other ? Still::All : Still::None;
     }
+    // The game clears a small surface and draws its text there again in every frame:
+    // then no letter pixel is as drawn, and that is quickly seen.
+    bool some = false;
+    for (int y = 0; y < h && !some; y++) some = AnyEqual(&it.letter[(size_t)y * w], cur + (size_t)y * cp, &it.expect[(size_t)y * w], w);
+    if (!some) return Still::None;
     static std::vector<uint8_t> reach;        // distance to the letters + 1 (0: not reached)
     static std::vector<int> todo, starts;
     // Most calls end here while the camera moves: the old frame's texts are
@@ -605,7 +620,7 @@ static void Insert(Item&& it, const uint8_t* before, const uint8_t* after, const
         DropRepeated(o, d);
         bool touched = false;
         for (int yy = y0; yy < y1 && !touched; yy++)
-            touched = std::any_of(mask + (size_t)(yy - y) * w + (x0 - x), mask + (size_t)(yy - y) * w + (x1 - x), [](uint8_t m) { return m != 0; });
+            touched = Any(mask + (size_t)(yy - y) * w + (x0 - x), x1 - x0);
         if (!touched) continue;
         // the earlier text's box as it was before this draw
         static std::vector<uint8_t> was;
@@ -625,7 +640,7 @@ static void Insert(Item&& it, const uint8_t* before, const uint8_t* after, const
         const int across = x1 - x0;
         for (int yy = y0; yy < y1; yy++) {
             const size_t i = (size_t)(yy - y) * w + (x0 - x), j = (size_t)(yy - o.y) * o.w + (x0 - o.x);
-            Uncover(mask + i, &keep[j], &o.letter[j], &inherited[i], &it.bg[i], &o.bg[j], across);
+            if (still != Still::None) Uncover(mask + i, &keep[j], &o.letter[j], &inherited[i], &it.bg[i], &o.bg[j], across);
             o.letters -= Count(&o.letter[j], across);
             Clear(mask + i, &o.letter[j], across);
             o.letters += Count(&o.letter[j], across);

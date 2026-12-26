@@ -58,7 +58,8 @@ bool PatchJump(uintptr_t addr, void* target, size_t len, bool call) {
     return PatchBytes((void*)addr, buf, len);
 }
 
-uint8_t* ExecAlloc(size_t len) {
+// Small executable allocations, packed into shared pages.
+static uint8_t* ExecAlloc(size_t len) {
     static uint8_t* page = nullptr;
     static size_t used = 0;
     static const size_t kPage = 64 * 1024;
@@ -74,16 +75,30 @@ uint8_t* ExecAlloc(size_t len) {
     return p;
 }
 
+uint8_t* Cave::Place() {
+    uint8_t* at = ExecAlloc(code_.size());
+    if (!at) return nullptr;
+    memcpy(at, code_.data(), code_.size());
+    for (const auto& [place, target] : targets_) {
+        const int32_t rel = (int32_t)(target - ((uintptr_t)at + place + 4));
+        memcpy(at + place, &rel, 4);
+    }
+    FlushInstructionCache(GetCurrentProcess(), at, code_.size());
+    return at;
+}
+
+bool Cave::From(uintptr_t at, size_t len, bool call) {
+    uint8_t* code = Place();
+    return code && PatchJump(at, code, len, call);
+}
+
 void* HookFunction(uintptr_t addr, const uint8_t* prologue, size_t len, void* hook) {
     if (len < 5 || !PatchCheck(addr, prologue, len)) return nullptr;
-    uint8_t* tramp = ExecAlloc(len + 5);
-    if (!tramp) return nullptr;
-    memcpy(tramp, prologue, len);
-    tramp[len] = 0xE9;
-    int32_t rel = (int32_t)((addr + len) - ((uintptr_t)tramp + len + 5));
-    memcpy(tramp + len + 1, &rel, 4);
-    FlushInstructionCache(GetCurrentProcess(), tramp, len + 5);
-    return PatchJump(addr, hook, len) ? tramp : nullptr;
+    Cave original;
+    original.copy(addr, len);
+    original.jmp(addr + len);
+    uint8_t* tramp = original.Place();
+    return tramp && PatchJump(addr, hook, len) ? tramp : nullptr;
 }
 
 } // namespace swgbm

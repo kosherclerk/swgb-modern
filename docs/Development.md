@@ -30,7 +30,7 @@ py -3.15 tools/test/run.py all --screen # only those
 py -3.15 tools/test/run.py all --version=steam     # the game tests as another version: steam, gog-old or steam-real
 ```
 
-**`quick`** runs the DLLs against a small stand-in for the game whose correct output is known. It covers maps, fog, scrolling, panels and overlapping text. It also feeds corrupted data to the sprite reader, tests the mod manager on a fake game folder and checks that failing renderers get disabled.
+**`quick`** runs the DLLs against a small stand-in for the game whose correct output is known. It covers maps, fog, scrolling, panels and overlapping text. It also feeds corrupted data to the sprite reader, compares the mod's faster number conversion with the engine's own, tests the mod manager on a fake game folder and checks that failing renderers get disabled.
 
 **`all`** also runs the real game. It expects a copy in `../Game`, or in the folder set in `SWGB_GAME`, and restores its files afterwards. For GOG's old version it needs that version's `win32.dll` in `../swgb-versions/gog-old/Game`. The Steam version is tested with a stand-in, so Steam isn't needed. `--version` runs the other game tests with these versions too. `steam-real` uses Steam's own programs from `../swgb-versions/steam/Game`, needs Steam to be running and takes about 20 minutes. It also tests Expanding Fronts and fails if there is no copy of it in `../_test_ef/Game`. Your EF settings are restored afterwards. It covers:
 
@@ -79,11 +79,11 @@ py -3.15 tools/test/netlogs.py <log 1> <log 2>
 It shows the first step in which the two worlds were different, and which orders, random numbers and units were involved.
 
 ```bash
-py -3.15 tools/test/netbench.py                  # Expanding Fronts and FastTurns on four lines, about 12 minutes
+py -3.15 tools/test/netbench.py                  # Expanding Fronts and FastTurns on six lines, about 18 minutes
 py -3.15 tools/test/netbench.py original fast lan # only these
 ```
 
-`netbench.py` measures how fast network games are. It compares the original game, the mod and Expanding Fronts on four connections: a good one and three with a delay, two of which also lose packets. It measures:
+`netbench.py` measures how fast network games are. It compares the original game, the mod and Expanding Fronts on six connections: a good one and five with a delay, four of which also lose packets, on two of them several in a row. It measures:
 
 - the time from a click until the unit moves on both PCs
 - the average and the longest turn
