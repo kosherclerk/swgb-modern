@@ -73,13 +73,13 @@ class Lan:
 
 
 class Match:
-    """a creates the game, b joins"""
-    def __init__(self, a={}, b={}, exe=('battlegrounds_x1.exe',) * 2, folder='Game', line=None):
+    """a creates the game, b joins, and then the players in more (the settings of each)"""
+    def __init__(self, a={}, b={}, exe=('battlegrounds_x1.exe',) * 2, folder='Game', line=None, more=()):
         env = {'SWGBM_LINE': line} if line else {}
         # with a saved network game there is one more button in the menu
-        for f in glob.glob(os.path.join(HOME, '[12]', folder, 'SaveGame', 'Multi', '*.ms1')): os.remove(f)
-        self.a, self.b = (Peer(os.path.join(HOME, str(i + 1), folder), i, exe=exe[i], env=env, dlls=DLLS, **s) for i, s in enumerate((a, b)))
-        self.both = self.a, self.b
+        for f in glob.glob(os.path.join(HOME, '[1-8]', folder, 'SaveGame', 'Multi', '*.ms1')): os.remove(f)
+        self.both = tuple(Peer(os.path.join(HOME, str(i + 1), folder), i, exe=exe[min(i, 1)], env=env, dlls=DLLS, **s) for i, s in enumerate((a, b, *more)))
+        self.a, self.b = self.both[:2]
 
     def __enter__(self):
         try:
@@ -92,7 +92,7 @@ class Match:
 
     def room(self):
         """from the main menu into the same room"""
-        a, b = self.both
+        a = self.a
         for p in self.both:
             p("n.wait('Main Menu', 10)"); p('s.menu(292, 413)')
             if p("n.wait('Main Menu / PlayerName Dialog', 1)"): p("(s.menu(422, 299), text('TEST'), s.menu(324, 353), n.wait('Main Menu', 3), s.menu(292, 413))")
@@ -105,7 +105,7 @@ class Match:
 
     def restore(self):
         """the same with the saved network game, which both must have"""
-        a, b = self.both
+        a = self.a
         for p in self.both: p("n.wait('Main Menu', 10)"); p('s.menu(292, 413)')
         time.sleep(1.5); a('s.menu(682, 451)')
         if not a("n.wait('Load Multiplayer Saved Game Screen', 5)"): raise RuntimeError('no saved network game: ' + a('n.screen()'))
@@ -114,24 +114,29 @@ class Match:
         self.join()
 
     def join(self):
-        b = self.b
+        out = list(self.both[1:])
         for _ in range(15):                                    # its list of games is filled every few seconds
-            b('(s.menu(560, 236), s.menu(603, 403))')
-            if b("n.wait('MP Setup Screen', 2)"): break
-        else: raise RuntimeError('the game was not found: ' + b('n.screen()'))
+            for b in out: b.send("(s.menu(560, 236), s.menu(603, 403), n.wait('MP Setup Screen', 2))[2]"); time.sleep(.3)
+            out = [b for b, there in [(b, b.answer()) for b in out] if not there]
+            if not out: break
+        else: raise RuntimeError('the game was not found: ' + out[0]('n.screen()'))
         time.sleep(1.5)
+
+    def large(self):
+        """a map for 8 players, 200 units for each"""
+        for menu, choice in ((153, 263), (240, 412)): self.a('s.menu(772, %d)' % menu); time.sleep(.5); self.a('s.menu(653, %d)' % choice); time.sleep(.5)
 
     def start(self, computers=1, number=None):
         """number (Battlegrounds.exe only): the start number of the map and of the random civilizations"""
-        a, b = self.both
-        for c in range(computers):                             # open -> computer
+        a = self.a
+        for c in range(len(self.both) - 2, len(self.both) - 2 + computers):      # open -> computer
             a('s.menu(41, %d)' % (143 + 24 * c)); time.sleep(.5); a('s.menu(70, %d)' % (168 + 24 * c)); time.sleep(.4)
         a('s.menu(772, 269)'); time.sleep(.5); a('s.menu(620, 337)'); time.sleep(.4)      # speed: fast
         self.begin(number)
 
     def begin(self, number=None):
-        a, b = self.both
-        for p in (b, a): p('s.menu(88, 517)')                  # ready
+        a = self.a
+        for p in self.both[::-1]: p('s.menu(88, 517)')                  # ready
         time.sleep(1.5)
         if number is not None:                                 # mov esi,number for "take it from the game, or a random one"; the state of rand()
             for p in self.both: p('(n.write(0x5C63E7, bytes([0xBE, %d, 0, 0, 0, 0xEB, 8, 0x90])), n.write(0x69C5E8, bytes([%d, 0, 0, 0])))' % (number, number))
@@ -160,7 +165,7 @@ class Match:
         self.states = states
 
     def same(self, least):
-        check('the same world on both PCs, compared %d times' % len(self.turns), not self.wrong and len(self.turns) >= least, self.wrong[:6])
+        check('the same world on %s PCs, compared %d times' % ('both' if len(self.both) == 2 else 'all %d' % len(self.both), len(self.turns)), not self.wrong and len(self.turns) >= least, self.wrong[:6])
         check('the engine agrees', all(s['good'] and s['bad_turn'] == b for s, b in zip(self.states, self.before)), self.states)
 
     def log(self, i): return '\n'.join(l.split('] ', 1)[-1] for l in self.both[i]('s.log()').splitlines())
@@ -230,6 +235,28 @@ def ef():
         with Match(ALL, FEW, exe=('battlegrounds_x2.exe',) * 2, folder='EF') as m: m.room(); m.start(); m.play(30); m.same(10)
     finally:
         if not held: del os.environ['SWGB_EF_HELD']; gamelib.EfRegistry.restore()
+
+
+def crowd(players, computers, seconds=30, least=12, **match):
+    """8 players on a map made for them. Each has other settings than the one before"""
+    some = [ALL, FEW, dict(Enhancements__HDText=1), dict(Fixes__FastTurns=1, Zoom__Enabled=1)]
+    with Match(*(some * 2)[:2], more=(some * 2)[2:players], **match) as m:
+        t = time.time(); m.room(); print('  %d players in the room after %.0f s' % (players, time.time() - t))
+        m.large(); m.start(computers)
+        for i in range(players):
+            check('player %d knows who plays' % (i + 1), '%d people, %d computer players' % (players, computers) in m.log(i), m.log(i)[-600:])
+        m.play(seconds); m.same(least)
+        t = time.time(); a = [p("(n.state()['turn'], s.used(), n.u(n.u(n.u(n.at) + 0x420) + 0x10))") for p in m.both]; m.play(10)
+        b = [p("(n.state()['turn'], s.used(), n.u(n.u(n.u(n.at) + 0x420) + 0x10))") for p in m.both]; t = time.time() - t
+        print('  %.0f ms per turn, pace %.2f, processor time of each game: %s %%' % (1000 * t / (b[0][0] - a[0][0]), (b[0][2] - a[0][2]) / 1000 / t, ' '.join('%.0f' % (100 * (y[1] - x[1]) / t) for x, y in zip(a, b))), flush=True)
+        for i in range(players):
+            check('player %d: nobody left, no wait, nothing lost' % (i + 1), not re.search(r'waiting for the other|changed from|messages get lost|OUT OF SYNC', m.log(i)), [l for l in m.log(i).splitlines() if 'network game' in l][-12:])
+        if not bad: m.a("grab().save('multiplayer_%d_and_%d.png')" % (players, computers))
+
+
+def eight(): crowd(8, 0)
+def four(): crowd(4, 4)
+def two(): crowd(2, 6)
 
 
 def line():
@@ -376,7 +403,7 @@ def again():
         check('autosave works again when playing alone', re.search(r'^autosave \d', m.log(0), re.M), m.log(0)[-600:])
 
 
-SCENARIOS = {f.__name__: f for f in (settings, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, difference, saved, vanished, again, ef)}
+SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, difference, saved, vanished, again, ef)}
 
 
 if __name__ == '__main__':
@@ -388,7 +415,7 @@ if __name__ == '__main__':
         while True:
             try: msvcrt.locking(door.fileno(), msvcrt.LK_NBLCK, 1); break
             except OSError: time.sleep(1)
-        for i in (1, 2): gamelib.copies(os.path.join(HOME, str(i)), 'ef' in chosen)
+        for i in range(1, 1 + max({'eight': 8, 'four': 4}.get(n, 2) for n in chosen)): gamelib.copies(os.path.join(HOME, str(i)), 'ef' in chosen)
         with Lan():
             for name in chosen:
                 t = time.time(); print(name, flush=True)

@@ -45,7 +45,7 @@ py -3.15 tools/test/run.py all --version=steam     # the game tests as another v
 ### Network games
 
 ```bash
-py -3.15 tools/test/multiplayer.py               # every scenario except Expanding Fronts, about 12 minutes
+py -3.15 tools/test/multiplayer.py               # every scenario except Expanding Fronts, with up to 8 players; about 28 minutes
 py -3.15 tools/test/multiplayer.py line vanished # only these
 ```
 

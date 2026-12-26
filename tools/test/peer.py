@@ -8,7 +8,9 @@ import sys
 
 class Peer:
     def __init__(self, folder, place, exe='battlegrounds_x1.exe', env=None, **settings):
-        env = dict(os.environ, SWGB_GAME=folder, SWGB_BACKGROUND='1', SWGBM_AWAY='0' if os.environ.get('SWGB_WINE') == '1' else str(-8000 - 4000 * place), **(env or {}))
+        # Windows' coordinates end at 32767: from the sixth game on, to the right of the screens
+        away = -8000 - 4000 * place if place < 5 else 12000 + 4000 * (place - 5)
+        env = dict(os.environ, SWGB_GAME=folder, SWGB_BACKGROUND='1', SWGBM_AWAY='0' if os.environ.get('SWGB_WINE') == '1' else str(away), **(env or {}))
         self.p = subprocess.Popen([sys.executable, os.path.abspath(__file__), exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
         self.send(settings)
 
