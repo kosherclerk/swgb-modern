@@ -190,9 +190,14 @@ static void DumpFrameBMP(const Frame& f) {
 }
 
 // Wine takes X11 as long as there is a DISPLAY. The launcher removes that for a game on Wayland.
+// Wine 11.23 keeps WAYLAND_DISPLAY from Windows programs, so the launcher says it with a
+// variable of its own. For a game started without it: Wine passes the kind of session on,
+// under this name (seen in 11.23 only) or its own.
 static bool OnXWayland() {
     char s[64];
-    return WineVersion() && GetEnvironmentVariableA("DISPLAY", s, sizeof(s)) && GetEnvironmentVariableA("WAYLAND_DISPLAY", s, sizeof(s));
+    auto is = [&](const char* name, const char* value) { const DWORD n = GetEnvironmentVariableA(name, s, sizeof(s)); return n && n < sizeof(s) && (!value || !_stricmp(s, value)); };
+    return WineVersion() && is("DISPLAY", nullptr) &&
+           (is("SWGBM_XWAYLAND", "1") || is("WINE_HOST_XDG_SESSION_TYPE", "wayland") || is("XDG_SESSION_TYPE", "wayland"));
 }
 
 void Presenter::LoadOptions(PresentOptions& opt, int& maxFps) {
