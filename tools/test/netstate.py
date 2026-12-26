@@ -42,6 +42,15 @@ class Net:
             time.sleep(.05)
         return False
 
+    def longest(self, seconds):
+        """ms of the longest turns in that time, the longest one first"""
+        net = self.u(self.u(self.at) + 0x1B4); end = time.time() + seconds; at = []; last = None
+        while time.time() < end:
+            turn = self.u(net + 0x10C8)
+            if turn != last: at.append(time.perf_counter()); last = turn
+            time.sleep(.001)
+        return sorted((round(1000 * (b - a)) for a, b in zip(at[1:], at[2:])), reverse=True)[:5]
+
     def often(self):
         """sums every 5 turns instead of every 40"""
         sums = self.u(self.u(self.u(self.at) + 0x1B4) + 0x1600); self.write(sums + 0x34, struct.pack('<I', 5))

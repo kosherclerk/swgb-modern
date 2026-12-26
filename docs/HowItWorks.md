@@ -47,11 +47,13 @@ The `FastTurns` option changes that. The host measures how long the messages of 
 |---|---|
 | Original | 270 ms or more |
 | `FastTurns`, some players without the mod | 54 ms on a good connection |
-| `FastTurns`, everyone has the mod | 36 ms on a good connection at 60 fps |
+| `FastTurns`, everyone has the mod | 27 ms on a good connection |
 
 The game speed stays the same. That takes extra work, because every turn in the original has one step more than its length says. In a long turn nobody notices, but with short turns the game would run up to 60% too fast. The host therefore holds it at the original pace.
 
-**Lost messages.** When a message gets lost, the original sends it again after about half a second, and until then everyone waits. With `FastTurns`, the mod therefore sends each message twice, about 30 ms apart, unless everyone is on a local network. In other games, it starts to do so after the first lost message. This also works with players who don't have the mod, because the messages are numbered and the original ignores the ones it already has (`0x435359`).
+With short turns, the game also doesn't wait for the screen after each picture. Otherwise it would notice messages up to 17 ms late at 60 Hz, on every PC, and the turns would have to allow for that.
+
+**Lost messages.** When a message gets lost, the original sends it again after the usual time plus half a second (`0x438dd0`), and until then everyone waits. The mod measures how long the other PCs take to confirm a message. When a confirmation is late compared with that, it sends the message again right away. If a player is far away, it doesn't even wait for that and sends an unconfirmed message again after 30 ms, or up to three times within 75 ms on a connection that has just lost something. A player without the mod can't do this, so the mod asks their PC for a message that is late. None of this confuses the original: the messages are numbered, and it ignores the ones it already has (`0x435359`). It works with and without `FastTurns`. Expanding Fronts has its own solution, and the mod leaves that alone.
 
 **Switching away.** In the original, the game of a player who switches to another program only gets a few steps per second, and everyone else may have to wait for it. The mod keeps a multiplayer game running at full speed in the background (`0x425e93`).
 

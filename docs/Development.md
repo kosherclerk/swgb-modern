@@ -83,7 +83,7 @@ py -3.15 tools/test/netbench.py                  # Expanding Fronts and FastTurn
 py -3.15 tools/test/netbench.py original fast lan # only these
 ```
 
-`netbench.py` measures how fast network games are. It compares the original game, the mod and Expanding Fronts on six connections: a good one and five with a delay, four of which also lose packets, on two of them several in a row. It measures:
+`netbench.py` measures how fast network games are. It compares the original game, the mod and Expanding Fronts (without the mod, or with it as `ef+mod`) on six connections: a good one and five with a delay, four of which also lose packets, on two of them several in a row. It measures:
 
 - the time from a click until the unit moves on both PCs
 - the average and the longest turn

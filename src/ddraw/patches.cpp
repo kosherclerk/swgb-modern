@@ -10,6 +10,7 @@
 #include "netlog.h"
 #include "mapground.h"
 #include "netturn.h"
+#include "presenter.h"
 #include "ftol.h"
 #include <vector>
 #include <span>
@@ -839,6 +840,13 @@ void ApplyFirstAttack() {
     LOG("Expanding Fronts, first attack of a game: %s", ok ? "ok" : "not recognised");
 }
 
+// The game's loop makes one step for each picture, and looks for messages once for each. In a
+// network game with short turns it must not wait for the screen. EF's turns are from 34 ms,
+// with 3 steps in them: with the wait that took 50 ms at 60 Hz, so turns were twice as long as
+// they should be, and there was a fifth less game time per second, for all players. With
+// FastTurns, messages were noticed up to a picture late on each PC, and turns had to allow for that.
+bool g_ownTurns = false;
+
 // Expanding Fronts is the Clone Campaigns program; efpatch.dll changes it in memory
 // after this DLL is loaded. EF keeps its frame rate and everything else it changes.
 // It never touches the sprite blitter, so smooth fog works. Its "Resolution patch"
@@ -848,6 +856,7 @@ void ApplyExpandingFronts(const ExeLayout& L) {
     DWORD own = 1, size = sizeof(own);     // not set: EF was never started and will turn it on
     RegGetValueW(HKEY_CURRENT_USER, L"Software\\LucasArts Entertainment Company LLC\\Star Wars Galactic Battlegrounds: Expanding Fronts\\Configurator",
                  L"Resolution Patch Enabled", RRF_RT_REG_DWORD, nullptr, &own, &size);
+    g_ownTurns = true;
     LOG("engine patches for Expanding Fronts, screen size: %s", own ? "EF's own" : "this mod's");
     ApplyFirstAttack();
     ApplyFtol(L);
@@ -908,6 +917,7 @@ bool Playing() {
 
 void TrackScreen() {
     if (g_game) NetLog::Watch(*g_game, OnBattlefield());
+    if (g_game) Presenter::Get().Hurry((g_ownTurns || NetTurn::Short()) && NetLog::NetworkGame(*g_game));
     const char *name = ScreenName(), *dialog = DialogName();
     if (!name) return;
     if (!dialog) dialog = "";

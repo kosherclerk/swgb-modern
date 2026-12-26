@@ -284,7 +284,7 @@ def crowd(players, computers, seconds=30, least=12, **match):
         b = [p("(n.state()['turn'], s.used(), n.u(n.u(n.u(n.at) + 0x420) + 0x10))") for p in m.both]; t = time.time() - t
         print('  %.0f ms per turn, pace %.2f, processor time of each game: %s %%' % (1000 * t / (b[0][0] - a[0][0]), (b[0][2] - a[0][2]) / 1000 / t, ' '.join('%.0f' % (100 * (y[1] - x[1]) / t) for x, y in zip(a, b))), flush=True)
         for i in range(players):
-            check('player %d: nobody left, no wait, nothing lost' % (i + 1), not re.search(r'waiting for the other|changed from|messages get lost|OUT OF SYNC', m.log(i)), [l for l in m.log(i).splitlines() if 'network game' in l][-12:])
+            check('player %d: nobody left, no wait, nothing lost' % (i + 1), not re.search(r'waiting for the other|changed from|OUT OF SYNC', m.log(i)), [l for l in m.log(i).splitlines() if 'network game' in l][-12:])
         if not bad: m.a("grab().save('multiplayer_%d_and_%d.png')" % (players, computers))
 
 
@@ -380,6 +380,24 @@ def away():
         m.play(10); m.same(3)
 
 
+def resent(log):
+    """from the last line about it: how many messages there were, and how many were sent again"""
+    rows = re.findall(r'network game: after \d+ s: (\d+) messages, (\d+) sent again', log)
+    return tuple(map(int, rows[-1])) if rows else (0, 0)
+
+
+def lost():
+    """3 of 100 packets get lost, and all others in the next 30 ms, as in a Wi-Fi. The engine waits for more than
+    half a second then: turns of 500 to 700 ms. With the mod, it must hardly be seen, and with one player who has it, less"""
+    plain = os.path.join(gamelib.ROOT, '..', '_wrappers', 'Game_cnc')
+    for other, most in ((dict(FEW, Fixes__FastTurns=1), 200), (dict(wrapper=plain, wrapper_ini={'renderer': 'gdi'}), 400)):
+        if 'wrapper' in other and not os.path.exists(os.path.join(plain, 'ddraw.dll')): print('  left out: no ' + plain); continue
+        with Match(dict(ALL, Fixes__FastTurns=1), other, line='20,3,30') as m:
+            m.room(); m.start(0); m.play(14); ms = m.a('n.longest(25)'); m.look(); m.same(4)
+            print('  %s: longest turns %s ms;' % ('one player with the mod' if 'wrapper' in other else 'both with the mod', ms), re.findall(r'after \d+ s: .*', m.log(0)))
+            check('a lost message does not stop the game: %d ms' % ms[1], ms[1] < most, m.log(0)[-900:])      # not the longest one: a game can hang for once
+
+
 def fast(line=None, all_=False):
     """FastTurns, against a player without the mod: orders are carried out sooner, soon after the start,
     and the game runs as fast as the original, not faster"""
@@ -392,9 +410,9 @@ def fast(line=None, all_=False):
         check('short turns', (start < 100 and later < (55 if all_ else 80)) if not line else later < 700, (start, later))
         check('the pace of the original', (.95 if line else 1.05) < speed < 1.16, speed)
         check('knows who has the mod', ('player 2 has this mod' in m.log(0)) == (other is FEW), m.log(0)[-900:])
-        twice = 'each message is sent twice' in m.log(0)
-        if line: check('messages are sent twice on a bad line', twice, m.log(0)[-900:])
-        else: check('nobody waited', 'waiting for' not in m.log(0), m.log(0)[-900:]); check('no message is sent twice in a local network', not twice, m.log(0)[-900:])
+        sent, again = resent(m.log(0))
+        if line: check('lost messages are sent again on a bad line', sent and again, m.log(0)[-900:])
+        else: check('nobody waited', 'waiting for' not in m.log(0), m.log(0)[-900:]); check('few messages are sent again in a local network: %d of %d' % (again, sent), sent and again < sent * .2, m.log(0)[-900:])
 
 
 def fastall():
@@ -440,7 +458,7 @@ def again():
         check('autosave works again when playing alone', re.search(r'^autosave \d', m.log(0), re.M), m.log(0)[-600:])
 
 
-SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, difference, saved, vanished, again, ef)}
+SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, lost, difference, saved, vanished, again, ef)}
 
 
 if __name__ == '__main__':

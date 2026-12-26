@@ -7,7 +7,7 @@ Two hidden copies play each other on this PC (multiplayer.py), so one clock sees
   sent     packets and bytes per second of one PC
   lost     clicks after which no unit moved: mostly because they stood there already (-v clicks again)
 usage: netbench.py [game ...] [line ...] [--seconds=20] [--dlls=folder with another build]
-  games: ef mod fast original fast+original     lines: lan dsl far bad wifi burst     without names: ef and fast on all lines
+  games: ef (without this mod) ef+mod mod fast original fast+original     lines: lan dsl far bad wifi burst     without names: ef and fast on all lines
 The results go to test/out/netbench.json and the last ones are shown for comparison."""
 import ctypes as C
 import json
@@ -22,7 +22,7 @@ LINES = dict(lan=None, dsl='15,0', far='50,1', bad='150,3', wifi='20,1,30', burs
 PLAIN = dict(wrapper=os.path.join(gamelib.ROOT, '..', '_wrappers', 'Game_cnc'), wrapper_ini={'renderer': 'gdi'})
 SAME = {k: v for k, v in M.FEW.items() if k not in ('Display__Renderer', 'Fixes__GameFPS')}
 FAST = dict(SAME, Fixes__FastTurns=1)
-GAMES = {'ef': (SAME, SAME), 'mod': (SAME, SAME), 'fast': (FAST, FAST), 'original': (PLAIN, PLAIN), 'fast+original': (FAST, PLAIN)}
+GAMES = {'ef': (PLAIN, PLAIN), 'ef+mod': (SAME, SAME), 'mod': (SAME, SAME), 'fast': (FAST, FAST), 'original': (PLAIN, PLAIN), 'fast+original': (FAST, PLAIN)}
 RESULTS = os.path.join(gamelib.OUT, 'netbench.json')
 now = time.perf_counter                                        # the same clock in every process
 
@@ -87,7 +87,7 @@ def still(w, units):
 
 
 def measure(name, line, seconds):
-    folder, exe = ('EF', 'battlegrounds_x2.exe') if name == 'ef' else ('Game', 'battlegrounds_x1.exe')
+    folder, exe = ('EF', 'battlegrounds_x2.exe') if name.startswith('ef') else ('Game', 'battlegrounds_x1.exe')
     random.seed(7)
     with Match(*GAMES[name], exe=(exe,) * 2, folder=folder, line=LINES[line]) as m:
         m.room(); m.start(0); began = now(); m.turns, m.wrong = {}, []
@@ -126,8 +126,9 @@ def measure(name, line, seconds):
         start = next((t - began for k, (t, _) in enumerate(early) if statistics.mean(x for _, x in early[k:k + 6]) < usual * 1.25), None)
         speed = m.a("(lambda c: (n.u(c+0x11C), n.u(c+0x12C), [n.u(c+0x1E8+4*i) for i in range(2)]))(n.u(n.u(n.u(n.at)+0x1B4)+0x15FC))")
         w.end = True; w.join()
-        if '-v' in sys.argv and GAMES[name][0] is not PLAIN:
-            for i in (0, 1): print('\n'.join('   %d ' % (i + 1) + l for l in m.log(i).splitlines() if re.search('network game: (turns of .*x|waiting|went|messages|not a local|player)', l)), flush=True)
+        if '-v' in sys.argv:
+            for i in (0, 1):
+                if GAMES[name][i] is not PLAIN: print('\n'.join('   %d ' % (i + 1) + l for l in m.log(i).splitlines() if re.search('network game: (turns of .*x|waiting|went|lost messages|after|player)', l)), flush=True)
         per = [sum(l[k] - f[k] for f, l in zip(first, last)) / 2 / took for k in range(4)]
         return dict(order=statistics.median(own), clicked=[round(v) for v in own], order95=percentile(own, 95), other=statistics.median(other), clicks=len(own), lost=len(lost), why=sorted(set(lost)), speed=(time1[1] - time0[1]) / 1000 / (time1[0] - time0[0]) / factor, turn=usual, turn95=percentile(turn, 95),
                     longest=max(turn), start=start, packets=per[0] + per[2], bytes=per[1] + per[3], length=speed[0] * speed[1], buf=speed[0], gran=speed[1], wait=speed[2],
@@ -147,10 +148,11 @@ if __name__ == '__main__':
     seconds = next((float(a[10:]) for a in sys.argv if a.startswith('--seconds=')), 20)
     gamelib.Agent.build(); os.makedirs(M.HOME, exist_ok=True)
     kept = json.load(open(RESULTS)) if os.path.exists(RESULTS) else {}
-    if 'ef' in names: gamelib.EfRegistry.set({}); os.environ['SWGB_EF_HELD'] = '1'
+    ef = any(n.startswith('ef') for n in names)
+    if ef: gamelib.EfRegistry.set({}); os.environ['SWGB_EF_HELD'] = '1'
     try:
         with M.Door():                                         # no other match beside it, it would change the times
-            for i in (1, 2): gamelib.copies(os.path.join(M.HOME, str(i)), 'ef' in names)
+            for i in (1, 2): gamelib.copies(os.path.join(M.HOME, str(i)), ef)
             with Lan():
                 for line in lines:
                     for name in names:
@@ -159,4 +161,4 @@ if __name__ == '__main__':
                         last, kept[name + ' ' + line] = kept.get(name + ' ' + line), r; show(name, line, r, last)
                         with open(RESULTS, 'w') as f: json.dump(kept, f, indent=1)
     finally:
-        if 'ef' in names: del os.environ['SWGB_EF_HELD']; gamelib.EfRegistry.restore()
+        if ef: del os.environ['SWGB_EF_HELD']; gamelib.EfRegistry.restore()

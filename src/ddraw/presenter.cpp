@@ -68,7 +68,7 @@ void Presenter::FrameReady(bool flip) {
         SetEvent(frameEvent_);
         // Back-pressure: wait until the presenter has copied this frame so the
         // game never runs more than one frame ahead of the display.
-        WaitForSingleObject(consumedEvent_, 100);
+        if (!hurry_) WaitForSingleObject(consumedEvent_, 100);
     } else {
         SetEvent(frameEvent_);
     }
