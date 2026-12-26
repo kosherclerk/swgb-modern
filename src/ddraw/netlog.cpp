@@ -23,8 +23,12 @@
 //        The size of an order from another PC is that of the whole message (0x43588C), 12 more
 //        than the order: its last 12 bytes are not part of it. Not so in Expanding Fronts.
 //   world  +48h number of players (16 bits)   +4Ch players: +78h objects (+4 list, +8 count)
-//   object +10h number   +14h type (+10h its number, 16 bits)   +48h x, y, z
+// Every PC must also draw the same random numbers. The generator (rand() of the engine's own C
+// library, one 32-bit value for the whole program) is shared by the simulation and everything
+// else, so who drew in each step is kept too: a hook notes the caller and the value before it.
+//   object +10h number   +14h type (+18h its number, 16 bits)   +48h x, y, z
 #include "netlog.h"
+#include "hook.h"
 #include "../common/common.h"
 #include <algorithm>
 #include <deque>
@@ -59,6 +63,33 @@ std::deque<Order> g_orders;
 std::deque<Step> g_steps;
 std::vector<std::pair<uint32_t, uint32_t>> g_noted;                // the order of each entry that is in g_orders already
 
+// Random numbers of a network game: the last ones, in a ring.
+struct Draw { uint32_t time, caller, value; };                     // caller: +80000000h when it was another thread than the game's
+constexpr uint32_t kDraws = 1 << 16;
+std::vector<Draw> g_draws;
+uint32_t g_drawn = 0;                                              // how many so far
+const uint8_t* g_drawWorld = nullptr;                              // null: no network game, nothing is noted
+DWORD g_thread = 0;
+int(__cdecl* g_rand)() = nullptr;
+const uint32_t* g_value = nullptr;
+const uint8_t* const* g_game = nullptr;
+
+int __cdecl RandHook() {
+    const uint8_t* game = g_drawWorld ? *g_game : nullptr;
+    const uint8_t* world = game ? At<const uint8_t*>(game, 0x420) : nullptr;
+    if (world && world == g_drawWorld)                             // not one that is being freed or made
+        g_draws[InterlockedIncrement((LONG*)&g_drawn) - 1 & (kDraws - 1)] =
+            {At<uint32_t>(world, 0x10), (uint32_t)(uintptr_t)__builtin_return_address(0) | (GetCurrentThreadId() == g_thread ? 0 : 0x80000000u), *g_value};
+    return g_rand();
+}
+
+void NoteDraws(const uint8_t* world) {
+    if (world && !g_rand) return;
+    if (world && g_draws.empty()) g_draws.resize(kDraws);
+    if (world && !g_drawWorld) { g_drawn = 0; g_thread = GetCurrentThreadId(); }
+    g_drawWorld = world;
+}
+
 template <class F> void EachUnit(const uint8_t* world, F f) {      // of the players; 0 is nature
     const auto players = At<const uint8_t* const*>(world, 0x4C);
     for (int p = 1; players && p < At<int16_t>(world, 0x48); p++) {
@@ -69,9 +100,10 @@ template <class F> void EachUnit(const uint8_t* world, F f) {      // of the pla
 }
 
 // After each step of a battle: what was carried out, and where is everything now?
+// The last look at a step counts. A step sets the time first and moves the units then
+// (0x61E98E), and now and then something is drawn in between.
 void Remember(const uint8_t* net, const uint8_t* world) {
     const uint32_t time = At<uint32_t>(world, 0x10);
-    if (!g_steps.empty() && g_steps.back().time == time) return;
     if (!g_steps.empty() && time < g_steps.back().time) { g_steps.clear(); g_orders.clear(); g_noted.clear(); }    // another battle
     const uint8_t* orders = At<const uint8_t*>(net, 0x15EC);
     const uint32_t count = orders ? At<uint32_t>(orders, 8) : 0;
@@ -88,8 +120,22 @@ void Remember(const uint8_t* net, const uint8_t* world) {
     }
     uint32_t sum = 2166136261u;
     EachUnit(world, [&](int, const uint8_t* u) { sum = Hash(Hash(sum, u + 0x10, 4), u + 0x48, 12); });
+    if (!g_steps.empty() && g_steps.back().time == time) { g_steps.back().sum = sum; return; }
     g_steps.push_back({time, sum});
     if (g_steps.size() > 800) g_steps.pop_front();
+}
+
+// An address of the game as it is, one in a DLL (Expanding Fronts) as "name+offset": it is loaded somewhere else on each PC.
+std::string Caller(uint32_t at) {
+    char s[MAX_PATH + 32], path[MAX_PATH];
+    const char* other = at & 0x80000000u ? "!" : "";              // not the game's own thread
+    at &= 0x7FFFFFFF;
+    HMODULE m = nullptr;
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)(uintptr_t)at, &m);
+    if (!m || m == GetModuleHandleA(nullptr) || !GetModuleFileNameA(m, path, MAX_PATH)) { snprintf(s, sizeof(s), "%s%x", other, at); return s; }
+    const char* name = strrchr(path, '\\');
+    snprintf(s, sizeof(s), "%s%s+%x", other, name ? name + 1 : path, at - (uint32_t)(uintptr_t)m);
+    return s;
 }
 
 void LogMemory(const uint8_t* world) {
@@ -107,11 +153,28 @@ void LogMemory(const uint8_t* world) {
     add("orders, number/turn@time:size,sum,shorter", "");
     for (const Step& t : g_steps) { snprintf(s, sizeof(s), "%u:%08x", t.time, t.sum); add("exact positions, time:sum", s); }
     add("exact positions, time:sum", "");
+    // time:value before the first draw, then the callers in their order, "*3" for three in a row
+    std::string step;
+    const uint32_t end = g_drawn;
+    for (uint32_t i = end - std::min(end, kDraws), same = 0; i < end; i++) {
+        const Draw& d = g_draws[i & (kDraws - 1)];
+        const Draw* before = step.empty() ? nullptr : &g_draws[(i - 1) & (kDraws - 1)];
+        const Draw* next = i + 1 < end ? &g_draws[(i + 1) & (kDraws - 1)] : nullptr;
+        if (!before || before->time != d.time) { snprintf(s, sizeof(s), "%u:%08x", d.time, d.value); step = s; same = 0; }
+        same++;
+        const bool last = !next || next->time != d.time;
+        if (last || next->caller != d.caller) {
+            step += "," + Caller(d.caller) + (same > 1 ? "*" + std::to_string(same) : "");
+            same = 0;
+        }
+        if (last) add("random numbers, time:value,callers", step);
+    }
+    add("random numbers, time:value,callers", "");
     int left = 600;
     EachUnit(world, [&](int p, const uint8_t* u) {
         if (left-- <= 0) return;
         const uint8_t* type = At<const uint8_t*>(u, 0x14);
-        snprintf(s, sizeof(s), "%d/%u/%d:%08x,%08x", p, At<uint32_t>(u, 0x10), type ? At<int16_t>(type, 0x10) : -1, At<uint32_t>(u, 0x48), At<uint32_t>(u, 0x4C));
+        snprintf(s, sizeof(s), "%d/%u/%d:%08x,%08x", p, At<uint32_t>(u, 0x10), type ? At<int16_t>(type, 0x18) : -1, At<uint32_t>(u, 0x48), At<uint32_t>(u, 0x4C));
         add("units, player/number/type:x,y", s);
     });
     add("units, player/number/type:x,y", "");
@@ -138,6 +201,16 @@ bool NetworkGame(const uint8_t* game) {
     return net && At<uint32_t>(net, 0x10E0) != 0 && People(net) > 1;
 }
 
+void Apply(uintptr_t game, uintptr_t rand) {
+    g_game = (const uint8_t* const*)game;
+    uint8_t code[] = {0xA1, 0, 0, 0, 0, 0x69, 0xC0, 0xFD, 0x43, 0x03, 0x00};      // mov eax,[value]; imul eax,eax,343FDh
+    if (IsBadReadPtr((void*)rand, sizeof(code))) return;
+    memcpy(code + 1, (void*)(rand + 1), 4);
+    if (!PatchCheck(rand, code, sizeof(code))) { LOG("random numbers of network games: not recognised"); return; }
+    g_value = At<const uint32_t*>((void*)rand, 1);
+    g_rand = (int(__cdecl*)())HookFunction(rand, code, 5, (void*)&RandHook);
+}
+
 void Watch(const uint8_t* game, bool battlefield) {
     static DWORD checked = 0, since = 0, report = 0, longest = 0;
     static bool on = false, told = false, same = true;
@@ -154,6 +227,7 @@ void Watch(const uint8_t* game, bool battlefield) {
         (on && (world != played || At<uint32_t>(net, 0x1FB8 + 4 * std::min(At<uint32_t>(net, 0x10E0), 8u)) == 0))) {
         if (on) LOG("network game: over at turn %u, game time %u s", turn, time / 1000);
         on = false;
+        NoteDraws(nullptr);
         return;
     }
     const uint32_t t = At<uint32_t>(net, 0x10C8), b = At<uint32_t>(sums, 0x30);
@@ -163,6 +237,7 @@ void Watch(const uint8_t* game, bool battlefield) {
         LOG("network game: started, this is player %u; %d people, %d computer players", At<uint32_t>(net, 0x10E0), People(net), (int)std::count(k, k + 8, 4u));
         on = same = true; told = false; turnLength = 0; played = world; longest = 0; bad = b; turn = t; since = report = now;
         memcpy(kind, k, sizeof(k));
+        NoteDraws(nullptr); NoteDraws(world);
     }
     time = At<uint32_t>(world, 0x10);
     const uint8_t* speed = At<const uint8_t*>(net, 0x15FC);       // see netturn.cpp

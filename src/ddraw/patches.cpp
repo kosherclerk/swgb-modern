@@ -92,12 +92,13 @@ struct ExeLayout {
     uintptr_t panelSetup;                  // size and place of a screen or dialog
     uintptr_t loop, turnCalc, turnEnd;     // see netturn.cpp
     uintptr_t panelSet;                    // choice of the bottom panel's picture: "cmp width,1600"
+    uintptr_t rand;                        // see netlog.cpp
     uint32_t layoutTableId;                // "Resolution Specific Rects" table
     std::vector<ImmSite> sites;            // 1280x1024 mode identification
 };
 
 const ExeLayout kCloneCampaigns = {
-    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x6a3684, 0x5efa13, 0x463922, 0x4d2a40, 0x4d2b40, 0x6691a4, 0x557c10, 0x5c9df0, 0x615430, 0x4b7970, 0x425e93, 0x447fc0, 0x432e50, 0x4fdaf1, 53290,
+    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x6a3684, 0x5efa13, 0x463922, 0x4d2a40, 0x4d2b40, 0x6691a4, 0x557c10, 0x5c9df0, 0x615430, 0x4b7970, 0x425e93, 0x447fc0, 0x432e50, 0x4fdaf1, 0x632bdd, 53290,
     {
         {0x45a364, 0x500, 'W'},                          // in-game mode select from config
         {0x45acb9, 0x500, 'W'}, {0x45acbe, 0x400, 'H'},  // options screen apply
@@ -111,7 +112,7 @@ const ExeLayout kCloneCampaigns = {
     }};
 
 const ExeLayout kBaseGame = {
-    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x6a0fd4, 0x5ebcb3, 0x462ef2, 0x4d2540, 0x4d2640, 0x6660c8, 0x555cf0, 0x5c63b0, 0x611790, 0x4b7450, 0x425603, 0x447690, 0x4325b0, 0x4fc67e, 50006,
+    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x6a0fd4, 0x5ebcb3, 0x462ef2, 0x4d2540, 0x4d2640, 0x6660c8, 0x555cf0, 0x5c63b0, 0x611790, 0x4b7450, 0x425603, 0x447690, 0x4325b0, 0x4fc67e, 0x62ee6d, 50006,
     {
         {0x459a04, 0x500, 'W'},
         {0x45a359, 0x500, 'W'}, {0x45a35e, 0x400, 'H'},
@@ -838,11 +839,33 @@ void ApplyEngine(const ExeLayout& L) {
     ApplyScreens(L);
     ApplyMapView(L);
     ApplyAutoSave(L);
+    NetLog::Apply(L.game, L.rand);
     MapGround::Apply(L.game, L.groundRule, L.mapMaker, L.seen);
     NetTurn::Apply(L.loop, L.turnCalc, L.turnEnd);
     g_trace = CfgBool("Debug", "CameraTrace", false);
     Effects::InstallEngineHooks(L.blitter, L.blitState);
     ApplyScreenSize(L);
+}
+
+// EF's program asks a list of its own whether a unit may attack another one (0x41C593
+// jumps to 0x7B2170). It reads the list from Data\ground-to-air.txt when it is first
+// needed, and that overwrites ecx, which still holds the kind of the attacker (used at
+// 0x41C5E3). So the first answer after the start of the program depended on what closing
+// the file left in ecx, and was often a wrong "no". The program asks outside the
+// simulation too, at other moments on each PC. In a network game the wrong answer could so
+// reach the simulation of one PC only: an animal attacked there and not here, and the
+// players lost sync. ecx is kept here, so the first answer is right too.
+void ApplyFirstAttack() {
+    const uintptr_t at = 0x7B2170, load = 0x7B21B0;
+    static const uint8_t code[] = {0x52, 0xA1, 0x00, 0x18, 0x7B, 0x00, 0x83, 0xF8, 0x01, 0x74, 0x05, 0xE8, 0x30, 0x00, 0x00, 0x00, 0x5A};
+    Cave c;
+    c.u8(0x51);                                // push ecx
+    c.call(load);
+    c.u8(0x59);                                // pop ecx
+    c.u8(0xC3);                                // ret
+    const uintptr_t stub = PatchCheck(at, code, sizeof(code)) ? c.Place() : 0;
+    const bool ok = stub && PatchJump(at + 11, (void*)stub, 5, true);
+    LOG("Expanding Fronts, first attack of a game: %s", ok ? "ok" : "not recognised");
 }
 
 // Expanding Fronts is the Clone Campaigns program; efpatch.dll changes it in memory
@@ -855,9 +878,11 @@ void ApplyExpandingFronts(const ExeLayout& L) {
     RegGetValueW(HKEY_CURRENT_USER, L"Software\\LucasArts Entertainment Company LLC\\Star Wars Galactic Battlegrounds: Expanding Fronts\\Configurator",
                  L"Resolution Patch Enabled", RRF_RT_REG_DWORD, nullptr, &own, &size);
     LOG("engine patches for Expanding Fronts, screen size: %s", own ? "EF's own" : "this mod's");
+    ApplyFirstAttack();
     WatchScreens(L);
     ApplyMapView(L);
     ApplyAutoSave(L);
+    NetLog::Apply(L.game, L.rand);
     MapGround::Apply(L.game, L.groundRule, L.mapMaker, L.seen);   // EF has its own netturn.cpp: turns from 34 ms, and it goes on in the background
     Effects::InstallEngineHooks(L.blitter, L.blitState);
     if (!own) { ApplyScreenSize(L); return; }

@@ -115,7 +115,7 @@ public:
                 dev_->Draw(3, 0);
             }
         DrawOverlay(f, vp);
-        return dxgi_.Present(opt.vsync);
+        return dxgi_.Present(opt.vsync, opt.whole);
     }
     void WaitForNextFrame() override { dxgi_.WaitForNextFrame(); }
 

@@ -86,7 +86,7 @@ HFONT ScaledFont(HFONT f) {
     Viewport v = Presenter::Get().CurrentViewport();
     if (!f || g_gh <= 0 || v.h <= 0) return f;
     int s1000 = (int)((int64_t)v.h * 1000 / ShownH());
-    if (s1000 == 1000) return f;
+    if (s1000 == 1000 && !InputLine::Drawn()) return f;     // under Wine the size may be right, but not the quality (below)
     LOGFONTA lf = {};
     if (!GetObjectA(f, sizeof(lf), &lf)) return f;
     lf.lfFaceName[LF_FACESIZE - 1] = 0;
@@ -94,6 +94,7 @@ HFONT ScaledFont(HFONT f) {
     lf.lfHeight = (LONG)((int64_t)lf.lfHeight * s1000 / 1000);
     lf.lfWidth = (LONG)((int64_t)lf.lfWidth * s1000 / 1000);
     // Wine on X11 gives ClearType strong coloured edges, unlike all other text of the game
+    // (also a font without a wish, like the game's own: Wine then takes the desktop's Xft.rgba)
     lf.lfQuality = InputLine::Drawn() ? ANTIALIASED_QUALITY : CLEARTYPE_QUALITY;
     for (const Entry& e : cache) if (!memcmp(&e.src, &lf, sizeof(lf))) return e.dst;
     HFONT d = CreateFontIndirectA(&lf);

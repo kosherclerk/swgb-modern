@@ -66,6 +66,7 @@ struct Region {
 struct PresentOptions {
     Filter filter = Filter::Nearest;
     bool vsync = true;
+    bool whole = false;     // no waiting, but no torn pictures either, where the renderer has the choice
     // Empty: the whole frame into the viewport. Otherwise these regions.
     std::vector<Region> regions;
 };

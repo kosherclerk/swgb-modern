@@ -166,7 +166,7 @@ public:
         LateForTest();
 #endif
         queue_->ExecuteCommandLists(1, lists);
-        bool ok = dxgi_.Present(opt.vsync);
+        bool ok = dxgi_.Present(opt.vsync, opt.whole);
         slotFence_[cur_] = ++fenceValue_;
         queue_->Signal(fence_, slotFence_[cur_]);
         return ok || Lost();

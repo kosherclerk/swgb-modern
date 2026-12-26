@@ -92,6 +92,14 @@ The first time you open EF or its Configurator, it shows "Preparing game files..
 - EF marks its window thread as DPI-unaware, which made Windows enlarge and crop the image on scaled displays. SWGB Modern creates the game window as per-monitor DPI aware to avoid this.
 - Its crash dumps are turned off, because EF has its own crash reporter.
 
+### Why network games lost sync
+
+EF asks a list of its own whether a unit may attack another one. The check in the game (`0x41C530`) jumps to EF's code at `0x7B2170`, and that reads the list from `Data\ground-to-air.txt` the first time it is needed (`0x7B21B0`, flag at `0x7B1800`). Reading the file overwrites the register that holds the class of the attacking unit, so the first answer after the start of the program can be wrong.
+
+In a single player game nobody notices. In a network game, the question is asked outside the simulation too, at different moments on each PC. In five test matches, the two PCs never loaded the list at the same game time. So the wrong answer can reach the simulation on one PC only. For example, a predator attacks a worker on one PC and ignores it on the other, and the players lose sync.
+
+SWGB Modern keeps the register while the file is read. All players should have the mod for this: a PC without it can still get the wrong answer. `tools/test/firstattack.py` checks it.
+
 ### Text rendering
 
 EF's *Alternative Text Rendering* patches the Windows functions `TextOutA`, `DrawTextA`, `GetTextExtentPoint32A` and their wide versions. It draws text with DirectWrite **directly into the game's frame, at the game's resolution**. From then on the text is just pixels, so scrolling, fog and overlapping windows affect it like anything else.

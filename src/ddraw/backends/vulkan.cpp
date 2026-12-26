@@ -176,7 +176,7 @@ public:
     bool Present(const Frame& f, const Viewport& vp, int cw, int ch, const PresentOptions& opt) override {
         if (cw <= 0 || ch <= 0) return true;
         if (opt.vsync != vsync_ || (int)extent_.width != cw || (int)extent_.height != ch) {
-            vsync_ = opt.vsync;
+            vsync_ = opt.vsync; whole_ = opt.whole;
             if (!Recreate()) return false;
         }
         if (f.width != fw_ || f.height != fh_) { vkDeviceWaitIdle(dev_); if (!CreateFrame(f.width, f.height)) return false; }
@@ -629,7 +629,8 @@ private:
         std::vector<VkPresentModeKHR> pms(npm);
         vkGetPhysicalDeviceSurfacePresentModesKHR(phys_, surface_, &npm, pms.data());
         VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
-        if (!vsync_) for (auto pm : pms) if (pm == VK_PRESENT_MODE_IMMEDIATE_KHR || (pm == VK_PRESENT_MODE_MAILBOX_KHR && mode == VK_PRESENT_MODE_FIFO_KHR)) mode = pm;
+        const VkPresentModeKHR best = whole_ ? VK_PRESENT_MODE_MAILBOX_KHR : VK_PRESENT_MODE_IMMEDIATE_KHR;
+        if (!vsync_) for (auto pm : pms) if (pm == best || (mode == VK_PRESENT_MODE_FIFO_KHR && (pm == VK_PRESENT_MODE_MAILBOX_KHR || pm == VK_PRESENT_MODE_IMMEDIATE_KHR))) mode = pm;
         VkSwapchainCreateInfoKHR ci = {VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
         ci.surface = surface_;
         ci.minImageCount = std::max(caps.minImageCount, 2u);
@@ -715,7 +716,7 @@ private:
     std::vector<VkBufferImageCopy> copies_;
     VkDeviceSize palOffset_ = 0;
     int fw_ = 0, fh_ = 0;
-    bool vsync_ = true;
+    bool vsync_ = true, whole_ = false;
 };
 
 } // namespace

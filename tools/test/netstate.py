@@ -66,6 +66,11 @@ class Net:
         self.write(at, struct.pack('<f', x[at] + .25))
         return self.u(world + 0x10)
 
+    def reroll(self):
+        """gives the next step another random number to begin with, on this PC only"""
+        world = self.u(self.u(self.at) + 0x420); self.write(world + 0x90, struct.pack('<I', self.u(world + 0x90) ^ 1))
+        return self.u(world + 0x10)
+
     def state(self):
         """None outside a battle; sums: {(player, turn): (time, sums...)}"""
         game = self.u(self.at); world = self.u(game + 0x420) if game else 0
