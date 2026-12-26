@@ -1,7 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Windows;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
 using SWGBModern.Core;
 
 namespace SWGBModern;
@@ -13,29 +14,29 @@ public partial class MainWindow
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
 
     private bool _starting;
-    private async void Play_Click(object sender, RoutedEventArgs e)
+    private async void Play_Click(object? sender, RoutedEventArgs e)
     {
         if (_starting) return;   // clicked again while the intros are converted or the game's window is not there yet
         _starting = true;
         PlayButton.IsEnabled = false;
         try { await Play(); }
-        catch (Exception ex) { _vm.Status = T("Could not start the game."); Error(T("Could not start the game"), ex); }
+        catch (Exception ex) { _vm.Status = T("Could not start the game."); await Error(T("Could not start the game"), ex); }
         finally { _starting = false; PlayButton.IsEnabled = true; }
     }
 
     private async Task Play()
     {
         if (_vm.ModBusy) { _vm.Status = T("Wait until the mod has been copied."); return; }
-        if (_vm.SelectedGame is not { } selected) { Show(T("No game was found. Select the game folder.")); return; }
+        if (_vm.SelectedGame is not { } selected) { await Show(T("No game was found. Select the game folder.")); return; }
         LauncherLog.Write($"play: {selected.Name}, {selected.ExePath}");
-        if (!await NotRunning(selected) || !await DirectPlayReady()) return;
-        if (!CheckEf(starting: true) || !TryInstall(silent: true)) return;
+        if (!await NotRunning(selected) || !await DirectPlayReady() || !await WineReady(selected)) return;
+        if (!await CheckEf(starting: true) || !await TryInstall(silent: true)) return;
         await ConvertIntrosIfNeeded();
         if (Installer.IsSteam(selected.ExePath) && !await SteamReady()) return;
         _vm.Status = F($"Starting {selected.Name}...");
         bool fourGb = _vm.LargeAddressAware;
-        using var game = await Task.Run(() => GameStart.Start(selected.ExePath, fourGb));
-        try { AllowSetForegroundWindow(game.Id); } catch (InvalidOperationException) { }
+        using var game = await GameStart.StartWithFallback(selected.ExePath, fourGb);
+        try { if (OperatingSystem.IsWindows()) AllowSetForegroundWindow(game.Id); } catch (InvalidOperationException) { }
         if (!await WindowIsThere(game, selected)) return;
         _vm.Status = F($"Started {selected.Name}.");
         if (_vm.CloseOnPlay) Close();   // settings are saved on closing
@@ -50,20 +51,20 @@ public partial class MainWindow
         var patience = TimeSpan.FromSeconds(selected.Variant == GameVariant.ExpandingFronts ? 90 : 25);
         for (; ; patience = TimeSpan.FromSeconds(60))
         {
-            var r = await GameProcess.WaitForWindow(game, patience);
+            var r = await GameProcess.WaitForWindow(game, selected.ExePath, patience);
             LauncherLog.Write($"after {t.Elapsed.TotalSeconds:0.0} s: {(r == StartResult.Window ? "the window is there" : r == StartResult.Ended ? $"the game ended, code {game.ExitCode:x8}" : "no window yet")}");
-            if (r == StartResult.Window) { SetForegroundWindow(game.MainWindowHandle); return true; }
+            if (r == StartResult.Window) { if (OperatingSystem.IsWindows()) SetForegroundWindow(game.MainWindowHandle); return true; }
             if (r == StartResult.Ended)
             {
                 _vm.Status = F($"{selected.Name} closed before its window opened.");
-                Show(F($"{selected.Name} closed before its window opened (code {game.ExitCode:x8}).\n\nTo report this, click Open logs folder on the Updates tab."));
+                await Show(F($"{selected.Name} closed before its window opened (code {game.ExitCode:x8}).\n\nTo report this, click Open logs folder on the Updates tab."));
                 return false;
             }
             _vm.Status = F($"{selected.Name} hasn't opened its window yet.");
             await SaveReport(game, selected);
-            if (game.HasExited) continue;
-            if (Ask(F($"{selected.Name} is running but hasn't opened its window after {t.Elapsed.TotalSeconds:0} seconds. It may be stuck. Details were saved to the launcher log.\n\nDo you want to end it? Click No to keep waiting."), MessageBoxButton.YesNo) != MessageBoxResult.Yes) continue;
-            await End(game);
+            if (GameProcess.Ended(game, selected.ExePath)) continue;
+            if (await Ask(F($"{selected.Name} is running but hasn't opened its window after {t.Elapsed.TotalSeconds:0} seconds. It may be stuck. Details were saved to the launcher log.\n\nDo you want to end it? Click No to keep waiting."), Buttons.YesNo) != Answer.Yes) continue;
+            await GameProcess.End(game, selected.ExePath);
             _vm.Status = F($"{selected.Name} was ended.");
             return false;
         }
@@ -74,24 +75,18 @@ public partial class MainWindow
     {
         using var game = GameProcess.Running(selected.ExePath);
         if (game == null) return true;
-        LauncherLog.Write($"already running, process {game.Id}, window: {game.MainWindowHandle != IntPtr.Zero}");
-        if (game.MainWindowHandle != IntPtr.Zero)
+        bool window = GameProcess.HasWindow(game, selected.ExePath) ?? true;
+        LauncherLog.Write($"already running, process {game.Id}, window: {window}");
+        if (window)
         {
-            AllowSetForegroundWindow(game.Id); SetForegroundWindow(game.MainWindowHandle);
+            if (OperatingSystem.IsWindows()) { AllowSetForegroundWindow(game.Id); SetForegroundWindow(game.MainWindowHandle); }
             _vm.Status = F($"{selected.Name} is already running.");
             return false;
         }
         await SaveReport(game, selected);
-        if (Ask(F($"{selected.Name} is already running in the background without a window. It is probably stuck.\n\nDo you want to end it and start the game again?"), MessageBoxButton.YesNo) != MessageBoxResult.Yes) return false;
-        await End(game);
+        if (await Ask(F($"{selected.Name} is already running in the background without a window. It is probably stuck.\n\nDo you want to end it and start the game again?"), Buttons.YesNo) != Answer.Yes) return false;
+        await GameProcess.End(game, selected.ExePath);
         return true;
-    }
-
-    private static async Task End(Process game)
-    {
-        LauncherLog.Write($"ending process {game.Id}");
-        try { game.Kill(); await game.WaitForExitAsync(new CancellationTokenSource(5000).Token); }
-        catch (Exception e) when (e is InvalidOperationException or OperationCanceledException) { }   // ended by itself, or takes longer
     }
 
     private async Task SaveReport(Process game, GameExecutable selected)
@@ -121,14 +116,35 @@ public partial class MainWindow
     private async Task<bool> SteamReady()
     {
         if (Steam.Ready()) return true;
-        if (!Steam.Start()) { Show(T("This is the Steam version of the game. It needs Steam, but Steam isn't installed on this PC.")); return false; }
+        if (!OperatingSystem.IsWindows())
+        {
+            await Show(F($"This is the Steam version of the game. On Linux, Steam has to start it. Right-click the game in Steam, choose Properties and enter this under Launch Options:\n\n\"{Environment.ProcessPath}\" %command%\n\nThen click Play in Steam. The launcher opens, and you can start the game from here."));
+            return false;
+        }
+        if (!Steam.Start()) { await Show(T("This is the Steam version of the game. It needs Steam, but Steam isn't installed on this PC.")); return false; }
         LauncherLog.Write("started Steam");
         _vm.Status = T("Waiting for Steam. Sign in if it asks you to.");
         for (var t = Stopwatch.StartNew(); t.Elapsed < TimeSpan.FromMinutes(2); await Task.Delay(500))
             if (Steam.Ready()) { await Task.Delay(2000); return true; }      // it is not quite ready at once
         _vm.Status = T("Steam isn't ready.");
-        Show(T("This is the Steam version of the game. Sign in to Steam, then click Play again."));
+        await Show(T("This is the Steam version of the game. Sign in to Steam, then click Play again."));
         return false;
+    }
+
+    /// <summary>Linux: there is a Wine, and its folder for the game is made.</summary>
+    private async Task<bool> WineReady(GameExecutable selected)
+    {
+        if (OperatingSystem.IsWindows() || Steam.Command != null || Installer.IsSteam(selected.ExePath)) return true;
+        if (Wine.Program == null)
+        {
+            _vm.Status = T("Wine wasn't found.");
+            await Show(T("The game needs Wine to run on Linux, but Wine wasn't found. Install the package \"wine\" with your package manager, then click Play again."));
+            return false;
+        }
+        if (Wine.PrefixMade) return true;
+        _vm.Status = T("Setting up Wine for the game. This is only needed once...");
+        await Task.Run(Wine.MakePrefix);
+        return true;
     }
 
     /// <summary>
@@ -138,11 +154,11 @@ public partial class MainWindow
     private async Task<bool> DirectPlayReady()
     {
         if (SystemInfo.DirectPlayInstalled()) return true;
-        var r = Ask(T("The game uses DirectPlay, a part of Windows that isn't installed on this PC. Without it, the game may not start.\n\n" +
+        var r = await Ask(T("The game uses DirectPlay, a part of Windows that isn't installed on this PC. Without it, the game may not start.\n\n" +
                     "Install DirectPlay now? Windows will ask for administrator rights, and the game starts afterwards.\n\n" +
-                    "Yes: install it, then play\nNo: start the game anyway\nCancel: don't play now"), MessageBoxButton.YesNoCancel);
-        if (r == MessageBoxResult.Cancel) return false;
-        if (r == MessageBoxResult.No) return true;
+                    "Yes: install it, then play\nNo: start the game anyway\nCancel: don't play now"), Buttons.YesNoCancel);
+        if (r == Answer.Cancel) return false;
+        if (r == Answer.No) return true;
         return await InstallDirectPlay();
     }
 
@@ -165,21 +181,21 @@ public partial class MainWindow
             if (p.ExitCode == 3010)      // done, but only after a restart
             {
                 _vm.Status = T("Restart your PC to finish installing DirectPlay.");
-                Show(T("DirectPlay was installed. Restart your PC before you play."));
+                await Show(T("DirectPlay was installed. Restart your PC before you play."));
                 return false;
             }
             bool ok = SystemInfo.DirectPlayInstalled();
             _vm.Status = ok ? T("DirectPlay was installed.") : T("DirectPlay could not be installed.");
-            if (!ok) Show(F($"DirectPlay could not be installed (code {p.ExitCode}). You can also turn it on in Windows: search for \"Turn Windows features on or off\" and select Legacy Components > DirectPlay."));
+            if (!ok) await Show(F($"DirectPlay could not be installed (code {p.ExitCode}). You can also turn it on in Windows: search for \"Turn Windows features on or off\" and select Legacy Components > DirectPlay."));
             return ok;
         }
         catch (Win32Exception) { _vm.Status = T("DirectPlay was not installed."); return false; }   // the question about administrator rights was declined
         finally { _installingDirectPlay = false; }
     }
 
-    private async void DirectPlay_Click(object sender, RoutedEventArgs e) => await InstallDirectPlay();
+    private async void DirectPlay_Click(object? sender, RoutedEventArgs e) => await InstallDirectPlay();
 
-    private void OpenLogs_Click(object sender, RoutedEventArgs e)
+    private void OpenLogs_Click(object? sender, RoutedEventArgs e)
     {
         var d = _vm.GameDir != null ? LogFolder.Of(_vm.GameDir) : LauncherLog.Folder;
         if (!Directory.Exists(d)) d = LauncherLog.Folder;
@@ -187,10 +203,10 @@ public partial class MainWindow
         Shell(d);
     }
 
-    private void Show(string text) { LauncherLog.Write("message: " + English(text)); MessageBox.Show(this, text, "SWGB Modern"); }
-    private MessageBoxResult Ask(string text, MessageBoxButton buttons)
+    private async Task Show(string text) { LauncherLog.Write("message: " + English(text)); await MessageDialog.Show(this, text); }
+    private async Task<Answer> Ask(string text, Buttons buttons)
     {
-        var r = MessageBox.Show(this, text, "SWGB Modern", buttons, MessageBoxImage.Question);
+        var r = await MessageDialog.Show(this, text, buttons: buttons);
         LauncherLog.Write($"question: {English(text)}\nanswer: {r}");
         return r;
     }

@@ -73,9 +73,9 @@ public sealed class Installer
     public InstallState State()
     {
         var m = LoadManifest();
-        if (m == null) return PayloadFiles.Any(f => IsOurs(Path.Combine(GameDir, f))) ? InstallState.Damaged : InstallState.NotInstalled;
+        if (m == null) return PayloadFiles.Any(f => IsOurs(GamePath.Of(GameDir, f))) ? InstallState.Damaged : InstallState.NotInstalled;
         foreach (var (file, hash) in m.Files)
-            if (ShaFile(Path.Combine(GameDir, file)) != hash) return InstallState.Damaged;
+            if (ShaFile(GamePath.Of(GameDir, file)) != hash) return InstallState.Damaged;
         foreach (var f in PayloadFiles)
         {
             var p = Payload(f);
@@ -93,7 +93,7 @@ public sealed class Installer
         foreach (var f in PayloadFiles)
         {
             var data = Payload(f) ?? throw new InvalidOperationException(F($"This launcher build does not contain {f}."));
-            var target = Path.Combine(GameDir, f);
+            var target = GamePath.Of(GameDir, f);
             // also another wrapper put there after ours was installed
             if (File.Exists(target) && !IsOurs(target) && ShaFile(target) != m.Files.GetValueOrDefault(f))
             {
@@ -121,7 +121,7 @@ public sealed class Installer
         var m = LoadManifest() ?? new Manifest();
         foreach (var f in PayloadFiles.Union(m.Files.Keys))
         {
-            var p = Path.Combine(GameDir, Path.GetFileName(f));   // names only: the manifest is a plain file
+            var p = GamePath.Of(GameDir, Path.GetFileName(f));   // names only: the manifest is a plain file
             // Not deleted quietly: with the game running it stays, and the backup would be lost below.
             if (File.Exists(p) && (IsOurs(p) || ShaFile(p) == m.Files.GetValueOrDefault(f))) File.Delete(p);
         }
@@ -130,7 +130,7 @@ public sealed class Installer
         foreach (var b in PayloadFiles.Union(m.BackedUp))
         {
             var src = Path.Combine(BackupDir, Path.GetFileName(b));
-            var to = Path.Combine(GameDir, Path.GetFileName(b));
+            var to = GamePath.Of(GameDir, Path.GetFileName(b));
             if (File.Exists(src) && !IsOurs(src) && !File.Exists(to)) File.Copy(src, to);
         }
         TryDelete(Path.Combine(GameDir, "SWGBModern.start"));
@@ -153,7 +153,7 @@ public sealed class Installer
     private void GiveBackMusicFile(Manifest m)
     {
         if (!m.Files.TryGetValue(CdMusicFile.Name, out var ours)) return;
-        string file = Path.Combine(GameDir, CdMusicFile.Name), original = Path.Combine(BackupDir, CdMusicFile.Name);
+        string file = GamePath.Of(GameDir, CdMusicFile.Name), original = Path.Combine(BackupDir, CdMusicFile.Name);
         if (File.Exists(original))
         {
             if (!File.Exists(file) || ShaFile(file) == ours)
@@ -175,7 +175,7 @@ public sealed class Installer
     /// </summary>
     private void RedirectMusicFile(Manifest m)
     {
-        string exe = Path.Combine(GameDir, "battlegrounds_x1.exe"), manifest = exe + ".manifest", folder = Path.Combine(GameDir, CdMusicFile.Assembly);
+        string exe = GamePath.Of(GameDir, "battlegrounds_x1.exe"), manifest = exe + ".manifest", folder = Path.Combine(GameDir, CdMusicFile.Assembly);
         if (CdMusicFile.FixedIn(GameDir) is not { } music || !File.Exists(exe)) { RemoveRedirection(m); return; }
         var name = Path.GetFileName(manifest);
         if (File.Exists(manifest) && !IsOurManifest(manifest)) return;
@@ -192,7 +192,7 @@ public sealed class Installer
 
     private void RemoveRedirection(Manifest m)
     {
-        var file = Path.Combine(GameDir, "battlegrounds_x1.exe.manifest");
+        var file = GamePath.Of(GameDir, "battlegrounds_x1.exe.manifest");
         if (File.Exists(file) && IsOurManifest(file)) File.Delete(file);         // first; if that fails, the folder stays too
         m.Generated.Remove(Path.GetFileName(file));
         var folder = Path.Combine(GameDir, CdMusicFile.Assembly);

@@ -1,0 +1,111 @@
+// What the launcher does only on Linux, with a stand-in for Wine: a script that writes down what it was given.
+using System.Text;
+using SWGBModern.Core;
+
+public static class LinuxTest
+{
+    private const string FakeWine = """
+        #!/bin/bash
+        linux() { tr '\\' / <<< "${1#Z:}"; }
+        case "$1" in
+          --version) echo "wine-${FAKE_VERSION:-11.23 (Staging)}" ;;
+          wineboot) mkdir -p "$WINEPREFIX"; echo > "$WINEPREFIX/system.reg" ;;
+          regedit) cp "$(linux "$3")" "$WINEPREFIX/given.reg" ;;
+          *) [ -n "$NO_WAYLAND" ] && [ -z "$DISPLAY" ] && exit 1; echo "$WINEDLLOVERRIDES in $PWD, display: ${DISPLAY-none}, xwayland: ${SWGBM_XWAYLAND-none}"; [ -n "$NO_WINDOW" ] || (sleep 1; : > "$(linux "$SWGBM_READY")") & name="Z:${1//\//\\}"; (exec -a "$name" sleep 20) & [ -n "$LEAVES" ] || wait ;;
+        esac
+        """;
+
+    public static void Run(Action<string, bool> check)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "swgbm-linux-" + Guid.NewGuid().ToString("N")[..8]);
+        string P(params string[] p) => Path.Combine([root, .. p]);
+        Directory.CreateDirectory(P("Game", "DATA"));
+        try
+        {
+            Directory.CreateDirectory(P("wine11", "bin")); Directory.CreateDirectory(P("wine11", "lib", "wine", "x86_64-unix"));
+            var fake = P("wine11", "bin", "wine"); File.WriteAllText(fake, FakeWine.ReplaceLineEndings("\n") + "\n"); File.SetUnixFileMode(fake, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Environment.SetEnvironmentVariable("WINE", fake); Environment.SetEnvironmentVariable("WINEPREFIX", P("prefix"));
+            LauncherLog.Home = LauncherLog.Folder = P("settings");
+
+            // names in another spelling than the launcher's
+            foreach (var f in new[] { "Battlegrounds_X1.exe", "DDRAW.DLL" }) File.WriteAllText(P("Game", f), "player's");
+            check("a file in another spelling is found", GamePath.Of(P("Game"), "data") == P("Game", "DATA") && GamePath.Of(P("Game"), "Data", "new.drs") == P("Game", "DATA", "new.drs"));
+            check("the game is recognized", GameLocator.Normalize(P("Game")) == P("Game"));
+            var installer = new Installer(P("Game")); installer.Install();
+            check("installed", installer.State() == InstallState.Installed);
+            check("one ddraw.dll, whatever its spelling", Directory.GetFiles(P("Game")).Count(f => Path.GetFileName(f).Equals("ddraw.dll", StringComparison.OrdinalIgnoreCase)) == 1);
+
+            var exe = P("Game", "Battlegrounds_X1.exe");
+            using (var game = GameStart.Start(exe, false))
+                try
+                {
+                    Thread.Sleep(700);
+                    using var found = GameProcess.Running(exe);
+                    check("the running game is found, not what started it", found != null && found.Id != game.Id);
+                    check("a Wine folder of its own is made first", Wine.PrefixMade);
+                    var log = Directory.EnumerateFiles(P(), "wine.log", SearchOption.AllDirectories).Select(File.ReadAllText).FirstOrDefault() ?? "";
+                    check("Wine is told to use the mod, in the game's folder: " + log.Trim(), log.Contains("ddraw,dsound=n,b") && log.Contains("in " + P("Game")));
+                }
+                finally
+                {
+                    GameProcess.End(game, exe).Wait();
+                    check("ending it ends both", GameProcess.Running(exe) == null && game.HasExited);
+                }
+
+            // Wayland for the game if there is one and Wine can use it, otherwise X11
+            string? desktop = Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"), x = Environment.GetEnvironmentVariable("DISPLAY"), session = Environment.GetEnvironmentVariable("XDG_SESSION_TYPE");
+            string Started(bool x11 = false)
+            {
+                using var game = GameStart.Start(exe, false, x11);
+                var r = GameProcess.WaitForWindow(game, exe, TimeSpan.FromSeconds(6)).Result;
+                GameProcess.End(game, exe).Wait();
+                var log = File.ReadAllText(Path.Combine(LogFolder.Of(P("Game")), "wine.log"));
+                return (log.Contains("display: none") ? "Wayland" : log.Contains("display: :77") ? "X11" : log) + (GameStart.OnWayland ? ", Wayland" : ", X11") + ", " + r + (log.Contains("xwayland: 1") ? ", XWayland" : "");
+            }
+            Environment.SetEnvironmentVariable("DISPLAY", ":77"); Environment.SetEnvironmentVariable("WAYLAND_DISPLAY", "wayland-77");
+            var got = Started(); check("a Wine without its Wayland part: " + got, got == "X11, X11, Window, XWayland");
+            File.WriteAllText(P("wine11", "lib", "wine", "x86_64-unix", "winewayland.so"), "x");
+            got = Started(); check("the game on Wayland by default: " + got, got == "Wayland, Wayland, Window");
+            got = Started(x11: true); check("... on X11 when that is asked for: " + got, got == "X11, X11, Window, XWayland");
+            var settings = P("Game", Installer.IniName); var kept = File.ReadAllText(settings);
+            var ini = new IniFile(settings); ini.Set("Display", "Monitor", @"\\.\DISPLAY2"); ini.Save();
+            got = Started(); check("... on X11 for a monitor the player chose: " + got, got == "X11, X11, Window, XWayland");
+            File.WriteAllText(settings, kept);
+            Environment.SetEnvironmentVariable("NO_WAYLAND", "1");
+            using (var game = GameStart.StartWithFallback(exe, false).Result)
+            {
+                check("... and on X11 when it ends on Wayland", !GameStart.OnWayland && GameProcess.WaitForWindow(game, exe, TimeSpan.FromSeconds(6)).Result == StartResult.Window);
+                GameProcess.End(game, exe).Wait();
+            }
+            Environment.SetEnvironmentVariable("NO_WAYLAND", null);
+            Environment.SetEnvironmentVariable("FAKE_VERSION", "9.0"); got = Started(); check("... and with an old Wine: " + got, got == "X11, X11, Window, XWayland");
+            Environment.SetEnvironmentVariable("FAKE_VERSION", null);
+            Environment.SetEnvironmentVariable("WAYLAND_DISPLAY", ""); Environment.SetEnvironmentVariable("XDG_SESSION_TYPE", "x11"); got = Started(); check("... and on an X11 desktop: " + got, got == "X11, X11, Window");
+            Environment.SetEnvironmentVariable("XDG_SESSION_TYPE", "wayland"); got = Started(); check("... and with X11 chosen on a Wayland desktop: " + got, got == "X11, X11, Window, XWayland");
+            Environment.SetEnvironmentVariable("DISPLAY", x); Environment.SetEnvironmentVariable("WAYLAND_DISPLAY", desktop); Environment.SetEnvironmentVariable("XDG_SESSION_TYPE", session);
+            check("version numbers", Wine.Major("wine-11.23") == 11 && Wine.Major("wine-9.0 (Ubuntu 9.0~repack-4build3)") == 9 && Wine.Major("") == 0);
+
+            // Wine may leave before the game does
+            Environment.SetEnvironmentVariable("LEAVES", "1"); Environment.SetEnvironmentVariable("NO_WINDOW", "1");
+            using (var game = GameStart.Start(exe, false))
+            {
+                game.WaitForExit(5000);
+                check("it still runs when only its starter has ended", GameProcess.WaitForWindow(game, exe, TimeSpan.FromSeconds(5)).Result == StartResult.NoWindow && !GameProcess.Ended(game, exe));
+                GameProcess.End(game, exe).Wait();
+                check("... and then it doesn't", GameProcess.WaitForWindow(game, exe, TimeSpan.FromSeconds(10)).Result == StartResult.Ended);
+            }
+            installer.Uninstall(false);
+            check("uninstalled, the player's file is back", Directory.GetFiles(P("Game")).Any(f => Path.GetFileName(f).Equals("ddraw.dll", StringComparison.OrdinalIgnoreCase) && File.ReadAllText(f) == "player's"));
+
+            Wine.WriteNumbers(@"Software\Test", new Dictionary<string, int?> { ["Window Mode"] = 31, ["Old"] = null });
+            check("settings go through Wine's regedit", File.ReadAllText(P("prefix", "given.reg"), Encoding.ASCII).Contains("[HKEY_CURRENT_USER\\Software\\Test]\r\n\"Window Mode\"=dword:0000001f\r\n\"Old\"=-"));
+
+            LauncherLog.Write("at " + Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "x"));
+            check("log without the user's folder", !File.ReadAllText(LauncherLog.FilePath).Contains(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + "/x"));
+            var monitors = X11.Monitors(); Console.WriteLine("      monitors: " + string.Join("; ", monitors.Select(m => $"{m.W}x{m.H} {m.Hz} Hz, {m.Modes.Count} modes{(m.Primary ? ", primary" : "")}")));
+            check("monitors have a size", monitors.All(m => m.W > 0 && m.H > 0 && m.Hz > 0));
+            check("no window of a program that isn't there", X11.HasWindow("nothing.exe") != true);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+}

@@ -1,0 +1,164 @@
+// Draws the launcher's window and dialogs without a screen, for Windows and Linux: saves a picture
+// of each, checks that every list shows a choice, that no binding fails and that saving changes nothing.
+// usage: window <folder for pictures> [<game folder> or -] [<language> ...]
+// Without a game folder it makes one up. The settings are in a folder of its own.
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Logging;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using SWGBModern;
+using SWGBModern.Core;
+
+public static class WindowTest
+{
+    private static int _bad;
+    private static string _to = "";
+    private static void Check(string what, bool ok) { Console.WriteLine((ok ? "ok    " : "WRONG ") + what); if (!ok) _bad++; }
+
+    private sealed class Errors : ILogSink
+    {
+        public readonly List<string> All = [];
+        public bool IsEnabled(LogEventLevel level, string area) => level >= LogEventLevel.Warning && area is LogArea.Binding or LogArea.Property or LogArea.Layout;
+        public void Log(LogEventLevel level, string area, object? source, string text) => Log(level, area, source, text, []);
+        public void Log(LogEventLevel level, string area, object? source, string text, params object?[] values) => All.Add($"{area}: {text} | {string.Join(" | ", values)} | {source}");
+    }
+
+    private static void Settle() { for (int i = 0; i < 5; i++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); } }
+
+    private static void Picture(Window w, string name)
+    {
+        Settle();
+        using var frame = w.CaptureRenderedFrame() ?? throw new InvalidOperationException("nothing was drawn: " + name);
+        frame.Save(Path.Combine(_to, name + ".png"), PngBitmapEncoderOptions.Default);
+    }
+
+    private static void Dialog(Window owner, Window w, string name)
+    {
+        var closed = w.ShowDialog(owner);
+        Picture(w, name);
+        w.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null); Settle();
+        Check($"{name}: Esc closes it", closed.IsCompleted);
+        if (!closed.IsCompleted) w.Close();
+    }
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        _to = Path.GetFullPath(args[0]); Directory.CreateDirectory(_to);
+        var root = Path.Combine(Path.GetTempPath(), "swgbm-window-" + Guid.NewGuid().ToString("N")[..8]);
+        var game = args.Length > 1 && args[1] != "-" ? Path.GetFullPath(args[1]) : Path.Combine(root, "Game");
+        try
+        {
+            if (!Directory.Exists(game))
+            {
+                Directory.CreateDirectory(game);
+                foreach (var f in new[] { "battlegrounds_x1.exe", "Battlegrounds.exe", "battlegrounds_x2.exe" }) File.WriteAllText(Path.Combine(game, f), f);
+                var kept = Path.Combine(SaveBackups.Folder(game)); Directory.CreateDirectory(kept);
+                for (int i = 1; i < 9; i++) File.WriteAllText(Path.Combine(kept, $"my game (2026-01-0{i} 03.04.05).ga1"), "x");
+            }
+            if (OperatingSystem.IsLinux()) LinuxTest.Run(Check);
+            LauncherLog.Home = LauncherLog.Folder = Path.Combine(root, "settings");
+            var errors = new Errors();
+            AppBuilder.Configure<App>().UseSkia().UseHarfBuzz().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
+            Logger.Sink = errors;
+            foreach (var language in args.Length > 2 ? args[2..] : [.. Lang.All.Select(l => l.Code)]) One(game, language);
+            foreach (var e in errors.All.Distinct().Take(20)) Console.WriteLine("      " + e);
+            Check($"no failed bindings ({errors.All.Count})", errors.All.Count == 0);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+        return _bad;
+    }
+
+    private static void One(string game, string language)
+    {
+        new LauncherPrefs { GameDir = game, Profile = "enhanced", CheckUpdates = false, Language = language, EfOwnResolution = true, LastGame = "ExpandingFronts" }.Save();
+        Lang.Use(language);
+        var w = new MainWindow();
+        w.Show(); Settle();
+        var vm = (MainViewModel)w.DataContext!;
+        var tabs = w.GetVisualDescendants().OfType<TabControl>().First();
+        var texts = new HashSet<string>();
+        foreach (var (tab, i) in tabs.Items.OfType<TabItem>().Select((t, i) => (t, i)))
+        {
+            tabs.SelectedIndex = i; Settle();
+            Picture(w, $"{language} {i + 1}");
+            foreach (var box in tabs.GetVisualDescendants().OfType<ComboBox>().Where(b => b.IsEffectivelyVisible))
+                if (box.SelectedItem == null) Check($"{language}, tab {i + 1}: a list without a choice, {string.Join(", ", box.Items.Take(3))}", false);
+            if (tabs.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault(b => b.IsEffectivelyVisible && b.ItemsSource == vm.NativeModes) is { } sizes)
+            {
+                vm.Monitor = "one that is not there"; Settle(); vm.Monitor = "another one, of the same size"; Settle();
+                Check($"{language}: another monitor of the same size keeps the resolution, {sizes.SelectedItem}", sizes.SelectedItem != null);
+                vm.Monitor = ""; Settle();
+            }
+            foreach (var t in tabs.GetVisualDescendants().OfType<TextBlock>()) if (t.Text is { Length: > 3 } s) texts.Add(s);
+            var scroll = tab.GetVisualDescendants().Concat(tabs.GetVisualDescendants()).OfType<ScrollViewer>().First();
+            if (scroll.Extent.Height > scroll.Viewport.Height + 1) { scroll.ScrollToEnd(); Picture(w, $"{language} {i + 1} end"); }
+        }
+        if (language != "en") Check($"{language}: {texts.Count(t => Lang.T(t) != t)} English texts are left", texts.All(t => Lang.T(t) == t));
+
+        vm.SaveAll(); var first = File.ReadAllText(Path.Combine(game, Installer.IniName));
+        vm.Reload(); Settle(); vm.SaveAll();
+        Check($"{language}: settings are the same after loading and saving", File.ReadAllText(Path.Combine(game, Installer.IniName)) == first && first.Contains("HDText="));
+
+        tabs.SelectedIndex = 3; Settle();
+        var open = tabs.GetVisualDescendants().OfType<ComboBox>().First(b => b.IsEffectivelyVisible);
+        open.IsDropDownOpen = true; Picture(w, $"{language} list"); open.IsDropDownOpen = false; Settle();
+
+        var selected = vm.SelectedGame!;
+        Dialog(w, new HotkeysDialog(selected), $"{language} hotkeys");
+        Dialog(w, new SavesDialog(selected), $"{language} saves");
+        Dialog(w, new ReportDialog(null, null), $"{language} report");
+        Dialog(w, new PlayCheckDialog(selected.Name, PlayCheck.Of(selected.Dir, selected.Variant), true), $"{language} check");
+        Dialog(w, new EfDialog([new("Window Mode is on", "The game will close on startup.", true)], "1920x1080", true, false, true), $"{language} ef");
+        Dialog(w, new VersionsDialog([new("v2.0.8", new Version(2, 0, 8), "## New\n- **One** thing\n- Another", "x", "x", new DateTime(2026, 12, 20)), new("v2.0.7", new Version(2, 0, 7), "Older", "x", "x")], vm.Version), $"{language} versions");
+        Dialog(w, new ModDialog(vm.ModPrograms, GameVariant.CloneCampaigns, "Files: 3, 12 MB, from\n    /somewhere", "A mod", vm.Mods), $"{language} mod");
+
+        var answer = MessageDialog.Show(w, Lang.T("The game is still running. Close it and try again."), buttons: Buttons.YesNoCancel); Settle();
+        var message = w.OwnedWindows.OfType<MessageDialog>().Single(); Picture(message, $"{language} message");
+        message.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null); Settle();
+        Check($"{language}: Enter answers with the first button", answer is { IsCompleted: true, Result: Answer.Yes });
+        if (language == "en") { Hotkey(w, selected); w = Language(w); }
+        w.Close(); Settle();
+    }
+
+    private static void Click(Window w, Visual on)
+    {
+        var at = on.TranslatePoint(new Point(on.Bounds.Width / 2, on.Bounds.Height / 2), w)!.Value;
+        w.MouseMove(at); w.MouseDown(at, MouseButton.Left); w.MouseUp(at, MouseButton.Left); Settle();
+    }
+
+    private static void Hotkey(Window owner, GameExecutable game)
+    {
+        var w = new HotkeysDialog(game); var closed = w.ShowDialog(owner); Settle();
+        List<Button> Keys() => [.. w.GetVisualDescendants().OfType<Button>().Where(b => ToolTip.GetTip(b) as string == "Click, then press the new key")];
+        Click(w, Keys()[1]);
+        w.KeyPress(Key.LeftCtrl, RawInputModifiers.Control, PhysicalKey.ControlLeft, null);
+        w.KeyPress(Key.K, RawInputModifiers.Control, PhysicalKey.K, null); Settle();
+        Check($"a new hotkey is taken: {Keys()[1].Content}", Keys()[1].Content as string == "Ctrl+K");
+        Click(w, Keys()[2]);
+        w.MouseDown(new Point(5, 5), MouseButton.Middle); w.MouseUp(new Point(5, 5), MouseButton.Middle); Settle();
+        Check($"a mouse button too: {Keys()[2].Content}", Keys()[2].Content as string != "N" && Keys()[2].Content is string { Length: > 3 });
+        w.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null); Settle();
+        var question = w.OwnedWindows.OfType<MessageDialog>().SingleOrDefault();
+        Check("closing asks about the changes", question != null && !closed.IsCompleted);
+        question?.Close(); Settle(); Check("Cancel keeps the window open", !closed.IsCompleted);
+        w.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null); Settle();
+        if (w.OwnedWindows.OfType<MessageDialog>().SingleOrDefault() is { } again)
+            Click(again, again.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "No"));
+        Check("No closes it without saving", closed.IsCompleted);
+    }
+
+    /// <summary>Another language opens the window again, in the same place.</summary>
+    private static MainWindow Language(MainWindow w)
+    {
+        MainWindow? next = null;
+        using var opened = Window.WindowOpenedEvent.AddClassHandler<MainWindow>((x, _) => next = x);
+        w.GetVisualDescendants().OfType<ComboBox>().First(b => b.ItemsSource == ((MainViewModel)w.DataContext!).Languages).SelectedValue = "uk"; Settle();
+        Check("another language opens the window again", next != null && !w.IsVisible && next.IsVisible && next.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == Lang.T("PLAY")) && Lang.Current == "uk");
+        return next ?? w;
+    }
+}

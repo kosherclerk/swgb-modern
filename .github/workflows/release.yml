@@ -33,11 +33,13 @@ jobs:
           name: package
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: dist/SWGBModern.exe
+          subject-path: |
+            dist/SWGBModern.exe
+            dist/SWGBModern-linux-x64
       - name: Draft release
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then
-            gh release create "$GITHUB_REF_NAME" dist/SWGBModern.exe --draft --verify-tag --title "SWGB Modern ${GITHUB_REF_NAME#v}" --notes "Notes are still to be written."
+            gh release create "$GITHUB_REF_NAME" dist/SWGBModern.exe dist/SWGBModern-linux-x64 --draft --verify-tag --title "SWGB Modern ${GITHUB_REF_NAME#v}" --notes "Notes are still to be written."
           else
-            gh release create test-build dist/SWGBModern.exe --draft --target "$GITHUB_SHA" --title "Test build, do not publish" --notes "Made by hand to test the workflow. Can be deleted."
+            gh release create test-build dist/SWGBModern.exe dist/SWGBModern-linux-x64 --draft --target "$GITHUB_SHA" --title "Test build, do not publish" --notes "Made by hand to test the workflow. Can be deleted."
           fi

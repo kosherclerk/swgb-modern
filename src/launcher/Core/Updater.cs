@@ -13,7 +13,7 @@ public static class Updater
 {
     /// <summary>GitHub "owner/repo" the launcher updates from.</summary>
     public const string Repository = "kosherclerk/swgb-modern";
-    public const string AssetName = "SWGBModern.exe";
+    public static string AssetName => OperatingSystem.IsWindows() ? "SWGBModern.exe" : "SWGBModern-linux-x64";
 
     private static HttpClient Http()
     {
@@ -90,9 +90,9 @@ public static class Updater
     /// swaps the files and restarts. The started launcher then installs its own
     /// DLLs into the game.
     /// </summary>
-    public static async Task DownloadAndRestartAsync(ReleaseInfo r, IProgress<double>? progress)
+    public static async Task DownloadAndRestartAsync(ReleaseInfo r, IProgress<double>? progress, Action quit)
     {
-        if (string.IsNullOrEmpty(r.DownloadUrl)) throw new InvalidOperationException(T("This release doesn't include SWGBModern.exe."));
+        if (string.IsNullOrEmpty(r.DownloadUrl)) throw new InvalidOperationException(F($"This release doesn't include {AssetName}."));
         if (r.Sha256.Length != 64) throw new InvalidDataException(T("GitHub didn't provide a checksum for this release, so the download can't be verified. Nothing was changed."));
         string self = Environment.ProcessPath ?? throw new InvalidOperationException(T("Could not find the launcher executable."));
         string dir = Path.GetDirectoryName(self)!;
@@ -100,6 +100,7 @@ public static class Updater
         try
         {
             await Download(r, tmp, progress);
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(tmp, File.GetUnixFileMode(self));       // may be run
         }
         catch { try { File.Delete(tmp); } catch { } throw; }
         string old = self + ".old";
@@ -108,7 +109,7 @@ public static class Updater
         try { File.Move(tmp, self); }
         catch { File.Move(old, self); throw; }   // never leave the player without a launcher
         Process.Start(new ProcessStartInfo(self, "--updated") { UseShellExecute = false });
-        System.Windows.Application.Current.Shutdown();
+        quit();
     }
 
     private static async Task Download(ReleaseInfo r, string tmp, IProgress<double>? progress)
@@ -150,6 +151,6 @@ public static class Updater
             }
         }
         catch { }
-        Unpacked.DeleteOld(AppContext.BaseDirectory);
+        if (Unpacked.Own is { } own) Unpacked.DeleteOld(own);
     }
 }

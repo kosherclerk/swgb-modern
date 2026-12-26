@@ -33,7 +33,7 @@ public sealed record PlayCheck(GameVariant Variant, IReadOnlyList<string> Parts)
 
     public static PlayCheck Of(string gameDir, GameVariant variant) => new(variant, Files(variant).Select(n =>
     {
-        var path = Path.Combine(gameDir, n.EndsWith(".dat") || n.EndsWith(".drs") ? "Data" : "", n);
+        var path = GamePath.Of(gameDir, n.EndsWith(".dat") || n.EndsWith(".drs") ? "Data" : "", n);
         if (!File.Exists(path)) return Missing;
         var hash = n.EndsWith(".exe") ? SHA256.HashData(Code(path)) : n.EndsWith(".dat") ? Unpacked(path) : Whole(path);
         var part = Convert.ToHexString(hash)[..6];

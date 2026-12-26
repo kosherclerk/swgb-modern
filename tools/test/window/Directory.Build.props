@@ -1,0 +1,3 @@
+<Project>
+  <PropertyGroup><BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)..\..\..\build\windowtest\obj\</BaseIntermediateOutputPath></PropertyGroup>
+</Project>

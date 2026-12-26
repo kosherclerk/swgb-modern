@@ -12,19 +12,21 @@ You need:
 
 ```bash
 ./build.sh            # builds ddraw.dll and dsound.dll into build/out
-./package.sh 2.0.3    # builds the launcher with both DLLs embedded: dist/SWGBModern.exe
+./package.sh 2.0.3    # builds the launcher with both DLLs embedded:
+                      # dist/SWGBModern.exe and dist/SWGBModern-linux-x64
 ```
 
 ## Testing
 
 ```bash
 py -3.15 tools/test/run.py quick   # under a minute, doesn't need the game
-py -3.15 tools/test/run.py all     # about 15 minutes, takes over your mouse and screen
+py -3.15 tools/test/run.py all     # about 20 minutes, takes over your mouse and screen
 py -3.15 tools/test/run.py changed # quick, plus the game tests for the files you changed
 py -3.15 tools/test/run.py fog     # only the tests with this word in their name
 py -3.15 tools/test/run.py failed  # only the tests that failed last time
 py -3.15 tools/test/run.py ef      # only the Expanding Fronts part, about 5 minutes
 py -3.15 tools/test/run.py all --free   # leaves out the tests that need the mouse and screen
+py -3.15 tools/test/run.py all --screen # only those
 py -3.15 tools/test/run.py all --version=steam     # the game tests as another version: steam, gog-old or steam-real
 ```
 
@@ -48,28 +50,45 @@ py -3.15 tools/test/multiplayer.py               # every scenario except Expandi
 py -3.15 tools/test/multiplayer.py line vanished # only these
 ```
 
-Two hidden copies of the game play each other on one PC through DirectPlay. They run in `../_test_net`, and their connections never leave the computer. Both players give orders while the test reads the sums that the engine makes of its world in each game and compares them.
+Two to eight hidden copies of the game play each other on one PC through DirectPlay. They run in `../_test_net`, and their connections never leave the computer. All players give orders. Meanwhile, the test reads the checksums that the engine calculates of the world in each game, and compares them.
 
 | Scenario | What it tests |
 |---|---|
 | `settings` | Every option on against every option off, with a computer player |
+| `eight`, `four`, `two` | 8 players, 4 players with 4 computer players, and 2 players with 6 |
 | `unmodded` | A player with the mod against one without it. Needs cnc-ddraw in `../_wrappers/Game_cnc`. |
 | `versions` | The 4 GB copy against the Steam version (stand-in) |
 | `base`, `ef` | The base game and Expanding Fronts |
+| `gungans` | A map on which the original game's fault with Gungans puts the players out of sync |
+| `away` | A player switches to another program for a while. The others must not have to wait. |
+| `saved` | Saving a network game, leaving, loading it and playing on |
 | `line` | A slow connection that loses packets |
 | `fast`, `fastall`, `fastline` | `FastTurns` against a player without the mod, with the mod on both sides, and on a slow connection. The turns must be short and the game must not run faster than the original. |
-| `difference` | One world is changed on purpose, and the test and the log have to notice |
-| `vanished` | One player's game ends without a word |
+| `difference` | One world is changed on purpose. The test and the log must notice it. |
+| `vanished` | One player's game is ended suddenly |
 | `again` | The game menu, leaving, a second match, then a single-player mission |
 
-Windows has room for one match at a time, so these tests run one after another. They can't replace a game between two PCs: routers, firewalls, the internet and more than two people aren't covered.
+These tests can't replace a game between real PCs, because routers, firewalls, Wi-Fi and the internet aren't covered.
+
+If a real game went out of sync, compare the logs of two players:
+
+```bash
+py -3.15 tools/test/netlogs.py <log 1> <log 2>
+```
+
+It shows the first step in which the two worlds were different, and which orders, random numbers and units were involved.
 
 ```bash
 py -3.15 tools/test/netbench.py                  # Expanding Fronts and FastTurns on four lines, about 12 minutes
 py -3.15 tools/test/netbench.py original fast lan # only these
 ```
 
-`netbench.py` measures how fast network games are, the same way for the original game, the mod and Expanding Fronts: the time from a click until the unit moves on both PCs, the length of the turns and the longest one, the pace of the game, the slow start, and what is sent. The lines are a good one and three with a delay, two of which also lose packets.
+`netbench.py` measures how fast network games are. It compares the original game, the mod and Expanding Fronts on four connections: a good one and three with a delay, two of which also lose packets. It measures:
+
+- the time from a click until the unit moves on both PCs
+- the average and the longest turn
+- the game speed and the slow start of a match
+- how much data is sent
 
 ### Fuzzing
 
@@ -85,6 +104,11 @@ This builds both DLLs with AddressSanitizer and UndefinedBehaviorSanitizer. It t
 |---|---|
 | `tools/test/look.py` | Takes screenshots of common scenes |
 | `tools/test/play.ps1` | Clicks PLAY in the launcher for one or more test copies of the game. Uses settings of its own. |
+| `tools/check_docs.py` | Checks the links in the documents, the table of settings, and the names of buttons and options from the launcher. Part of `quick`. |
+| `tools/test/window` | Draws every tab and dialog of the launcher without a screen, in every language, and saves pictures. On Linux it also tests how the launcher uses Wine, with a stand-in for it. Part of `quick`. |
+| `tools/test/linux.sh <file>` | Starts the finished launcher on Linux, on Wayland and on X11 |
+| `tools/test/wine.sh <python> <game> wayland` | Runs the game tests on Linux. Windows' Python drives the game inside Wine, on Wayland or `x11`. The game folder must be a copy. |
+| `tools/test/winekit.sh <file>` | Packs the tests and the built DLLs for `wine.sh` on another PC |
 | `tools/test/perf.py` | Measures CPU usage |
 | `tools/test/compare.py <folder>` | Benchmarks the mod against another `ddraw.dll`, such as cnc-ddraw. See [Performance](Performance.md). |
 | `tools/test/vkcheck.sh` | Runs the Vulkan renderer with the Vulkan validation layer |
@@ -95,11 +119,11 @@ This builds both DLLs with AddressSanitizer and UndefinedBehaviorSanitizer. It t
 
 ## Checks on GitHub
 
-- **Checks** runs for every push to `main` and every pull request, on Windows Server 2025 and 2022. It builds everything, runs `quick` and `sanitize.sh`, and opens every tab of the launcher (`tools/test/launcher.ps1`). Screenshots of the tabs are attached to the run.
-- **Weekly** does the same with 15 minutes of random calls and a new seed each time. If it fails, the log shows the seed that repeats the problem.
+- **Checks** runs for every push to `main` and every pull request, on Windows Server 2025 and 2022. It builds everything, runs `quick` and `sanitize.sh`, and opens every tab of the launcher (`tools/test/launcher.ps1`). Screenshots of the tabs are attached to the run. On Ubuntu it runs the launcher's Linux tests, on Wayland and on X11.
+- **Weekly** does the same with 15 minutes of random calls and a new seed each time. If it fails, the log shows the seed that repeats the problem. It also checks the launcher's packages for known security problems.
 - **CodeQL** looks for security mistakes in the code and the workflows.
 - **Release** runs when a version tag is pushed. It builds and tests that version, signs a record of where the file was built, and prepares a draft release. Drafts are published by hand.
-- **Published release** downloads a new release the way a player does. It compares the checksum, checks where the file was built and starts the launcher.
+- **Published release** downloads a new release the way a player does, for Windows and for Linux. It compares the checksums, checks where the files were built and starts both launchers.
 
 To check that a downloaded `SWGBModern.exe` was built from this repository, use the [GitHub CLI](https://cli.github.com/):
 

@@ -10,7 +10,7 @@ namespace SWGBModern.Core;
 public static partial class BugReport
 {
     private const long MostOfALog = 4 << 20;
-    [GeneratedRegex(@"([\\/]Users[\\/])[^\\/""<>|\r\n]+", RegexOptions.IgnoreCase)] private static partial Regex Users { get; }
+    [GeneratedRegex(@"([\\/](?:Users|home)[\\/])[^\\/""<>|\r\n]+", RegexOptions.IgnoreCase)] private static partial Regex Users { get; }
     [GeneratedRegex(@"[\w.+-]+@[\w-]+(\.[\w-]+)+")] private static partial Regex Mail { get; }
 
     /// <summary>More than LauncherLog.Clean, which every line has been through already: the game's own log has not.</summary>

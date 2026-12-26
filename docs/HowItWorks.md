@@ -13,7 +13,7 @@ The mod also hooks the window and mouse functions, so the game always thinks it 
 
 ## Engine patches
 
-All patches are applied **in memory**. The mod checks the original bytes first and only patches executables it recognizes: Clone Campaigns 1.1 and the base game.
+All patches are applied **in memory**. The mod checks the original bytes first and only patches executables it recognizes: Clone Campaigns 1.1, the base game and [Expanding Fronts](ExpandingFronts.md).
 
 **Widescreen.** The mod hooks the engine's resource loader to rewrite the interface layout and create wider panel art on the fly. Nothing is written to the game's data files. To widen the panel, it looks for the plainest vertical path through the info panel and stretches the art there, so that no decoration gets cut or repeated. The path is found with dynamic programming over color differences. The panel's picture is chosen by civilization at every size. Above 1600x1200 the engine would look for a different set of pictures, which the original games don't have.
 
@@ -39,13 +39,25 @@ In a multiplayer game, every PC runs the same simulation, so the mod must not ch
 
 The PCs only send each other orders. To notice differences, the engine regularly compares sums over the world of each player and ends the game when they don't match. The mod reads those sums and writes the result to its log, but never changes them. Autosave stays off in network games.
 
-**Delay.** A multiplayer game runs in turns, and an order is carried out two turns later. The host decides how long a turn is and tells the others. The original never goes below 270 ms, however good the connection is, and starts each game with 900 ms for about 16 seconds. With `FastTurns`, the host measures how long the messages of the others take, and makes the turns just long enough for them (`0x447fc0` in Clone Campaigns): 54 ms on a good connection, longer on a slow one. The other players don't need the mod. When all of them have it, a turn can be as short as two pictures of the game, 36 ms at 60 per second. The game itself does not get faster: in the original, a turn has one step more than its length says, which is hardly noticeable in a long turn, but would make a game with short ones run up to 60% too fast. So the host also keeps the original pace.
+**Delay.** A multiplayer game runs in turns, and an order is carried out two turns later. The PC of the player who created the game (the host) decides how long a turn is and tells the others. In the original, a turn is never shorter than 270 ms, however good the connection is. Each match even starts with turns of 900 ms, for about 16 seconds.
 
-**Lost messages.** When a message gets lost, the original sends it again after about half a second, and until then everyone waits. The mod notices that and from then on sends each message twice. The messages are numbered, and the original ignores one that it already has (`0x435359`), so this also works with players who don't have the mod.
+The `FastTurns` option changes that. The host measures how long the messages of the others take and makes the turns just long enough (`0x447fc0` in Clone Campaigns):
+
+| | One turn |
+|---|---|
+| Original | 270 ms or more |
+| `FastTurns`, some players without the mod | 54 ms on a good connection |
+| `FastTurns`, everyone has the mod | 36 ms on a good connection at 60 fps |
+
+The game speed stays the same. That takes extra work, because every turn in the original has one step more than its length says. In a long turn nobody notices, but with short turns the game would run up to 60% too fast. The host therefore holds it at the original pace.
+
+**Lost messages.** When a message gets lost, the original sends it again after about half a second, and until then everyone waits. The mod notices this and sends each message twice from then on. This also works with players who don't have the mod, because the messages are numbered and the original ignores the ones it already has (`0x435359`).
 
 **Switching away.** In the original, the game of a player who switches to another program only gets a few steps per second, and everyone else may have to wait for it. The mod keeps a multiplayer game running at full speed in the background (`0x425e93`).
 
-**Gungans.** The original game has a fault that could make the worlds differ from the first second. While a random map is being made, each PC puts the finished ground under its own player's buildings only. For Gungans that is shallow water, so one PC could put a fish on the command center where the others couldn't. The mod waits with that ground until the map is ready (`0x557c10` and `0x5c9df0` in Clone Campaigns). The map is then the one that all the other PCs make anyway, so it also works when the others don't have the mod. A Gungan player without the mod can still cause the fault.
+**Gungans.** The original game has a fault that can put a match with Gungans out of sync from the first second. While each PC creates the random map, it places the ground under its own player's buildings too early. For Gungans, that ground is shallow water. One PC can then put a fish next to the command center where the others can't, and the maps are different. The mod places that ground only when the map is finished (`0x557c10` and `0x5c9df0` in Clone Campaigns). The result is the same map that the other PCs create, so it works even if they don't have the mod. A Gungan player without the mod can still cause the fault.
+
+**Expanding Fronts.** It has a fault of its own that can put a match out of sync. See [Why network games lost sync](ExpandingFronts.md#why-network-games-lost-sync).
 
 The launcher's *Multiplayer check* turns the program and the data files that affect the simulation into a short code. Two players can compare their codes to see which files are different. Nothing is sent over the network.
 
@@ -68,9 +80,25 @@ Scores, chat and messages are first drawn to small off-screen surfaces and then 
 
 ## Launcher
 
-The launcher is a self-contained .NET 11 WPF app with both DLLs built in.
+The launcher is a self-contained .NET 11 app with both DLLs built in. Its window is made with [Avalonia](https://avaloniaui.net/), so the same code runs on Windows and Linux.
 
-Its Hotkeys window changes the same files as the game's own Options > Hotkeys screen: `player1.hki`, or `player1.hk2` for Expanding Fronts, with one file per player. The names come from the game's language files.
+The Hotkeys window changes the same files as the game's own Options > Hotkeys screen: `player1.hki`, or `player1.hk2` for Expanding Fronts, with one file per player. The names come from the game's language files.
+
+### Linux
+
+On Linux, the launcher and the game use Wayland, or X11 if there is no Wayland. To use X11 on a Wayland desktop, start the launcher with `WAYLAND_DISPLAY= ./SWGBModern-linux-x64`. The launcher starts the game with Wine:
+
+- The game uses Wayland with Wine 11 or newer, if Wine includes its Wayland driver. If the game closes before its window opens, the launcher tries again on X11.
+- On Wayland, the desktop decides which monitor the game opens on. If you choose a monitor other than the primary one, the game uses X11.
+- The game gets a Wine folder of its own, `~/.local/share/SWGBModern/wine`. Your other Wine folders are not touched. Set `WINEPREFIX` or `WINE` to use another folder or another Wine.
+- Wine has its own `ddraw` and `dsound`. The launcher makes sure that the ones in the game folder are used.
+- The base game looks in the registry for its CD, and asks for one if there is no entry. GOG's installer makes that entry. If it is missing, the mod adds it to the Wine folder, so a copied game folder works too.
+- Names and chat are typed into a Windows control on top of the game. On Wayland the game's picture covers it, so the mod draws the line into the picture.
+- What Wine prints is saved in `wine.log`, next to the other logs.
+- Steam has to start the Steam version. Enter `"/path/to/SWGBModern-linux-x64" %command%` as its launch options and click Play in Steam.
+- To play the intro videos, install FFmpeg with your package manager.
+- Multiplayer needs Microsoft's DirectPlay, because this game can't create a network game with Wine's own version. Winetricks can install it into the game's Wine folder. The Fixes tab shows the command. Network games on Linux have only been tested with two copies on one PC, not between two PCs.
+- With an X11 window on a Wayland desktop and a monitor faster than 62 Hz, the mod uses its frame rate limiter instead of VSync. VSync would hold the game at about 60 fps there.
 
 ## Game versions
 

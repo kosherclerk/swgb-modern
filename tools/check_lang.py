@@ -17,11 +17,11 @@ for p in glob.glob(os.path.join(root, '*.cs')) + glob.glob(os.path.join(root, 'C
     s = open(p, encoding='utf-8-sig').read()
     for a, b, t, n in texts(s):
         if s[max(0, a - 2):a] in ('T(', 'F('): found[json.loads('"%s"' % t)] = os.path.basename(p)
-for e in X.parse(os.path.join(root, 'MainWindow.xaml')).iter():
+for e in X.parse(os.path.join(root, 'MainWindow.axaml')).iter():
     kind = e.tag.split('}')[1]
-    for name in ('Text', 'Content', 'Header', 'ToolTip'):
+    for name in ('Text', 'Content', 'Header', 'ToolTip.Tip'):
         t = e.get(name)
-        if t and '{' not in t and re.search('[A-Za-z]{2}', t): found.setdefault(t, 'MainWindow.xaml')
+        if t and '{' not in t and re.search('[A-Za-z]{2}', t): found.setdefault(t, 'MainWindow.axaml')
 if '--list' in sys.argv: print(json.dumps(list(found), ensure_ascii=False, indent=0)); sys.exit()
 SAME = {'SWGB MODERN', 'SWGB Modern'}
 bad = 0

@@ -28,7 +28,7 @@ public static partial class SaveBackups
             foreach (var f in from.EnumerateFiles())
                 if (Named.Match(Path.GetFileNameWithoutExtension(f.Name)) is { Success: true } m &&
                     DateTime.TryParseExact(m.Groups[2].Value, Time, CultureInfo.InvariantCulture, DateTimeStyles.None, out var when))
-                    all.Add(new(m.Groups[1].Value, when, f.FullName, Path.Combine(gameDir, "SaveGame", sub, m.Groups[1].Value + f.Extension), f.Length));
+                    all.Add(new(m.Groups[1].Value, when, f.FullName, GamePath.Of(gameDir, "SaveGame", sub, m.Groups[1].Value + f.Extension), f.Length));
         }
         return [.. all.OrderByDescending(v => v.Saved)];
     }

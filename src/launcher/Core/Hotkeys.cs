@@ -1,6 +1,5 @@
 using System.IO;
 using System.IO.Compression;
-using System.Runtime.InteropServices;
 using System.Text;
 
 namespace SWGBModern.Core;
@@ -84,10 +83,10 @@ public sealed class Hotkeys
     public static List<(string Label, string Path)> Players(string dir, GameVariant variant)
     {
         var extension = variant == GameVariant.ExpandingFronts ? ".hk2" : ".hki";
-        var numbers = Directory.EnumerateFiles(dir, "player*" + extension)
+        var numbers = Directory.EnumerateFiles(dir, "player*" + extension, GamePath.AnyCase)
             .Select(f => int.TryParse(Path.GetFileNameWithoutExtension(f)["player".Length..], out var n) ? n : 0).Where(n => n > 0).Append(1).Distinct().Order();
-        var only = OnlyPlayer(Path.Combine(dir, variant == GameVariant.BaseGame ? "player.nfx" : "player.nf1"));
-        return numbers.Select(n => (only.Number == n ? F($"{only.Name} (player {n})") : F($"Player {n}"), Path.Combine(dir, $"player{n}{extension}"))).ToList();
+        var only = OnlyPlayer(GamePath.Of(dir, variant == GameVariant.BaseGame ? "player.nfx" : "player.nf1"));
+        return numbers.Select(n => (only.Number == n ? F($"{only.Name} (player {n})") : F($"Player {n}"), GamePath.Of(dir, $"player{n}{extension}"))).ToList();
     }
 
     // The list of players: "1.06", a number, how many, which one, then for each its
@@ -135,13 +134,9 @@ public sealed class Hotkeys
 }
 
 /// <summary>The names of hotkeys and their groups, in the game's own language.</summary>
-public sealed class HotkeyNames : IDisposable
+public sealed class HotkeyNames
 {
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr LoadLibraryExW(string file, IntPtr reserved, uint flags);
-    [DllImport("kernel32.dll")] private static extern bool FreeLibrary(IntPtr module);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int LoadStringW(IntPtr module, uint id, StringBuilder text, int size);
-    private const uint AsData = 0x02 | 0x20;                       // only for its texts: no code of it runs
-    private readonly List<IntPtr> _files = new();
+    private readonly List<StringTable> _files = new();
     private static readonly int[] GroupNames = { 20000, 20001, 20002, 20003, 20016, 20017, 20004, 20007, 20008, 20009, 20010, 20011, 20012, 20013, 20014, 20015, 20005, 20018, 20019, 20020 };
 
     public HotkeyNames(string dir, GameVariant variant)
@@ -149,18 +144,60 @@ public sealed class HotkeyNames : IDisposable
         var files = new List<string> { "language.dll" };
         if (variant != GameVariant.BaseGame) files.Insert(0, "language_x1.dll");
         if (variant == GameVariant.ExpandingFronts) { files.Insert(0, "language_x2.dll"); files.Add("efpatch.dll"); }
-        foreach (var f in files)
-            if (LoadLibraryExW(Path.Combine(dir, f), IntPtr.Zero, AsData) is var m && m != IntPtr.Zero) _files.Add(m);
+        foreach (var f in files.Select(f => GamePath.Of(dir, f)).Where(File.Exists)) _files.Add(new StringTable(File.ReadAllBytes(f)));
     }
 
-    private string? Text(int id)
-    {
-        var text = new StringBuilder(256);
-        foreach (var m in _files) if (LoadStringW(m, (uint)id, text, text.Capacity) > 0) return text.ToString();
-        return null;
-    }
+    private string? Text(int id) => _files.Select(f => f.Text(id)).FirstOrDefault(t => !string.IsNullOrEmpty(t));
 
     public string Command(Hotkey k) => Text(k.Name) ?? F($"Command {k.Name}");
     public string Group(int g) => (g < GroupNames.Length ? Text(GroupNames[g]) : null) ?? F($"Group {g + 1}");
-    public void Dispose() { foreach (var m in _files) FreeLibrary(m); _files.Clear(); }
+}
+
+/// <summary>Reads the texts of a DLL without loading it, so it works on Linux too. They lie in blocks of 16, each a length and UTF-16.</summary>
+public sealed class StringTable
+{
+    private const int Strings = 6;       // RT_STRING
+    private readonly byte[] _file;
+    private readonly Dictionary<int, int> _blocks = new();     // number -> place in the file
+
+    public StringTable(byte[] file)
+    {
+        _file = file;
+        try
+        {
+            int pe = U(0x3C), sections = BitConverter.ToUInt16(file, pe + 6), optional = pe + 24, table = optional + BitConverter.ToUInt16(file, pe + 20);
+            int resources = U(optional + (BitConverter.ToUInt16(file, optional) == 0x20B ? 112 : 96) + 16);       // the third directory
+            if (U(pe) != 0x4550 || resources == 0) return;
+            int At(int rva)
+            {
+                for (int i = 0, s = table; i < sections; i++, s += 40)
+                    if (rva >= U(s + 12) && rva - U(s + 12) < U(s + 16)) return rva - U(s + 12) + U(s + 20);
+                throw new InvalidDataException();
+            }
+            int root = At(resources);
+            // three levels: kind, number, language; the highest bit marks a folder
+            IEnumerable<(int Id, int To)> Folder(int at)
+            {
+                int n = BitConverter.ToUInt16(file, at + 12) + BitConverter.ToUInt16(file, at + 14);
+                for (int i = 0; i < n; i++) yield return (U(at + 16 + i * 8), root + (U(at + 20 + i * 8) & 0x7FFFFFFF));
+            }
+            foreach (var kind in Folder(root).Where(k => k.Id == Strings))
+                foreach (var block in Folder(kind.To))
+                    foreach (var language in Folder(block.To).Take(1)) _blocks[block.Id] = At(U(language.To));
+        }
+        catch (Exception e) when (e is InvalidDataException or ArgumentException or IndexOutOfRangeException) { }      // damaged: without texts
+    }
+
+    private int U(int at) => BitConverter.ToInt32(_file, at);
+
+    public string? Text(int id)
+    {
+        if (!_blocks.TryGetValue(id / 16 + 1, out int at)) return null;
+        try
+        {
+            for (int i = 0; i < id % 16; i++) at += 2 + 2 * BitConverter.ToUInt16(_file, at);
+            return Encoding.Unicode.GetString(_file, at + 2, 2 * BitConverter.ToUInt16(_file, at));
+        }
+        catch (ArgumentException) { return null; }
+    }
 }

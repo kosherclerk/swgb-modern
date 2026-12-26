@@ -1,0 +1,343 @@
+<Window x:Class="SWGBModern.MainWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:SWGBModern"
+        xmlns:core="using:SWGBModern.Core"
+        x:DataType="local:MainViewModel"
+        Title="SWGB Modern" Width="860" Height="700" MinWidth="760" MinHeight="600"
+        WindowStartupLocation="CenterScreen">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <!-- header -->
+    <Border Grid.Row="0" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="24,16">
+      <Grid>
+        <StackPanel>
+          <TextBlock Text="SWGB MODERN" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Accent}"/>
+          <TextBlock Text="Star Wars: Galactic Battlegrounds on modern PCs" Foreground="{StaticResource Muted}"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+          <TextBlock Text="{Binding Version}" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,14,0"/>
+          <ComboBox MinWidth="130" Margin="0" AutomationProperties.Name="Language" ItemsSource="{Binding Languages}" SelectedValue="{Binding Language}" SelectedValueBinding="{Binding Value}" SelectionChanged="Language_Changed"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <TabControl Grid.Row="1" Margin="16,8,16,0">
+      <!-- PLAY -->
+      <TabItem Header="Play">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8,4">
+          <StackPanel>
+            <TextBlock Classes="section" Text="GAME"/>
+            <Grid Margin="0,0,0,6">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="160"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBlock Classes="label" Text="Game folder"/>
+              <ComboBox Grid.Column="1" ItemsSource="{Binding Installs}" SelectedItem="{Binding SelectedInstall}" ToolTip.Tip="{Binding SelectedInstall}" AutomationProperties.Name="Game folder" AutomationProperties.HelpText="{Binding SelectedInstall}" IsEnabled="{Binding ModIdle}"/>
+              <Button Grid.Column="2" Content="Browse..." Margin="8,0,0,0" Click="Browse_Click" IsEnabled="{Binding ModIdle}"/>
+            </Grid>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="160"/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <TextBlock Classes="label" Text="Version"/>
+              <ComboBox Grid.Column="1" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}" HorizontalAlignment="Left" MinWidth="360"/>
+            </Grid>
+            <TextBlock Classes="hint" IsVisible="{Binding IsExpandingFronts}"
+                       Text="Expanding Fronts has its own settings, and some of them override your resolution and zoom from the Display tab. If that happens, SWGB Modern asks you what to do when you click Play. You can change your answer later with 'EF settings...'."/>
+            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+              <Button Content="Hotkeys..." Click="Hotkeys_Click" IsEnabled="{Binding CanInstall}"/>
+              <Button Content="Multiplayer check..." Click="PlayCheck_Click" IsEnabled="{Binding CanInstall}"/>
+              <Button Content="EF settings..." Click="EfSettings_Click" IsVisible="{Binding IsExpandingFronts}"/>
+            </StackPanel>
+            <TextBlock Classes="section" Text="MOD STATUS"/>
+            <TextBlock Text="{Binding InstallStateText}"/>
+            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+              <Button Content="Install / Repair" Click="Install_Click" IsEnabled="{Binding CanInstall}"/>
+              <Button Content="Uninstall..." Click="Uninstall_Click" IsEnabled="{Binding CanUninstall}"/>
+              <Button Content="Open game folder" Click="OpenFolder_Click"/>
+            </StackPanel>
+            <TextBlock Classes="hint" Text="Install / Repair copies the mod's files into the game folder again. You only need it to fix a problem, because Play installs and updates the mod by itself. Uninstall removes the mod. The game's own files are never changed."/>
+            <TextBlock Classes="section" Text="LAUNCH OPTIONS"/>
+            <CheckBox Content="Play the intro videos" IsChecked="{Binding PlayIntro}"/>
+            <CheckBox Content="Close the launcher when the game starts" IsChecked="{Binding CloseOnPlay}"/>
+            <CheckBox Content="Let the game use up to 4 GB of memory" IsChecked="{Binding LargeAddressAware}" IsEnabled="{Binding CanUse4Gb}"/>
+            <TextBlock Classes="hint" Text="Creates a copy of the game executable that can use more memory, and launches that instead. The original is not changed. Your firewall may ask about the new file once. Not available for the Steam version, because its copy protection doesn't allow it."/>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- MODS -->
+      <TabItem Header="Mods">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8,4">
+          <StackPanel>
+            <TextBlock Classes="section" Text="GAMES AND MODS"/>
+            <TextBlock Classes="hint" Text="Select a version and click Play. Each mod gets its own copy of the game with separate saved games, so it can't affect your original game or other mods."/>
+            <ListBox x:Name="GameList" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}" Height="190" Margin="0,8,0,0"
+                     DoubleTapped="GameList_DoubleClick" IsEnabled="{Binding ModIdle}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="core:GameExecutable">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Name}"/>
+                    <TextBlock Text="{Binding Kind}" Foreground="{StaticResource Muted}" FontSize="12"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Orientation="Horizontal" Margin="0,10,0,0" IsEnabled="{Binding ModIdle}">
+              <Button Content="Add a mod..." Click="ModAdd_Click"/>
+              <Button Content="Add files..." Click="ModFiles_Click" IsEnabled="{Binding IsMod}"/>
+              <Button Content="Open folder" Click="ModOpen_Click"/>
+              <Button Content="Remove..." Click="ModRemove_Click" IsEnabled="{Binding IsMod}"/>
+            </StackPanel>
+            <StackPanel IsVisible="{Binding ModBusy}" Margin="0,10,0,0" Orientation="Horizontal">
+              <ProgressBar Width="380" Height="14" Maximum="1" Value="{Binding ModProgress, Mode=OneWay}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+              <Button Content="Cancel" Click="ModCancel_Click"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,10,0,0" IsVisible="{Binding IsMod}" IsEnabled="{Binding ModIdle}">
+              <TextBlock Classes="label" Text="Game executable" Width="160"/>
+              <ComboBox ItemsSource="{Binding ModPrograms}" SelectedValue="{Binding ModProgram}" SelectedValueBinding="{Binding Value}" MinWidth="240"/>
+            </StackPanel>
+            <TextBlock Classes="section" Text="MULTIPLAYER"/>
+            <TextBlock><Run Text="Rules code for the selected version: "/><Run Text="{Binding RulesCode, Mode=OneWay}" Foreground="{StaticResource Accent}"/></TextBlock>
+            <TextBlock Classes="hint" Text="All players need the same code. If the codes differ, the game will go out of sync. To see what is different, use 'Multiplayer check...' on the Play tab."/>
+            <TextBlock Classes="section" Text="MODS FOLDER"/>
+            <Grid IsEnabled="{Binding ModIdle}">
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBox Text="{Binding ModsFolder, Mode=OneWay}" IsReadOnly="True"/>
+              <Button Grid.Column="1" Content="Change..." Margin="8,0,0,0" Click="ModsFolder_Click"/>
+            </Grid>
+            <TextBlock Classes="hint" Text="Each mod takes about 0.8 GB plus the size of its own files. Existing mods stay where they are."/>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- COMPONENTS -->
+      <TabItem Header="Components">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8,4">
+          <StackPanel>
+            <TextBlock Classes="section" Text="PROFILE"/>
+            <TextBlock><Run Text="Current: "/><Run Text="{Binding ProfileText, Mode=OneWay}" Foreground="{StaticResource Accent}"/></TextBlock>
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+              <Button Content="Faithful (original look)" Click="ProfileFaithful_Click"/>
+              <Button Content="Enhanced (all improvements)" Click="ProfileEnhanced_Click"/>
+            </StackPanel>
+            <TextBlock Classes="hint" Text="A profile is a quick way to set the options below. You can still change them individually."/>
+
+            <TextBlock Classes="section" Text="COMPATIBILITY (keeps the original look)"/>
+            <TextBlock Classes="hint" Margin="0,0,0,4"
+                       Text="Modern rendering, borderless and windowed mode, correct colors and reliable Alt+Tab are always on."/>
+            <CheckBox Content="Improved audio engine" IsChecked="{Binding AudioEnabled}"/>
+            <CheckBox Content="Keep in-game volume separate from the system volume" IsChecked="{Binding IsolateVolume}"/>
+            <CheckBox Content="Play the intro videos" IsChecked="{Binding PlayIntro}"/>
+
+            <TextBlock Classes="section" Text="ENHANCEMENTS (change the original look)"/>
+            <CheckBox Content="Widescreen (choose the resolution on the Display tab)" IsChecked="{Binding EnhWidescreen}"/>
+            <TextBlock Classes="hint" Margin="22,0,0,6" Text="In multiplayer, a wider screen lets you see more of the battlefield than players using the original resolutions."/>
+            <CheckBox Content="60 fps (the original runs at 20 fps; game speed stays the same)" IsChecked="{Binding EnhSmooth}"/>
+            <CheckBox Content="Smoother scrolling on 120 Hz and faster monitors (uses more CPU)" IsChecked="{Binding EnhFast}" IsEnabled="{Binding EnhSmooth}" Margin="22,4,0,2"/>
+            <CheckBox Content="HD text: sharp text at your screen's resolution" IsChecked="{Binding HdText}"/>
+            <CheckBox Content="Smooth fog of war instead of the checkerboard pattern" IsChecked="{Binding SmoothFog}"/>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- DISPLAY -->
+      <TabItem Header="Display">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8,4">
+          <StackPanel>
+            <TextBlock Classes="section" Text="RENDERER"/>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+              <TextBlock Classes="label" Text="Graphics API"/>
+              <ComboBox Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding Renderers}" SelectedValue="{Binding Renderer}" SelectedValueBinding="{Binding Value}"/>
+              <TextBlock Grid.Row="1" Classes="label" Text="Window"/>
+              <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding Modes}" SelectedValue="{Binding Mode}" SelectedValueBinding="{Binding Value}"/>
+              <TextBlock Grid.Row="2" Classes="label" Text="Monitor" IsVisible="{Binding MultiMonitor}"/>
+              <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding Monitors}" SelectedValue="{Binding Monitor}" SelectedValueBinding="{Binding Value}"
+                        IsVisible="{Binding MultiMonitor}"/>
+            </Grid>
+            <TextBlock Classes="hint" Text="All renderers produce the same image, so leave this on Automatic unless you have problems. If a renderer crashes the game twice in a row, the mod avoids it for a week or until you pick another one here. Renderer and resolution changes take effect the next time you start the game. Other changes apply when you click Save. Press Alt+Enter in game to switch between borderless and windowed."/>
+
+            <TextBlock Classes="section" Text="RESOLUTION AND UI SCALE"/>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+              <TextBlock Classes="label" Text="Resolution"/>
+              <ComboBox Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding ResolutionModes}" SelectedValue="{Binding ResolutionMode}" SelectedValueBinding="{Binding Value}" MinWidth="320"/>
+              <TextBlock Grid.Row="1" Classes="label" Text="Native resolution" IsVisible="{Binding IsScaledResolution}"/>
+              <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" IsVisible="{Binding IsScaledResolution}">
+                <ComboBox MinWidth="180" ItemsSource="{Binding NativeModes}" SelectedValue="{Binding NativeRes}" SelectedValueBinding="{Binding Value}"/>
+                <StackPanel Orientation="Horizontal" Margin="10,3,0,3" IsVisible="{Binding IsCustomNative}">
+                  <TextBox Width="70" Text="{Binding NativeW, UpdateSourceTrigger=LostFocus}"/>
+                  <TextBlock Text=" x " VerticalAlignment="Center"/>
+                  <TextBox Width="70" Text="{Binding NativeH, UpdateSourceTrigger=LostFocus}"/>
+                </StackPanel>
+              </StackPanel>
+              <TextBlock Grid.Row="2" Classes="label" Text="Scale" IsVisible="{Binding IsScaledResolution}"/>
+              <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left" MinWidth="460" ItemsSource="{Binding ScaleChoices}" SelectedItem="{Binding SelectedScale}"
+                        IsVisible="{Binding IsScaledResolution}"/>
+              <TextBlock Grid.Row="2" Classes="label" Text="Size" IsVisible="{Binding IsCustomResolution}"/>
+              <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,3" IsVisible="{Binding IsCustomResolution}">
+                <TextBox Width="80" Text="{Binding CustomWidth, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock Text=" x " VerticalAlignment="Center"/>
+                <TextBox Width="80" Text="{Binding CustomHeight, UpdateSourceTrigger=PropertyChanged}"/>
+              </StackPanel>
+              <TextBlock Grid.Row="4" Classes="label" Text="Command panel"/>
+              <ComboBox Grid.Row="4" Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding PanelStyles}" SelectedValue="{Binding PanelStyle}" SelectedValueBinding="{Binding Value}"/>
+            </Grid>
+            <TextBlock Classes="hint" Text="{Binding ResolutionSummary}"/>
+            <StackPanel IsVisible="{Binding IsScaledResolution}">
+              <CheckBox Content="Scale only the interface and show more of the map" IsChecked="{Binding NativeMap}"/>
+              <TextBlock Classes="hint" Text="Keeps the command panel large but draws the units smaller, so you see more of the map. For 1440p and 4K monitors with a scale above 1x. You can zoom in with the mouse wheel. Turn on HD text to keep messages readable. Uses about as much CPU as playing at the native resolution."/>
+            </StackPanel>
+            <TextBlock Classes="section" Text="ZOOM"/>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+              <TextBlock Classes="label" Text="Zoom out"/>
+              <ComboBox Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding ZoomChoices}" SelectedValue="{Binding ZoomOut}" SelectedValueBinding="{Binding Value}"/>
+              <TextBlock Grid.Row="1" Classes="label" Text="Zoom in"/>
+              <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding ZoomInChoices}" SelectedValue="{Binding ZoomIn}" SelectedValueBinding="{Binding Value}"/>
+              <CheckBox Grid.Row="2" Grid.Column="1" Content="Stop at 100% and at the starting zoom when zooming past them" IsChecked="{Binding ZoomSnap}"/>
+            </Grid>
+            <TextBlock Classes="hint" TextWrapping="Wrap" Text="Zoom the battlefield with the mouse wheel, or with Ctrl+Plus and Ctrl+Minus. Ctrl+Backspace goes back to 100%. Requires widescreen. While a menu or window is open, zooming is off and the view is at 100%. Zooming out shows more of the map but uses more CPU."/>
+
+            <TextBlock Classes="section" Text="SCALING"/>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+              <TextBlock Classes="label" Text="Fit"/>
+              <ComboBox Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding ScaleModes}" SelectedValue="{Binding ScaleMode}" SelectedValueBinding="{Binding Value}"/>
+              <TextBlock Grid.Row="1" Classes="label" Text="Upscaling filter"/>
+              <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding Filters}" SelectedValue="{Binding Filter}" SelectedValueBinding="{Binding Value}" MinWidth="320"/>
+            </Grid>
+            <TextBlock Classes="hint" Text="Nearest is pixel-perfect at whole-number scales. Sharp looks similar but handles fractional scales better. Bilinear is soft. Bicubic and Lanczos are smooth but crisper than Bilinear. The Software renderer can't use these two and uses Sharp instead."/>
+
+            <TextBlock Classes="section" Text="TIMING"/>
+            <CheckBox Content="VSync (prevents tearing and limits the frame rate to your monitor's refresh rate)" IsChecked="{Binding VSync}"/>
+            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+              <TextBlock Classes="label" Text="Frame rate limit (0 = monitor)" Width="240"/>
+              <TextBox Width="70" Text="{Binding MaxFps, UpdateSourceTrigger=PropertyChanged}"/>
+            </StackPanel>
+            <CheckBox Content="Keep the mouse inside the game while playing (not in menus or when paused)" IsChecked="{Binding LockCursor}" Margin="0,8,0,0"/>
+            <CheckBox Content="Open the game menu when you Alt+Tab (pauses single-player games)" IsChecked="{Binding PauseOnFocusLoss}"/>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- AUDIO -->
+      <TabItem Header="Audio">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8,4">
+          <StackPanel>
+            <TextBlock Classes="section" Text="AUDIO ENGINE"/>
+            <CheckBox Content="Use the improved audio engine" IsChecked="{Binding AudioEnabled}"/>
+            <TextBlock Classes="hint" Text="Improves sound quality and prevents distortion when many sounds play at once. Follows your default audio device."/>
+            <Grid IsEnabled="{Binding AudioEnabled}">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+              <TextBlock Classes="label" Text="Resampling quality"/>
+              <ComboBox Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding Resamplers}" SelectedValue="{Binding Resampler}" SelectedValueBinding="{Binding Value}"/>
+              <TextBlock Grid.Row="1" Classes="label" Text="Master volume"/>
+              <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,6">
+                <Slider Minimum="0" Maximum="200" TickFrequency="5" Value="{Binding Volume}"/>
+                <TextBlock Text="{Binding Volume, StringFormat='{}{0}%'}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+              <TextBlock Grid.Row="2" Classes="label" Text="Latency"/>
+              <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,6">
+                <Slider Minimum="10" Maximum="100" TickFrequency="5" Value="{Binding Latency}"/>
+                <TextBlock Text="{Binding Latency, StringFormat='{}{0} ms'}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Grid>
+            <CheckBox Content="Limiter (prevents distortion when many sounds play at once)" IsChecked="{Binding Limiter}" IsEnabled="{Binding AudioEnabled}"/>
+            <TextBlock Classes="section" Text="VOLUME SLIDERS"/>
+            <CheckBox Content="Keep in-game volume separate from the system volume" IsChecked="{Binding IsolateVolume}"/>
+            <TextBlock Classes="hint" Text="In the original game, the volume sliders change your system volume. With this option, they only change the game's music and sound effects."/>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- FIXES -->
+      <TabItem Header="Fixes">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8,4">
+          <StackPanel>
+            <TextBlock Classes="section" Text="SMOOTHNESS"/>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Classes="label" Text="Game frame rate (fps)" Width="200"/>
+              <TextBox Width="70" Text="{Binding GameFps, UpdateSourceTrigger=PropertyChanged}"/>
+            </StackPanel>
+            <TextBlock Classes="hint" Text="The original game runs at 20 fps. A higher frame rate makes it smoother without changing the game speed. Values above 60 only help on monitors faster than 60 Hz."/>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Classes="label" Text="Minimap refresh (ms)" Width="200"/>
+              <TextBox Width="70" Text="{Binding MinimapMs, UpdateSourceTrigger=PropertyChanged}"/>
+            </StackPanel>
+            <TextBlock Classes="hint" Text="The original is 333 ms."/>
+            <TextBlock Classes="section" Text="AUTOSAVE"/>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Classes="label" Text="Save single-player games" Width="200"/>
+              <ComboBox ItemsSource="{Binding AutoSaveChoices}" SelectedValue="{Binding AutoSave}" SelectedValueBinding="{Binding Value}"/>
+            </StackPanel>
+            <TextBlock Classes="hint" Text="The game keeps the last 5 autosaves. To load one, choose Saved Game in the Single Player menu. Multiplayer games aren't autosaved."/>
+            <TextBlock Classes="section" Text="SAVED GAME BACKUPS"/>
+            <CheckBox Content="Keep the last 5 versions when you save over an existing game" IsChecked="{Binding KeepSaves}"/>
+            <Button Content="Restore a saved game..." HorizontalAlignment="Left" Margin="0,8,0,0" Click="SaveBackups_Click" IsEnabled="{Binding CanInstall}"/>
+            <TextBlock Classes="section" Text="SYSTEM"/>
+            <CheckBox Content="Reduce CPU usage (the original game keeps one core at 100%)" IsChecked="{Binding IdleCpu}"/>
+            <CheckBox Content="Save a crash dump if the game crashes (never uploaded)" IsChecked="{Binding CrashDumps}"/>
+            <CheckBox Content="Write a log file (SWGBModern.log)" IsChecked="{Binding Log}"/>
+            <TextBlock Classes="section" Text="MULTIPLAYER"/>
+            <CheckBox Content="Faster orders in multiplayer (only the player who creates the game needs this)" IsChecked="{Binding FastTurns}"/>
+            <TextBlock Classes="hint" Text="Your units react about 0.1 seconds after an order instead of 0.4, if the connection is good. The game speed stays the same, and the jerky first seconds of a match are over sooner. Has no effect in Expanding Fronts, where orders are already fast."/>
+            <TextBlock><Run Text="DirectPlay: "/><Run Text="{Binding DirectPlayText, Mode=OneWay}"/></TextBlock>
+            <Button Content="Enable DirectPlay (requires administrator rights)" HorizontalAlignment="Left" Margin="0,8,0,0"
+                    IsVisible="{Binding DirectPlayMissing}" Click="DirectPlay_Click"/>
+            <StackPanel IsVisible="{Binding ShowMultiplayerNeeds, Mode=OneWay}">
+              <TextBlock Classes="hint" Text="To install Microsoft's DirectPlay, close the game, install the package winetricks and enter this in a terminal. Then start the launcher again."/>
+              <TextBox Text="{Binding MultiplayerNeeds, Mode=OneWay}" IsReadOnly="True"/>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- MOD -->
+      <TabItem Header="Updates">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8,4">
+          <StackPanel>
+            <TextBlock Classes="section" Text="UPDATES"/>
+            <CheckBox Content="Check for updates when the launcher starts" IsChecked="{Binding CheckUpdates}"/>
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+              <Button Content="Check for updates now" Click="Update_Click"/>
+              <Button Content="Choose version..." Click="Versions_Click"/>
+              <Button Content="Project page" Click="Project_Click"/>
+            </StackPanel>
+            <TextBlock Classes="section" Text="DIAGNOSTICS"/>
+            <CheckBox Content="Turn on diagnostics (detailed log and capture key)" IsChecked="{Binding Diagnostics}"/>
+            <TextBlock Classes="hint" Margin="22,0,0,6" TextWrapping="Wrap" Text="Press Ctrl+Shift+F12 in game to save a video, screenshots and a log of the 3 seconds before and after. Attach them when you report a bug. Uses slightly more CPU while on."/>
+            <TextBlock Classes="section" Text="TROUBLESHOOTING"/>
+            <TextBlock Classes="hint" Margin="0,0,0,6" TextWrapping="Wrap" Text="'Create bug report...' puts the logs, your settings and details about your PC into one file that you can attach when you report a bug. Personal data is removed, and nothing is sent anywhere. Logs, crash dumps and captures are all in the logs folder."/>
+            <StackPanel Orientation="Horizontal">
+              <Button Content="Create bug report..." Click="Report_Click"/>
+              <Button Content="Open logs folder" Click="OpenLogs_Click"/>
+              <Button Content="Reset settings" Click="Reset_Click"/>
+            </StackPanel>
+            <TextBlock Classes="section" Text="ABOUT"/>
+            <TextBlock Classes="hint" Text="SWGB Modern lets you play Star Wars: Galactic Battlegrounds on modern PCs with widescreen, smoother graphics and better sound. You can uninstall the mod at any time, and any files it replaced are restored. You need your own copy of the game. Not affiliated with Lucasfilm, LucasArts, Disney or GOG."/>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+
+    <!-- footer -->
+    <Border Grid.Row="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="24,14">
+      <Grid>
+        <TextBlock Text="{Binding Status}" VerticalAlignment="Center" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,180,0"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+          <Button Content="Save" Click="Save_Click"/>
+          <Button x:Name="PlayButton" Classes="play" Content="PLAY" Click="Play_Click" Margin="0"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

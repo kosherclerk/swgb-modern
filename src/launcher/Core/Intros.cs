@@ -19,19 +19,21 @@ public static class Intros
     public static readonly string[] Names = { "xlogo1", "xintro" };
 
     public static string ToolsDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SWGBModern", "tools");
-    public static string FfmpegExe => Path.Combine(ToolsDir, "ffmpeg", "ffmpeg.exe");
+    // Linux: the one from the package manager
+    public static string FfmpegExe => OperatingSystem.IsWindows() ? Path.Combine(ToolsDir, "ffmpeg", "ffmpeg.exe") : Wine.Find("ffmpeg") ?? "";
     public static bool HaveFfmpeg => File.Exists(FfmpegExe);
     public static string ConvertedDir(string game) => Path.Combine(game, "SWGBModern", "video");
 
-    public static bool IndeoInstalled() =>
+    public static bool IndeoInstalled() => OperatingSystem.IsWindows() &&      // Wine has no Indeo 5 either
         File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SystemX86), "ir50_32.dll"));
-    public static IEnumerable<string> Sources(string game) => Names.Where(n => File.Exists(Path.Combine(game, n + ".avi")));
+    public static IEnumerable<string> Sources(string game) => Names.Where(n => File.Exists(GamePath.Of(game, n + ".avi")));
     public static bool Converted(string game) => Sources(game).All(n => File.Exists(Path.Combine(ConvertedDir(game), n + ".mp4")));
     public static bool NeedConversion(string game) => !IndeoInstalled() && Sources(game).Any() && !Converted(game);
 
     public static async Task EnsureFfmpegAsync(IProgress<string> log, CancellationToken ct)
     {
         if (HaveFfmpeg) return;
+        if (!OperatingSystem.IsWindows()) throw new InvalidOperationException(T("FFmpeg wasn't found. Install it with your package manager."));
         var dl = Path.Combine(ToolsDir, "dl");
         Directory.CreateDirectory(dl);
         var zip = Path.Combine(dl, "ffmpeg.zip");
@@ -92,7 +94,7 @@ public static class Intros
         {
             log.Report(F($"Converting intro video {name}..."));
             var tmp = Path.Combine(dstDir, name + ".tmp.mp4");
-            await Run(FfmpegExe, $"-hide_banner -loglevel error -y -i \"{Path.Combine(game, name + ".avi")}\" " +
+            await Run(FfmpegExe, $"-hide_banner -loglevel error -y -i \"{GamePath.Of(game, name + ".avi")}\" " +
                                  $"-c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac -b:a 128k \"{tmp}\"", ct);
             File.Move(tmp, Path.Combine(dstDir, name + ".mp4"), true);
         }

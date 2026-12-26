@@ -9,7 +9,7 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
 $A = [Windows.Automation.AutomationElement]
 $all = [Windows.Automation.TreeScope]::Descendants
 $project = Join-Path $PSScriptRoot '../../src/launcher'
-$tabs = ([xml](Get-Content "$project/MainWindow.xaml" -Raw)).SelectNodes("//*[local-name()='TabItem']/@Header").Value
+$tabs = ([xml](Get-Content "$project/MainWindow.axaml" -Raw)).SelectNodes("//*[local-name()='TabItem']/@Header").Value
 $version = 'v' + (([xml](Get-Content "$project/SWGBModern.csproj" -Raw)).SelectSingleNode('//Version').InnerText)
 New-Item -ItemType Directory -Force $Pictures | Out-Null
 $p = Start-Process (Resolve-Path $Exe) -PassThru

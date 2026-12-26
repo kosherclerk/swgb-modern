@@ -11,7 +11,7 @@ disassembly. When a comment explains one, keep it: nothing else records it.
 - `py -3.15 tools/test/run.py quick` takes under a minute and needs no game.
 - `py -3.15 tools/test/run.py changed` adds the game tests for the changed files;
   `run.py <name>` runs one, `run.py failed` repeats the last failures.
-- `py -3.15 tools/test/run.py all` takes about 15 minutes, with several games at once.
+- `py -3.15 tools/test/run.py all` takes about 20 minutes, with several games at once.
   Some of them take over the mouse and screen: say so before starting it, or add
   `--free` to leave those out. The hidden ones run through `tools/test/agent.cpp`.
 

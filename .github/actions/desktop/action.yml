@@ -1,0 +1,15 @@
+# Wayland and X11 without a screen, for the steps after this one.
+name: Desktop without a screen
+description: Starts Weston and Xvfb
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        sudo apt-get update -q && sudo apt-get install -yq xvfb weston libice6 libsm6 libfontconfig1 libx11-6 libxrandr2
+        Xvfb :7 -screen 0 1920x1080x24 &
+        export XDG_RUNTIME_DIR=$(mktemp -d) && chmod 700 "$XDG_RUNTIME_DIR"
+        weston --backend=headless --socket=wayland-7 --width=1920 --height=1080 > weston.txt 2>&1 &
+        for i in $(seq 40); do [ -S "$XDG_RUNTIME_DIR/wayland-7" ] && break; sleep .25; done
+        [ -S "$XDG_RUNTIME_DIR/wayland-7" ] || { cat weston.txt; exit 1; }
+        { echo "DISPLAY=:7"; echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR"; echo "WAYLAND_DISPLAY=wayland-7"; } >> "$GITHUB_ENV"

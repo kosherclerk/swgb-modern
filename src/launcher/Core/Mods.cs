@@ -73,7 +73,9 @@ public sealed class ModLibrary
         name = name.Trim();
         if (name.Length == 0) return T("Enter a name for the mod.");
         if (name.Length > 60) return T("The name is too long.");
-        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.StartsWith('.') || name.EndsWith('.')) return T("This name contains characters that aren't allowed in folder names.");
+        // the same on Linux, because the game runs under Wine
+        // the same on Linux: the game runs under Wine
+        if (name.Any(c => c < 32 || "<>:\"/\\|?*".Contains(c)) || name.StartsWith('.') || name.EndsWith('.')) return T("This name contains characters that aren't allowed in folder names.");
         var stem = name.Split('.')[0].ToUpperInvariant();
         if (stem is "CON" or "PRN" or "AUX" or "NUL" || stem.Length == 4 && (stem.StartsWith("COM") || stem.StartsWith("LPT")) && char.IsDigit(stem[3])) return T("Windows doesn't allow this name.");
         return Directory.Exists(Path.Combine(Folder, name)) ? T("A mod with this name already exists.") : null;
@@ -90,11 +92,11 @@ public sealed class ModLibrary
     {
         foreach (var f in dir.EnumerateFiles()) if (!IsLink(f)) yield return prefix + f.Name;
         foreach (var d in dir.EnumerateDirectories())
-            if (!IsLink(d)) foreach (var f in FilesUnder(d, prefix + d.Name + "\\")) yield return f;
+            if (!IsLink(d)) foreach (var f in FilesUnder(d, prefix + d.Name + Path.DirectorySeparatorChar)) yield return f;
     }
 
     private static bool LooksLikeGame(DirectoryInfo d) =>
-        GameFolders.Any(g => Directory.Exists(Path.Combine(d.FullName, g))) ||
+        GameFolders.Any(g => Directory.Exists(GamePath.Of(d.FullName, g))) ||
         d.EnumerateFiles().Any(f => f.Name.StartsWith("battlegrounds", StringComparison.OrdinalIgnoreCase) && f.Extension.Equals(".exe", StringComparison.OrdinalIgnoreCase)
                                     || f.Name.StartsWith("language", StringComparison.OrdinalIgnoreCase) && f.Extension.Equals(".dll", StringComparison.OrdinalIgnoreCase));
 
@@ -130,7 +132,7 @@ public sealed class ModLibrary
             s.Bytes += new FileInfo(full).Length;
             if (Path.GetExtension(f).ToLowerInvariant() is ".exe" or ".dll") s.Programs.Add(f);
             // only where the game reads them; EF keeps older versions in Data\old
-            if (s.TargetOf(f).Count(c => c == '\\') == 1 && GenieFiles.Problem(full) is { } p) s.Problems.Add($"{f} {p}");
+            if (s.TargetOf(f).Count(c => c == Path.DirectorySeparatorChar) == 1 && GenieFiles.Problem(full) is { } p) s.Problems.Add($"{f} {p}");
         }
         s.Runs = Has("battlegrounds_x2.exe") || Has("genie_x2.dat") ? GameVariant.ExpandingFronts
                : s.Files.Any(f => Path.GetFileName(f).ToLowerInvariant() is "genie.dat" or "graphics.drs" or "gamedata.drs" or "battlegrounds.exe") && !Has("_x1") ? GameVariant.BaseGame
@@ -142,8 +144,8 @@ public sealed class ModLibrary
     // Not part of the game: this program's files and what the player made while playing.
     private static bool Skipped(string rel)
     {
-        var top = rel.Split('\\')[0].ToLowerInvariant();
-        if (rel.Contains('\\')) return top.StartsWith("swgbmodern") || top is "crashdumps" or "savegame" or "screenshots" or "logs" or "ailog";
+        var top = rel.Split(Path.DirectorySeparatorChar)[0].ToLowerInvariant();
+        if (rel.Contains(Path.DirectorySeparatorChar)) return top.StartsWith("swgbmodern") || top is "crashdumps" or "savegame" or "screenshots" or "logs" or "ailog";
         return top.StartsWith("swgbmodern") || Installer.Copies.Any(top.EndsWith) || top == "battlegrounds_x1.exe.manifest" || top == CdMusicFile.OwnName || top is "camera.csv" || top == RecordName;
     }
 
@@ -175,8 +177,8 @@ public sealed class ModLibrary
         try
         {
             Directory.CreateDirectory(temp);
-            foreach (var d in new[] { "SaveGame", "Scenario", "Screenshots" }) Directory.CreateDirectory(Path.Combine(temp, d));
             Copy(files, temp, progress, stop);
+            foreach (var d in new[] { "SaveGame", "Scenario", "Screenshots" }) Directory.CreateDirectory(GamePath.Of(temp, d));
             var m = new Mod { Name = name, Runs = runs, Created = DateTime.Now, Dir = Path.Combine(Folder, name) };
             if (source != null) m.Sources.Add(source.Root);
             if (GameLocator.Executables(temp).All(g => g.Variant != runs)) throw new InvalidOperationException(T("The game executable this mod needs wasn't found in the game folder or in the mod."));
@@ -209,7 +211,8 @@ public sealed class ModLibrary
 
     private void CheckSpace(long bytes)
     {
-        var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Folder))!);
+        var folder = Path.GetFullPath(Folder);
+        var drive = new DriveInfo(OperatingSystem.IsWindows() ? Path.GetPathRoot(folder)! : folder);
         if (drive.AvailableFreeSpace < bytes + (500L << 20))
             throw new IOException(F($"There isn't enough free space on drive {drive.Name}. You need {bytes / 1e9:0.0} GB."));
     }
@@ -220,7 +223,7 @@ public sealed class ModLibrary
         foreach (var (from, to) in files)
         {
             stop.ThrowIfCancellationRequested();
-            var target = Path.Combine(dir, to);
+            var target = GamePath.Of(dir, to);        // "data" of the mod is "Data" of the game
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             if (File.Exists(target)) File.SetAttributes(target, FileAttributes.Normal);
             File.Copy(from, target, true);
@@ -234,9 +237,17 @@ public sealed class ModLibrary
     public void Remove(Mod m)
     {
         var dir = Path.GetFullPath(m.Dir);
-        if (Path.GetDirectoryName(dir) != Path.GetFullPath(Folder).TrimEnd('\\') || !File.Exists(Path.Combine(dir, RecordName)))
+        if (Path.GetDirectoryName(dir) != Path.TrimEndingDirectorySeparator(Path.GetFullPath(Folder)) || !File.Exists(Path.Combine(dir, RecordName)))
             throw new InvalidOperationException(T("This folder wasn't created by the mod manager."));
+        if (!OperatingSystem.IsWindows())
+        {
+            // gio belongs to GLib, which every desktop has
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("gio", ["trash", dir]) { UseShellExecute = false })!;
+            p.WaitForExit();
+            if (Directory.Exists(dir)) throw new IOException(F($"The folder couldn't be moved to the trash: {dir}"));
+            return;
+        }
         Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(dir, Microsoft.VisualBasic.FileIO.UIOption.AllDialogs,
-            Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+                Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
     }
 }

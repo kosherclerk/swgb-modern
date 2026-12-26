@@ -96,9 +96,9 @@ The first time you open EF or its Configurator, it shows "Preparing game files..
 
 EF asks a list of its own whether a unit may attack another one. The check in the game (`0x41C530`) jumps to EF's code at `0x7B2170`, and that reads the list from `Data\ground-to-air.txt` the first time it is needed (`0x7B21B0`, flag at `0x7B1800`). Reading the file overwrites the register that holds the class of the attacking unit, so the first answer after the start of the program can be wrong.
 
-In a single player game nobody notices. In a network game, the question is asked outside the simulation too, at different moments on each PC. In five test matches, the two PCs never loaded the list at the same game time. So the wrong answer can reach the simulation on one PC only. For example, a predator attacks a worker on one PC and ignores it on the other, and the players lose sync.
+In a single player game nobody notices. In a network game, the question is asked outside the simulation too, at different moments on each PC. In five test matches, the two PCs never loaded the list at the same game time. So the wrong answer can reach the simulation on one PC only. For example, a predator attacks a worker on one PC and ignores it on the other. From then on, the two worlds are different and the game goes out of sync.
 
-SWGB Modern keeps the register while the file is read. All players should have the mod for this: a PC without it can still get the wrong answer. `tools/test/firstattack.py` checks it.
+SWGB Modern keeps the register while the file is read. This only helps if all players have the mod, because a PC without it can still get the wrong answer. `tools/test/firstattack.py` checks it.
 
 ### Text rendering
 
@@ -133,4 +133,4 @@ SWGB Modern changes all three limits when `GameFPS=60`. With a walking unit, thi
 ### Features not included
 
 - Keydown object hotkeys, DirectWrite text, 640×640 maps, scenario editor unlocks and autosave, and EF's content and AI fixes. These either change game content or require deeper engine changes that could cause multiplayer sync problems.
-- EF's multiplayer turns. EF 1.5.5 goes down to about 34 ms (the original: 270 ms) and also changes the messages between the players, so everyone needs EF. The mod leaves that alone. For the other two games it has its own option, `FastTurns`, which goes down to 54 ms with players who don't have the mod, and to 36 ms when everyone has it.
+- EF's multiplayer turns. EF 1.5.5 goes down to about 34 ms (the original: 270 ms) and also changes the messages between the players, so everyone needs EF. SWGB Modern doesn't change that. For Clone Campaigns and the base game, it has [an option of its own](HowItWorks.md#multiplayer), `FastTurns`.

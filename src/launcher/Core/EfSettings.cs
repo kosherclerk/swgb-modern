@@ -29,10 +29,10 @@ public sealed class EfSettings
     private readonly string _dir, _key;
     public EfSettings(string gameDir, string key = DefaultKey) { _dir = gameDir; _key = key; }
 
-    private int? Get(string name) { using var k = Registry.CurrentUser.OpenSubKey(_key); return k?.GetValue(name) as int?; }
+    private int? Get(string name) { if (!OperatingSystem.IsWindows()) return Wine.ReadNumber(_key, name); using var k = Registry.CurrentUser.OpenSubKey(_key); return k?.GetValue(name) as int?; }
 
-    private string Marker => Path.Combine(_dir, "Data", "palette");
-    private bool FilesBroken => File.Exists(Marker) && Made.Any(f => !(new FileInfo(Path.Combine(_dir, "Data", f)) is { Exists: true, Length: > 0 }));
+    private string Marker => GamePath.Of(_dir, "Data", "palette");
+    private bool FilesBroken => File.Exists(Marker) && Made.Any(f => !(new FileInfo(GamePath.Of(_dir, "Data", f)) is { Exists: true, Length: > 0 }));
 
     /// <summary>EF sets the size of the picture itself, as it does unless told otherwise: this mod's resolution isn't used and the zoom only goes closer.</summary>
     public bool OwnResolution => Get(Patch) is not 0;
@@ -74,6 +74,7 @@ public sealed class EfSettings
     public void Write(Dictionary<string, int?> values)
     {
         if (values.Count == 0) return;
+        if (!OperatingSystem.IsWindows()) { Wine.WriteNumbers(_key, values); return; }
         using var k = Registry.CurrentUser.CreateSubKey(_key);
         foreach (var (n, v) in values)
             if (v is { } x) k.SetValue(n, x, RegistryValueKind.DWord); else k.DeleteValue(n, false);

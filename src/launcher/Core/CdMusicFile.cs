@@ -71,7 +71,7 @@ public static class CdMusicFile
 
     public static byte[]? FixedIn(string gameDir)
     {
-        var file = Path.Combine(gameDir, Name);
+        var file = GamePath.Of(gameDir, Name);
         return File.Exists(file) ? Fixed(File.ReadAllBytes(file)) : null;
     }
 }
