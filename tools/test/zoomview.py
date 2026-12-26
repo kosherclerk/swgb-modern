@@ -53,6 +53,13 @@ def differing(a, b):
     return sum(1 for x, y in zip(p, q) if (x ^ y) & 0xFFFFFF)
 
 
+def no_label(p):
+    """without the "Zoom 75%" at the top right: it fades by the clock, not at the same moment in both games"""
+    d = bytearray(p.data)
+    for y in range(int(45 * K)): d[(y * SW + SW - int(200 * K)) * 4:(y + 1) * SW * 4] = bytes(int(200 * K) * 4)
+    p.data = bytes(d); return p
+
+
 def few(n, a): return n < len(a.data) / 4 / 2000
 
 
@@ -61,7 +68,7 @@ def run(like=None, **more):
     with Session(exe=exe, Zoom__Enabled=1, Enhancements__HDText=hd, **more) as s:
         out = []
         for name in steps(s):
-            out.append((name, grab(0, 0, SW, int(828 * K))))
+            p = grab(0, 0, SW, int(828 * K)); out.append((name, no_label(p) if name == 'zoomed out' else p))
             if like and len(out) == 1 and not few(differing(like, out[0][1]), like): return None
         if 'map view: ok' not in s.log(): sys.exit('FAIL  the map view was not found')
         if not s.alive(): sys.exit('FAIL  the game closed')

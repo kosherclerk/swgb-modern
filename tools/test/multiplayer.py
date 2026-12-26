@@ -179,10 +179,11 @@ class Match:
         for p in self.both: p('n.often()')
         self.before = [p('n.state()')['bad_turn'] for p in self.both]      # anything, until there is a difference
 
-    def play(self, seconds, also=None):
-        """both players choose units and send them somewhere"""
+    def play(self, seconds, also=None, least=0):
+        """both players choose units and send them somewhere. least: up to a minute longer, until so many turns
+        were compared: a match starts with long turns, and slower PCs and Wine stay there longer"""
         random.seed(1); end = time.time() + seconds; n = 0; self.turns = {}; self.wrong = []
-        while time.time() < end:
+        while time.time() < end or len(self.turns) < least and time.time() < end + 60:
             for i, p in enumerate(self.both):
                 p.send('(move(%s), _button(2), move(%s), _button(4), move(%s), _button(8), _button(16))' % (spot(500, 250), spot(3300, 1450), spot(random.randint(300, 3500), random.randint(150, 1500))))
             for p in self.both: p.answer()
@@ -278,7 +279,7 @@ def crowd(players, computers, seconds=30, least=12, **match):
         m.large(); m.start(computers)
         for i in range(players):
             check('player %d knows who plays' % (i + 1), '%d people, %d computer players' % (players, computers) in m.log(i), m.log(i)[-600:])
-        m.play(seconds); m.same(least)
+        m.play(seconds, least=least); m.same(least)
         t = time.time(); a = [p("(n.state()['turn'], s.used(), n.u(n.u(n.u(n.at) + 0x420) + 0x10))") for p in m.both]; m.play(10)
         b = [p("(n.state()['turn'], s.used(), n.u(n.u(n.u(n.at) + 0x420) + 0x10))") for p in m.both]; t = time.time() - t
         print('  %.0f ms per turn, pace %.2f, processor time of each game: %s %%' % (1000 * t / (b[0][0] - a[0][0]), (b[0][2] - a[0][2]) / 1000 / t, ' '.join('%.0f' % (100 * (y[1] - x[1]) / t) for x, y in zip(a, b))), flush=True)
