@@ -212,6 +212,7 @@ def play(tests, n, own=False):
             name, c = tests.pop(0)
         env = dict(os.environ, SWGB_BESIDE='1', SWGB_EF_HELD='1')
         if n: env.update(SWGB_BACKGROUND='1', SWGBM_AWAY=str(-4000 - 4000 * n))
+        else: env.pop('SWGB_BACKGROUND', None); env.pop('SWGBM_AWAY', None)       # multiplayer.py sets them, and is imported below
         if own: env.update(SWGB_NET=str(n - WORKERS))
         if top: env.update(SWGB_GAME=os.path.join(top, 'EF' if (name, c) in eftests else 'Game'))
         with Room(c): t = time.time(); r = subprocess.run(c, capture_output=True, text=True, errors='replace', env=env)
