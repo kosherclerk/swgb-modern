@@ -149,10 +149,7 @@ if __name__ == '__main__':
     kept = json.load(open(RESULTS)) if os.path.exists(RESULTS) else {}
     if 'ef' in names: gamelib.EfRegistry.set({}); os.environ['SWGB_EF_HELD'] = '1'
     try:
-        with open(os.path.join(M.HOME, 'lock'), 'w') as door:
-            while True:
-                try: msvcrt.locking(door.fileno(), msvcrt.LK_NBLCK, 1); break
-                except OSError: time.sleep(1)
+        with M.Door():                                         # no other match beside it, it would change the times
             for i in (1, 2): gamelib.copies(os.path.join(M.HOME, str(i)), 'ef' in names)
             with Lan():
                 for line in lines:

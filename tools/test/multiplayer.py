@@ -21,7 +21,8 @@ from peer import Peer
 ALL = dict(Enhancements__HDText=1, Enhancements__SmoothFog=1, Zoom__Enabled=1, Fixes__GameFPS=120, Fixes__AutoSaveMinutes='0.1')
 FEW = {'Fixes__GameFPS': 0, 'Display__Renderer': 'software', 'Display__GameWidth': 1024, 'Display__GameHeight': 768, 'Fixes__FastNetworkCheck': 0,
        'Fixes__PauseOnFocusLoss': 0, 'Display__LockCursor': 0}
-HOME = os.path.join(gamelib.ROOT, 'build', 'net') if gamelib.WINE else os.path.join(gamelib.ROOT, '..', '_test_net')
+TOP = os.path.join(gamelib.ROOT, 'build', 'net') if gamelib.WINE else os.path.join(gamelib.ROOT, '..', '_test_net')
+HOME = os.path.join(TOP, os.environ.get('SWGB_NET', ''))                 # run.py plays several matches at once, each in a folder of its own
 DLLS = next((os.path.abspath(a[7:]) for a in sys.argv if a.startswith('--dlls=')), None)
 bad = []
 
@@ -34,6 +35,27 @@ def check(what, ok, more=''):
 def spot(x, y):
     """a place on a 3840x2160 screen, as arguments for the game's own process"""
     return '%d * SW // 3840, %d * SH // 2160' % (x, y)
+
+
+class Door:
+    """DirectPlay finds a game through one port of the PC. So one match at a time may look for its
+    players: from the main menu until the battle has begun. After that nobody can join it any more,
+    and the next one may start. Whoever has the door can take it again: `with Door()` keeps others out."""
+    file, times = None, 0
+
+    def __enter__(self):
+        if not Door.times:
+            os.makedirs(TOP, exist_ok=True); f = open(os.path.join(TOP, 'lock'), 'w')
+            while True:
+                try: msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1); break
+                except OSError: time.sleep(.3)
+            Door.file = f
+        Door.times += 1
+        return self
+
+    def __exit__(self, *exc):
+        Door.times -= 1
+        if not Door.times: Door.file.close(); Door.file = None
 
 
 class Lan:
@@ -59,11 +81,13 @@ class Lan:
         except FileNotFoundError: return None
 
     def __enter__(self):
+        if os.environ.get('SWGB_NET'): return               # run.py does it for all matches
         self.restore()
         with open(self.KEPT, 'w') as f: json.dump([(g, n, self.read(g, n)) for g in self.GAMES for n in self.NAMES], f)
         for g in self.GAMES: self.write(g, self.NAMES[0], ('Local (LAN) TCP/IP Connection', winreg.REG_SZ))
 
-    def __exit__(self, *exc): self.restore()
+    def __exit__(self, *exc):
+        if not os.environ.get('SWGB_NET'): self.restore()
 
     def restore(self):
         if not os.path.exists(self.KEPT): return
@@ -77,9 +101,9 @@ class Match:
     def __init__(self, a={}, b={}, exe=('battlegrounds_x1.exe',) * 2, folder='Game', line=None, more=()):
         env = {'SWGBM_LINE': line} if line else {}
         # with a saved network game there is one more button in the menu
-        for f in glob.glob(os.path.join(HOME, '[1-8]', folder, 'SaveGame', 'Multi', '*.ms1')): os.remove(f)
+        for f in glob.glob(os.path.join(HOME, '[1-8]', folder, 'SaveGame', 'Multi', '*.ms?')): os.remove(f)
         self.both = tuple(Peer(os.path.join(HOME, str(i + 1), folder), i, exe=exe[min(i, 1)], env=env, dlls=DLLS, **s) for i, s in enumerate((a, b, *more)))
-        self.a, self.b = self.both[:2]
+        self.a, self.b = self.both[:2]; self.door = None
 
     def __enter__(self):
         try:
@@ -89,10 +113,18 @@ class Match:
 
     def __exit__(self, *exc):
         for p in self.both: p.__exit__()
+        self.found()
+
+    def look_for(self):
+        """nobody else may until found()"""
+        if not self.door: self.door = Door().__enter__()
+
+    def found(self):
+        if self.door: self.door.__exit__(); self.door = None
 
     def room(self):
         """from the main menu into the same room"""
-        a = self.a
+        a = self.a; self.look_for()
         for p in self.both:
             p("n.wait('Main Menu', 10)"); p('s.menu(292, 413)')
             if p("n.wait('Main Menu / PlayerName Dialog', 1)"): p("(s.menu(422, 299), text('TEST'), s.menu(324, 353), n.wait('Main Menu', 3), s.menu(292, 413))")
@@ -105,7 +137,7 @@ class Match:
 
     def restore(self):
         """the same with the saved network game, which both must have"""
-        a = self.a
+        a = self.a; self.look_for()
         for p in self.both: p("n.wait('Main Menu', 10)"); p('s.menu(292, 413)')
         time.sleep(1.5); a('s.menu(682, 451)')
         if not a("n.wait('Load Multiplayer Saved Game Screen', 5)"): raise RuntimeError('no saved network game: ' + a('n.screen()'))
@@ -143,6 +175,7 @@ class Match:
         a('s.menu(118, 568)')
         for p in self.both:
             if not p("n.wait('Game Screen', 40)"): raise RuntimeError('the battle did not start: ' + p('n.screen()'))
+        self.found()
         for p in self.both: p('n.often()')
         self.before = [p('n.state()')['bad_turn'] for p in self.both]      # anything, until there is a difference
 
@@ -265,14 +298,14 @@ def line():
         m.room(); m.start(); m.play(45); m.same(8)
 
 
-def saved():
+def saved(folder='Game', **match):
     """one player saves, which saves on both PCs; both leave, restore that game and play on"""
-    with Match(ALL) as m:
+    with Match(ALL, folder=folder, **match) as m:
         m.room(); m.start(); m.play(8); m.same(2)
         m.a('key(0x79)'); time.sleep(1); m.a('click(%s)' % spot(1936, 980))
         check('Save Game', m.a("n.wait('Multiplayer Save Game Screen', 5)"), m.a('n.screen()')); time.sleep(.5)
         m.a("(text('NETZ'), time.sleep(.3), click(int(.222 * SW), int(.948 * SH)))"); at = m.a('n.state()')['time']; time.sleep(2)
-        check('saved on both PCs', len(glob.glob(os.path.join(HOME, '[12]', 'Game', 'SaveGame', 'Multi', 'netz.ms1'))) == 2)
+        check('saved on both PCs', len(glob.glob(os.path.join(HOME, '[12]', folder, 'SaveGame', 'Multi', 'netz.ms?'))) == 2)
         m.play(5); m.same(1)
         check('both players are back in the main menu', leave(m.a) and leave(m.b))
         m.restore(); m.begin(); now = [p('n.state()')['time'] for p in m.both]
@@ -378,7 +411,7 @@ def leave(p):
     while time.time() < end:
         now, before = p('n.screen()'), last; last = now
         if now == 'Main Menu': return True
-        do = {'Game Screen': 'key(0x79)', 'Game Screen / Menu Dialog': "s.pause_menu('quit')", 'Game Screen / QuitGameDialog': 'click(%s)' % spot(1731, 1137),
+        do = {'Game Screen': 'key(0x79)', 'Game Screen / Menu Dialog': 'click(%s)' % spot(1936, 836), 'Game Screen / QuitGameDialog': 'click(%s)' % spot(1731, 1137),
               'Achievements Screen': 's.menu(709, 515)'}.get(now)
         if now == before == 'Game Screen / Menu Dialog': do = 'click(%s)' % spot(1936, 906)      # after a won battle the menu is shorter
         if do: p(do)
@@ -396,7 +429,9 @@ def again():
             m.a('key(0x79)' if n == 1 else '(Agent.away(True), time.sleep(.5), Agent.away(False))')
             time.sleep(1); at = m.b('n.state()')['turn']; time.sleep(4)
             check('the menu of one player does not stop the battle' + (', opened by switching away' if n == 2 else ''), m.a('n.screen()') == 'Game Screen / Menu Dialog' and m.b('n.state()')['turn'] > at + 2, (m.a('n.screen()'), at))
-            check('both players are back in the main menu', leave(m.a) and leave(m.b))
+            left = leave(m.a)
+            if n == 1: time.sleep(4); check('the winner is not said to wait', 'the battle is over at turn' in m.log(1) and 'waiting for' not in m.log(1), m.log(1)[-600:])
+            check('both players are back in the main menu', left and leave(m.b))
             check('the end is in the log', m.log(0).count('network game: over at turn') == n, [l for l in m.log(0).splitlines() if 'network game' in l])
         check('nobody waited for a player who had left', 'waiting for' not in m.log(1), [l for l in m.log(1).splitlines() if 'network game' in l])
         m.a('s.campaign()'); time.sleep(9)
@@ -409,18 +444,13 @@ SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versi
 if __name__ == '__main__':
     chosen = [a for a in sys.argv[1:] if a in SCENARIOS] or [n for n in SCENARIOS if n != 'ef' and not (gamelib.WINE and n == 'versions')]
     gamelib.Agent.build()                                      # once, not by both players
-    # DirectPlay has one door per PC: one match at a time
     os.makedirs(HOME, exist_ok=True)
-    with open(os.path.join(HOME, 'lock'), 'w') as door:
-        while True:
-            try: msvcrt.locking(door.fileno(), msvcrt.LK_NBLCK, 1); break
-            except OSError: time.sleep(1)
-        for i in range(1, 1 + max({'eight': 8, 'four': 4}.get(n, 2) for n in chosen)): gamelib.copies(os.path.join(HOME, str(i)), 'ef' in chosen)
-        with Lan():
-            for name in chosen:
-                t = time.time(); print(name, flush=True)
-                try: SCENARIOS[name]()
-                except RuntimeError as e: check(name, False, e)
-                print('  %.0f s' % (time.time() - t), flush=True)
+    for i in range(1, 1 + max({'eight': 8, 'four': 4}.get(n, 2) for n in chosen)): gamelib.copies(os.path.join(HOME, str(i)), 'ef' in chosen)
+    with Lan():
+        for name in chosen:
+            t = time.time(); print(name, flush=True)
+            try: SCENARIOS[name]()
+            except RuntimeError as e: check(name, False, e)
+            print('  %.0f s' % (time.time() - t), flush=True)
     print('\n'.join(bad) if bad else 'ok')
     sys.exit(1 if bad else 0)

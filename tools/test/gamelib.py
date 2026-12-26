@@ -623,8 +623,10 @@ class Session:
 
     def campaign(self, objectives=False):
         """Episode I, Boss Nass, mission 1: always the same map. objectives: leave that window open"""
-        self.player()
-        self.menu(600, 113); self.screen('Campaign Game Screen')
+        for n in range(3):                                      # a click right after a menu appeared can be lost
+            if n != 1: self.player()
+            self.menu(600, 113)
+            if self.screen('Campaign Game Screen'): break
         self.menu(271, 123); self.screen('Game Mission Dialog')
         self.menu(112, 140); self.screen('Game Mission Dialog / Scenario Difficulty Dialog')
         self.menu(318, 481)

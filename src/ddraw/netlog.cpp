@@ -252,6 +252,9 @@ void Watch(const uint8_t* game, bool battlefield) {
         if (told) LOG("network game: went on after %u ms", waited);
         longest = std::max(longest, waited);
         turn = t; since = now; told = false;
+    } else if (world[0x29] == 1 && !told) {                         // won or lost: no more turns (0x61E884 returns this), and the player looks around or leaves
+        LOG("network game: the battle is over at turn %u", t);
+        told = true;
     } else if (waited > 3000 && !told && !world[0x28] && People(net) > 1) {
         LOG("network game: waiting for the other players at turn %u", t);
         told = true;
