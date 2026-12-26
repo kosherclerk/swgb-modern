@@ -583,6 +583,11 @@ class Session:
     def alive(self):
         return self.p.poll() is None and 'CRASH' not in self.log()
 
+    def used(self):
+        """processor time of the game so far, in seconds"""
+        t = [C.c_ulonglong() for _ in range(4)]
+        kernel.GetProcessTimes(C.c_void_p(int(self.p._handle)), *map(C.byref, t)); return (t[2].value + t[3].value) / 1e7
+
     # positions: menu = the 800x600 screens, game = pixels of the running game
     def menu(self, x, y):
         s = min(SW / 800, SH / 600)

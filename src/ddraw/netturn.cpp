@@ -173,7 +173,8 @@ void Look(const uint8_t* net, const uint8_t* speed) {
     }
     if (!m.seen && Reached(net, turn)) {
         m.seen = now; m.late.push_back((float)(now - m.begun));
-        if (!m.lost && turn > 20 && now > m.start + m.length + 200 && At<uint8_t>(net, 0x1DD0)) { m.lost = true; SendTwice(); }
+        // from when it did begin: in the original's turns, which are not timed here, start can be up to a turn early
+        if (!m.lost && turn > 20 && now > m.begun + m.length + 200 && At<uint8_t>(net, 0x1DD0)) { m.lost = true; SendTwice(); }
     }
     if (m.seen && !m.early && Reached(net, turn + 1)) m.early = now;
     if (m.late.size() > 40) m.late.erase(m.late.begin());
