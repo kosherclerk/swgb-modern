@@ -26,7 +26,7 @@
 // Every PC must also draw the same random numbers. The generator (rand() of the engine's own C
 // library, one 32-bit value for the whole program) is shared by the simulation and everything
 // else, so who drew in each step is kept too: a hook notes the caller and the value before it.
-//   object +10h number   +14h type (+10h its number, 16 bits)   +48h x, y, z
+//   object +10h number   +14h type (+18h its number, 16 bits)   +48h x, y, z
 #include "netlog.h"
 #include "hook.h"
 #include "../common/common.h"
@@ -174,7 +174,7 @@ void LogMemory(const uint8_t* world) {
     EachUnit(world, [&](int p, const uint8_t* u) {
         if (left-- <= 0) return;
         const uint8_t* type = At<const uint8_t*>(u, 0x14);
-        snprintf(s, sizeof(s), "%d/%u/%d:%08x,%08x", p, At<uint32_t>(u, 0x10), type ? At<int16_t>(type, 0x10) : -1, At<uint32_t>(u, 0x48), At<uint32_t>(u, 0x4C));
+        snprintf(s, sizeof(s), "%d/%u/%d:%08x,%08x", p, At<uint32_t>(u, 0x10), type ? At<int16_t>(type, 0x18) : -1, At<uint32_t>(u, 0x48), At<uint32_t>(u, 0x4C));
         add("units, player/number/type:x,y", s);
     });
     add("units, player/number/type:x,y", "");

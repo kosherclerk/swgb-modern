@@ -847,6 +847,27 @@ void ApplyEngine(const ExeLayout& L) {
     ApplyScreenSize(L);
 }
 
+// EF's program asks a list of its own whether a unit may attack another one (0x41C593
+// jumps to 0x7B2170). It reads the list from Data\ground-to-air.txt when it is first
+// needed, and that overwrites ecx, which still holds the kind of the attacker (used at
+// 0x41C5E3). So the first answer after the start of the program depended on what closing
+// the file left in ecx, and was often a wrong "no". The program asks outside the
+// simulation too, at other moments on each PC. In a network game the wrong answer could so
+// reach the simulation of one PC only: an animal attacked there and not here, and the
+// players lost sync. ecx is kept here, so the first answer is right too.
+void ApplyFirstAttack() {
+    const uintptr_t at = 0x7B2170, load = 0x7B21B0;
+    static const uint8_t code[] = {0x52, 0xA1, 0x00, 0x18, 0x7B, 0x00, 0x83, 0xF8, 0x01, 0x74, 0x05, 0xE8, 0x30, 0x00, 0x00, 0x00, 0x5A};
+    Cave c;
+    c.u8(0x51);                                // push ecx
+    c.call(load);
+    c.u8(0x59);                                // pop ecx
+    c.u8(0xC3);                                // ret
+    const uintptr_t stub = PatchCheck(at, code, sizeof(code)) ? c.Place() : 0;
+    const bool ok = stub && PatchJump(at + 11, (void*)stub, 5, true);
+    LOG("Expanding Fronts, first attack of a game: %s", ok ? "ok" : "not recognised");
+}
+
 // Expanding Fronts is the Clone Campaigns program; efpatch.dll changes it in memory
 // after this DLL is loaded. EF keeps its frame rate and everything else it changes.
 // It never touches the sprite blitter, so smooth fog works. Its "Resolution patch"
@@ -857,6 +878,7 @@ void ApplyExpandingFronts(const ExeLayout& L) {
     RegGetValueW(HKEY_CURRENT_USER, L"Software\\LucasArts Entertainment Company LLC\\Star Wars Galactic Battlegrounds: Expanding Fronts\\Configurator",
                  L"Resolution Patch Enabled", RRF_RT_REG_DWORD, nullptr, &own, &size);
     LOG("engine patches for Expanding Fronts, screen size: %s", own ? "EF's own" : "this mod's");
+    ApplyFirstAttack();
     WatchScreens(L);
     ApplyMapView(L);
     ApplyAutoSave(L);
