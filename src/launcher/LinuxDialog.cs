@@ -41,7 +41,7 @@ public sealed class LinuxDialog : LauncherDialog
     private readonly bool _starting;
     private readonly TextBlock _state = Line("", "Accent", 14);
     private readonly ProgressBar _bar = new() { IsIndeterminate = true, Height = 14, Margin = new Thickness(0, 8, 0, 0), IsVisible = false };
-    private readonly TextBlock _how = Line("", "Muted", 12), _byHand = Line("", "Muted", 12);
+    private readonly TextBlock _how = Line("", "Muted", 12), _byHand = Line("", "Muted", 12), _updates = Line("", "Muted", 12);
     private readonly SelectableTextBlock _line = new() { FontFamily = new FontFamily("Consolas,DejaVu Sans Mono,Liberation Mono,monospace"), TextWrapping = TextWrapping.Wrap, Width = 470, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
     private readonly StackPanel _command = new() { Orientation = Avalonia.Layout.Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
     private readonly CheckBox _play;
@@ -77,7 +77,7 @@ public sealed class LinuxDialog : LauncherDialog
         _command.Children.Add(_line); _command.Children.Add(copy);
         _show = Button("", () => { _open = !_open; Refill(); });
         _show.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left; _show.Margin = new Thickness(0, 10, 0, 0);
-        p.Children.Add(_how); p.Children.Add(_show); p.Children.Add(_byHand); p.Children.Add(_command);
+        p.Children.Add(_how); p.Children.Add(_show); p.Children.Add(_byHand); p.Children.Add(_command); p.Children.Add(_updates);
         _state.IsVisible = false;
         p.Children.Add(_state); p.Children.Add(_bar);
 
@@ -124,6 +124,8 @@ public sealed class LinuxDialog : LauncherDialog
         _command.IsVisible = _line.Text != "" && (_open || !_go.IsVisible);
         _byHand.Text = T("The button does this for you. To do it yourself, enter it in a terminal. Then click \"Check again\":");
         _byHand.IsVisible = _command.IsVisible && _go.IsVisible;
+        _updates.Text = T("This command also updates the rest of your system.") + (_go.IsVisible ? " " + T("The button doesn't.") : "");
+        _updates.IsVisible = _command.IsVisible && command != null && _now.System.Manager == Packages.Pacman;
         _again.IsVisible = command != null || MissesWine || blocked || _command.IsVisible;
         _skip.Content = !MissesWine && _starting ? T("Play without it") : MissesWine || _now.NoDirectPlay ? T("Not now") : T("Close");
         _go.IsEnabled = _again.IsEnabled = !_busy;

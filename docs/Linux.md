@@ -24,6 +24,8 @@ If you already have Wine, the launcher uses it. It runs a quick test to see whet
 | openSUSE | `sudo zypper install wine` | `sudo zypper install winetricks cabextract` |
 | Bazzite, Fedora Silverblue and Kinoite | `rpm-ostree install wine`, then restart | `rpm-ostree install winetricks`, then restart |
 
+On Arch and the systems based on it, the command also updates the rest of your system. Arch recommends this, because installing a new package on an old system can cause problems. The button in the launcher only installs what is missing.
+
 On Debian, your user often doesn't have permission to use `sudo`. In that case, enter `su -` first, and then enter the commands without `sudo`.
 
 If your distribution isn't in this list, look up in its documentation how to install Wine and winetricks.

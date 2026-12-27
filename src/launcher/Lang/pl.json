@@ -461,6 +461,8 @@
  "The packages couldn't be installed. To see the reason, enter the command in a terminal or open \"wine setup.log\" in the logs folder.": "Nie udało się zainstalować pakietów. Wpisz polecenie w terminalu, aby zobaczyć przyczynę. Znajdziesz ją też w pliku „wine setup.log” w folderze dzienników.",
  "DirectPlay couldn't be installed. Check your internet connection and try again. You can find details in \"wine setup.log\" in the logs folder.": "Nie udało się zainstalować DirectPlay. Sprawdź połączenie z internetem i spróbuj ponownie. Więcej informacji zawiera plik „wine setup.log” w folderze dzienników.",
  "The button installs it with the package manager of {0}. Your system asks for your password.": "Przycisk instaluje to za pomocą menedżera pakietów {0}. System zapyta o hasło.",
+ "This command also updates the rest of your system.": "To polecenie aktualizuje też resztę systemu.",
+ "The button doesn't.": "Przycisk tego nie robi.",
  "Show the command": "Pokaż polecenie",
  "Hide the command": "Ukryj polecenie",
  "The button does this for you. To do it yourself, enter it in a terminal. Then click \"Check again\":": "Przycisk robi to za ciebie. Jeśli wolisz zrobić to samodzielnie, wpisz to w terminalu. Potem kliknij „Sprawdź ponownie”:",
