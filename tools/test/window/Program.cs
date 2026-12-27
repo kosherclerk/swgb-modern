@@ -48,6 +48,7 @@ public static class WindowTest
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args[0] == "distro") return DistroTest.Run(args[1..]);
         _to = Path.GetFullPath(args[0]); Directory.CreateDirectory(_to);
         var root = Path.Combine(Path.GetTempPath(), "swgbm-window-" + Guid.NewGuid().ToString("N")[..8]);
         var game = args.Length > 1 && args[1] != "-" ? Path.GetFullPath(args[1]) : Path.Combine(root, "Game");

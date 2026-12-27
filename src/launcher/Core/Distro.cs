@@ -16,7 +16,8 @@ public sealed record Distro(string Name, Packages Manager, bool Needs32 = false,
         var d = From(Read("/etc/os-release") ?? Read("/usr/lib/os-release") ?? "", File.Exists("/run/ostree-booted"));
         if (d.Manager != Packages.Apt) return d;
         // Debian 13 and Ubuntu 24.04 build Wine without the 32-bit part, later ones with it. Their package says which it is.
-        return d with { Needs32 = Recommends32(Ask("wine64")), NoWinetricks = Ask("winetricks") == "" };
+        var wine = Ask("wine64");         // empty: the lists of packages were never loaded, so they say nothing about winetricks either
+        return d with { Needs32 = Recommends32(wine), NoWinetricks = wine != "" && Ask("winetricks") == "" };
     }
 
     /// <summary>osRelease: the text of /etc/os-release. image: the system is changed as a whole (Silverblue, Bazzite).</summary>

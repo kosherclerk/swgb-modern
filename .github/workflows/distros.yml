@@ -1,0 +1,98 @@
+# The Linux setup in clean systems: the commands the launcher shows, its install button, and DirectPlay for
+# network games. The game itself is not here, so this says nothing about how it runs.
+name: Linux distributions
+on:
+  push:
+    paths: [src/launcher/Core/Distro.cs, src/launcher/Core/LinuxSetup.cs, src/launcher/Core/Wine.cs, tools/test/distro.sh, tools/test/dplay.c, tools/test/window/DistroTest.cs, .github/workflows/distros.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: distros-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tool:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      AVALONIA_TELEMETRY_OPTOUT: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      - run: |
+          dotnet publish tools/test/window -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -o tool
+          sudo apt-get update -q && sudo apt-get install -yq gcc-mingw-w64-i686
+          i686-w64-mingw32-gcc -O1 -Wall -o tool/dplay.exe tools/test/dplay.c -lole32 -luuid -static
+          tar -cf tool.tar tool
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tool
+          path: tool.tar
+          if-no-files-found: error
+          retention-days: 3
+
+  system:
+    needs: tool
+    strategy:
+      fail-fast: false
+      # winetricks takes DirectPlay from a small archive. The first system fetches it, the others get it from the cache.
+      max-parallel: 6
+      matrix:
+        image:
+          - 'debian:13'
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps: &steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tool
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: downloads
+          key: winetricks-directx9
+      - name: Room for the large images
+        if: contains(matrix.image, '/bazzite') || contains(matrix.image, 'silverblue')
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/hostedtoolcache /opt/ghc /usr/local/.ghcup
+      - run: |
+          mkdir -p downloads; tar -xf tool.tar; chmod +x tool/window
+          set -o pipefail; tools/test/distro.sh '${{ matrix.image }}' tool downloads | tee result.txt
+      - if: always()
+        run: '{ echo "### ${{ matrix.image }}"; echo "~~~"; cat result.txt; echo "~~~"; } >> "$GITHUB_STEP_SUMMARY"'
+
+  others:
+    needs: [tool, system]
+    if: ${{ !cancelled() && needs.tool.result == 'success' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        image:
+          - 'debian:12'
+          - 'debian:testing'
+          - 'ubuntu:22.04'
+          - 'ubuntu:24.04'
+          - 'ubuntu:26.04'
+          - 'ubuntu:26.10'
+          - 'linuxmintd/mint22-amd64'
+          - 'archlinux:latest'
+          - 'manjarolinux/base'
+          - 'cachyos/cachyos'
+          - 'fedora:43'
+          - 'fedora:44'
+          - 'opensuse/leap:15.6'
+          - 'opensuse/leap:16.0'
+          - 'opensuse/tumbleweed'
+          - 'quay.io/fedora/fedora-silverblue:44'
+          - 'ghcr.io/ublue-os/bazzite:stable'
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps: *steps

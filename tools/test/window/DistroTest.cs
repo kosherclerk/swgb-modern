@@ -1,0 +1,38 @@
+// The launcher's own Linux setup, one step at a time and without its window. tools/test/distro.sh calls it in
+// clean systems. Never used on a player's PC: "install" really installs packages.
+using System.Diagnostics;
+using SWGBModern.Core;
+
+public static class DistroTest
+{
+    public static int Run(string[] args)
+    {
+        var system = Distro.This();
+        switch (args[0])
+        {
+            case "info": Console.WriteLine($"{system.Name}|{system.Manager}|{system.Needs32}|{system.NoWinetricks}"); return 0;
+            // the lines for a terminal: Wine without and with the 32-bit package, winetricks
+            case "wine": Console.WriteLine((system with { Needs32 = args[1] == "32" }).Command(true, false)); return 0;
+            case "winetricks": Console.WriteLine(system.Command(false, true)); return 0;
+            // the button in the window
+            case "install":
+                if (args.Length > 1) system = system with { Needs32 = true };
+                if (system.Script(LinuxSetup.NeedsWine || args.Length > 1, !LinuxSetup.HasWinetricks) is not { } script) { Console.WriteLine("nothing to install"); return 3; }
+                Console.WriteLine(script);
+                try { return LinuxSetup.Install(script).Result ? 0 : 1; } catch (AggregateException e) { Console.WriteLine(e.InnerException!.Message); return 1; }
+            case "works": var works = !LinuxSetup.NeedsWine && LinuxSetup.Works(); Console.WriteLine($"{Wine.VersionText()}, 32-bit programs: {works}"); return works ? 0 : 1;
+            case "directplay":
+                try { LinuxSetup.InstallDirectPlay(default).Wait(); } catch (AggregateException e) { Console.WriteLine(e.InnerException!.Message); return 1; }
+                return LinuxSetup.NeedsDirectPlay ? 1 : 0;
+            // a Windows program, started as the game is
+            case "run":
+                var log = Path.Combine(LauncherLog.Home, "run.log");
+                using (var p = Process.Start(Wine.Command(log, Wine.Program!, [Wine.PathOf(args[1])], false))!)
+                {
+                    if (!p.WaitForExit(TimeSpan.FromMinutes(2))) { p.Kill(true); Console.WriteLine("did not end"); }
+                    Console.Write(File.ReadAllText(log)); return p.HasExited ? p.ExitCode : 9;
+                }
+            default: return 2;
+        }
+    }
+}
