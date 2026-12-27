@@ -4,7 +4,8 @@ Two hidden copies play each other on this PC (multiplayer.py), so one clock sees
   turn     ms per turn of the engine; the longest ones are the hitches that players see
   speed    game time per second, without the factor of the speed setting: must stay that of the original game
   start    s until the turns are within a quarter of their later length
-  sent     packets and bytes per second of one PC
+  sent     packets and bytes per second of one PC, with 28 bytes for each packet, or 40 in a TCP connection
+           (Expanding Fronts sends its turns with one; Windows' own confirmations for that are not counted)
   lost     clicks after which no unit moved: mostly because they stood there already (-v clicks again)
 usage: netbench.py [game ...] [line ...] [--seconds=20] [--dlls=folder with another build]
   games: ef (without this mod) ef+mod mod fast original fast+original     lines: lan dsl far bad wifi burst     without names: ef and fast on all lines
@@ -131,7 +132,7 @@ def measure(name, line, seconds):
                 if GAMES[name][i] is not PLAIN: print('\n'.join('   %d ' % (i + 1) + l for l in m.log(i).splitlines() if re.search('network game: (turns of .*x|waiting|went|lost messages|after|player)', l)), flush=True)
         per = [sum(l[k] - f[k] for f, l in zip(first, last)) / 2 / took for k in range(4)]
         return dict(order=statistics.median(own), clicked=[round(v) for v in own], order95=percentile(own, 95), other=statistics.median(other), clicks=len(own), lost=len(lost), why=sorted(set(lost)), speed=(time1[1] - time0[1]) / 1000 / (time1[0] - time0[0]) / factor, turn=usual, turn95=percentile(turn, 95),
-                    longest=max(turn), start=start, packets=per[0] + per[2], bytes=per[1] + per[3], length=speed[0] * speed[1], buf=speed[0], gran=speed[1], wait=speed[2],
+                    longest=max(turn), start=start, packets=per[0] + per[2], bytes=per[1] + 28 * per[0] + per[3] + 40 * per[2], length=speed[0] * speed[1], buf=speed[0], gran=speed[1], wait=speed[2],
                     compared=len(m.turns), wrong=m.wrong[:3])
 
 

@@ -11,6 +11,7 @@ inline double Milliseconds() {
 namespace NetLost {
     void Look(const uint8_t* net);                                 // called often while a network game runs
     void Ask(const uint8_t* net, int player);                      // for the next message of a player who is late
+    bool Shares(int player);                                       // has this mod, and confirms messages with the next turn
     // ms until the farthest player confirms a message; 0: not known yet. at: of 100 messages the one at this place, the fastest first
     double Trip(int at);
     void Forget();                                                 // the game is over

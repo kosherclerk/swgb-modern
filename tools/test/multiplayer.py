@@ -102,7 +102,7 @@ class Match:
         env = {'SWGBM_LINE': line} if line else {}
         # with a saved network game there is one more button in the menu
         for f in glob.glob(os.path.join(HOME, '[1-8]', folder, 'SaveGame', 'Multi', '*.ms?')): os.remove(f)
-        self.both = tuple(Peer(os.path.join(HOME, str(i + 1), folder), i, exe=exe[min(i, 1)], env=env, dlls=DLLS, **s) for i, s in enumerate((a, b, *more)))
+        self.both = tuple(Peer(os.path.join(HOME, str(i + 1), folder), i, exe=exe[min(i, 1)], env=env, **{'dlls': DLLS, **s}) for i, s in enumerate((a, b, *more)))
         self.a, self.b = self.both[:2]; self.door = None
 
     def __enter__(self):
@@ -406,10 +406,14 @@ def fast(line=None, all_=False):
     with Match(dict(ALL, Fixes__FastTurns=1), other, line=line) as m:
         m.room(); m.start(); time.sleep(8)
         start = turns(m.b, 4); m.play(30); m.same(8 if line else 15); later = turns(m.b, 6); speed = pace(m.a, 6)
+        count = "(struct.unpack_from('<i', Agent.memory, 324)[0], n.state()['turn'])"
+        a = m.b(count); time.sleep(5); b = m.b(count); each = (b[0] - a[0]) / (b[1] - a[1])
         print('  %.0f ms per turn after 8 s, later %.0f ms, pace %.2f;' % (start, later, speed), re.findall(r'turns of (\d+) ms \(', m.log(0)))
         check('short turns', (start < 100 and later < (55 if all_ else 80)) if not line else later < 700, (start, later))
         check('the pace of the original', (.95 if line else 1.05) < speed < 1.16, speed)
         check('knows who has the mod', ('player 2 has this mod' in m.log(0)) == (other is FEW), m.log(0)[-900:])
+        # a turn message, a check of the world now and then, and nothing to confirm them: 2.5 with that
+        if all_: check('%.1f packets per turn, confirmations come with the turns' % each, each < 1.7 and all('confirms messages with the next turn' in m.log(i) for i in (0, 1)), m.log(0)[-900:])
         sent, again = resent(m.log(0))
         if line: check('lost messages are sent again on a bad line', sent and again, m.log(0)[-900:])
         else: check('nobody waited', 'waiting for' not in m.log(0), m.log(0)[-900:]); check('few messages are sent again in a local network: %d of %d' % (again, sent), sent and again < sent * .2, m.log(0)[-900:])

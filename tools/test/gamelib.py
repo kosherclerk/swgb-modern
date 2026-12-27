@@ -103,7 +103,7 @@ class Agent:
         if all(os.path.exists(o) and os.path.getmtime(o) > os.path.getmtime(s) for s, o in zip(src, out)): return
         llvm = os.environ.get('LLVM_MINGW') or glob.glob(os.path.expandvars(r'%LOCALAPPDATA%\Microsoft\WinGet\Packages\MartinStorsjo.LLVM-MinGW*\llvm-mingw-*'))[0]
         os.makedirs(cls.DIR, exist_ok=True)
-        for s, o, more in zip(src, out, (['-shared', '-luser32', '-ldxguid', '-luuid'], ['-municode'])):
+        for s, o, more in zip(src, out, (['-shared', '-luser32', '-ldxguid', '-luuid', '-lws2_32'], ['-municode'])):
             subprocess.run([os.path.join(llvm, 'bin', 'i686-w64-mingw32-clang++.exe'), '-O1', '-std=c++23', '-static', '-s', s, '-o', o, *more], check=True)
 
     def __init__(self, exe):

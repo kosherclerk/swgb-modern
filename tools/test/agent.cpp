@@ -424,8 +424,23 @@ static DWORD WINAPI Line(void*) {
         LeaveCriticalSection(&g_line);
     }
 }
+// SWGBM_PACKETS=<folder>: what is sent goes to a file there, <process>.bin, for netpackets.py
+static HANDLE g_record;
+static void Record(const char* b, int len, const sockaddr* a, bool lost, uint32_t how = 0) {
+    static const double f = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return 1000.0 / q.QuadPart; }();
+    struct { double at; uint32_t port, size; char data[112]; } r = {};
+    LARGE_INTEGER q; QueryPerformanceCounter(&q);
+    r.at = q.QuadPart * f; r.size = len;
+    if (a && a->sa_family == AF_INET) r.port = __builtin_bswap16(((const sockaddr_in*)a)->sin_port);
+    r.port |= how;                                                       // 0x20000: in a stream, 0x40000: with WSASendTo
+    if (lost) r.port |= 0x10000;
+    memcpy(r.data, b, len < 112 ? len : 112);
+    DWORD n; WriteFile(g_record, &r, sizeof(r), &n, nullptr);
+}
+static void RecordStream(const char* b, int len, uint32_t how = 0x20000) { Record(b, len, nullptr, false, how); }
 static decltype(&send) oSend;
 static int WSAAPI hSend(SOCKET s, const char* b, int len, int f) {
+    if (g_record) RecordStream(b, len);
     if (g) { InterlockedIncrement(&g->streamed); InterlockedExchangeAdd(&g->streamedBytes, len); }
     return oSend(s, b, len, f);
 }
@@ -434,15 +449,16 @@ static int WSAAPI hSendTo(SOCKET s, const char* b, int len, int f, const sockadd
     if (!a || a->sa_family != AF_INET || n < (int)sizeof(sockaddr_in)) return oSendTo(s, b, len, f, a, n);
     sockaddr_in here = *(const sockaddr_in*)a;
     here.sin_addr.s_addr = 0x0100007F;
+    if (g_record && !g_delay) Record(b, len, a, false);
     // the search for games uses sockets that are closed right afterwards: too short for a delay
     if (!g_delay || here.sin_port == __builtin_bswap16(47624)) return oSendTo(s, b, len, f, (sockaddr*)&here, sizeof(here));
     static unsigned random = 12345;
     EnterCriticalSection(&g_line);
     random = random * 1103515245 + 12345;
     static DWORD deaf = GetTickCount();
-    const bool lost = (int)(GetTickCount() - deaf) < 0;
-    if (!lost && (int)((random >> 16) % 100) < g_loss) deaf = GetTickCount() + g_burst;
-    else if (!lost) {
+    bool lost = (int)(GetTickCount() - deaf) < 0;
+    if (!lost && (int)((random >> 16) % 100) < g_loss) { deaf = GetTickCount() + g_burst; lost = true; }
+    if (!lost) {
         auto p = (Packet*)HeapAlloc(GetProcessHeap(), 0, sizeof(Packet) + len);
         p->s = s; p->to = here; p->due = GetTickCount() + g_delay + (random >> 8) % (g_delay / 2 + 1); p->size = len; p->flags = f;
         memcpy(p->data, b, len);
@@ -450,8 +466,91 @@ static int WSAAPI hSendTo(SOCKET s, const char* b, int len, int f, const sockadd
         while (*end) end = &(*end)->next;
         p->next = nullptr; *end = p;
     }
+    if (g_record) Record(b, len, a, lost);
     LeaveCriticalSection(&g_line);
     return len;
+}
+
+// The same line for connections: DirectPlay's guaranteed messages, which Expanding Fronts uses for its
+// turns. What the game connects to is a door of ours, and two threads carry the data on, late. Nothing
+// is lost for good there: Windows sends it again after about two round trips, and what follows waits for it.
+struct Pump { SOCKET from, to; };
+static DWORD WINAPI Carry(void* p) {
+    const Pump w = *(Pump*)p; delete (Pump*)p;
+    struct Chunk { Chunk* next; DWORD due; int size; char data[1]; } *first = nullptr, **end = &first;
+    unsigned random = 54321 + (unsigned)w.from; DWORD last = GetTickCount(), deaf = last; bool open = true;
+    char* b = new char[65536];
+    while (open || first) {
+        fd_set set; FD_ZERO(&set); FD_SET(w.from, &set); timeval t = {0, 2000};
+        if (!open) Sleep(2);
+        else if (select(0, &set, nullptr, nullptr, &t) > 0) {
+            const int n = recv(w.from, b, 65536, 0);
+            if (n <= 0) open = false;
+            else {
+                auto c = (Chunk*)HeapAlloc(GetProcessHeap(), 0, sizeof(Chunk) + n);
+                const DWORD now = GetTickCount();
+                random = random * 1103515245 + 12345;
+                DWORD due = now + g_delay + (random >> 8) % (g_delay / 2 + 1);
+                bool lost = (int)(now - deaf) < 0;
+                if (!lost && (int)((random >> 16) % 100) < g_loss) { deaf = now + g_burst; lost = true; }
+                if (lost) due += 5 * g_delay;
+                if ((int)(due - last) < 0) due = last;
+                last = c->due = due; c->size = n; c->next = nullptr; memcpy(c->data, b, n);
+                *end = c; end = &c->next;
+            }
+        }
+        while (first && (int)(GetTickCount() - first->due) >= 0) {
+            Chunk* c = first; first = c->next; if (!first) end = &first;
+            for (int at = 0, n; at < c->size && (n = oSend(w.to, c->data + at, c->size - at, 0)) > 0;) at += n;
+            HeapFree(GetProcessHeap(), 0, c);
+        }
+    }
+    shutdown(w.to, SD_SEND);
+    delete[] b;
+    return 0;
+}
+struct Door { SOCKET door; sockaddr_in to; };
+static decltype(&connect) oConnect;
+static DWORD WINAPI Through(void* p) {
+    const Door d = *(Door*)p; delete (Door*)p;
+    SOCKET a = accept(d.door, nullptr, nullptr), b = socket(AF_INET, SOCK_STREAM, 0);
+    closesocket(d.door);
+    BOOL on = TRUE;
+    setsockopt(a, IPPROTO_TCP, TCP_NODELAY, (char*)&on, sizeof(on)); setsockopt(b, IPPROTO_TCP, TCP_NODELAY, (char*)&on, sizeof(on));
+    if (a == INVALID_SOCKET || oConnect(b, (sockaddr*)&d.to, sizeof(d.to))) { closesocket(a); closesocket(b); return 0; }
+    HANDLE t[] = {CreateThread(nullptr, 0, Carry, new Pump{a, b}, 0, nullptr), CreateThread(nullptr, 0, Carry, new Pump{b, a}, 0, nullptr)};
+    WaitForMultipleObjects(2, t, TRUE, INFINITE);
+    closesocket(a); closesocket(b);
+    return 0;
+}
+static int WSAAPI hConnect(SOCKET s, const sockaddr* a, int n) {
+    int type = 0, size = sizeof(type);
+    getsockopt(s, SOL_SOCKET, SO_TYPE, (char*)&type, &size);
+    if (!g_delay || type != SOCK_STREAM || !a || a->sa_family != AF_INET || n < (int)sizeof(sockaddr_in)) return oConnect(s, a, n);
+    auto d = new Door{socket(AF_INET, SOCK_STREAM, 0), *(const sockaddr_in*)a};
+    sockaddr_in here = {}; int length = sizeof(here);
+    here.sin_family = AF_INET; here.sin_addr.s_addr = 0x0100007F;
+    oBind(d->door, (sockaddr*)&here, sizeof(here)); listen(d->door, 1);
+    getsockname(d->door, (sockaddr*)&here, &length);
+    CreateThread(nullptr, 0, Through, d, 0, nullptr);
+    return oConnect(s, (sockaddr*)&here, sizeof(here));
+}
+
+static decltype(&WSASend) oWSASend;
+static int WSAAPI hWSASend(SOCKET s, WSABUF* b, DWORD n, DWORD* sent, DWORD f, WSAOVERLAPPED* o, LPWSAOVERLAPPED_COMPLETION_ROUTINE done) {
+    int len = 0; char all[112];
+    for (DWORD i = 0; i < n; i++) { if (len < 112) memcpy(all + len, b[i].buf, b[i].len < (ULONG)(112 - len) ? b[i].len : 112 - len); len += b[i].len; }
+    if (g) { InterlockedIncrement(&g->streamed); InterlockedExchangeAdd(&g->streamedBytes, len); }
+    if (g_record) RecordStream(all, len);
+    return oWSASend(s, b, n, sent, f, o, done);
+}
+static decltype(&WSASendTo) oWSASendTo;
+static int WSAAPI hWSASendTo(SOCKET s, WSABUF* b, DWORD n, DWORD* sent, DWORD f, const sockaddr* a, int size, WSAOVERLAPPED* o, LPWSAOVERLAPPED_COMPLETION_ROUTINE done) {
+    int len = 0; char all[112];
+    for (DWORD i = 0; i < n; i++) { if (len < 112) memcpy(all + len, b[i].buf, b[i].len < (ULONG)(112 - len) ? b[i].len : 112 - len); len += b[i].len; }
+    if (g) { InterlockedIncrement(&g->packets); InterlockedExchangeAdd(&g->bytes, len); }
+    if (g_record) RecordStream(all, len, 0x40000);
+    return oWSASendTo(s, b, n, sent, f, a, size, o, done);
 }
 
 BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID) {
@@ -464,6 +563,15 @@ BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID) {
         InitializeCriticalSection(&g_line);
         CreateThread(nullptr, 0, Line, nullptr, 0, nullptr);
     }
+    wchar_t folder[MAX_PATH], file[MAX_PATH + 20];
+    if (GetEnvironmentVariableW(L"SWGBM_PACKETS", folder, MAX_PATH)) {
+        wsprintfW(file, L"%s\\%u.bin", folder, GetCurrentProcessId());
+        g_record = CreateFileW(file, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, 0, nullptr);
+        if (g_record == INVALID_HANDLE_VALUE) g_record = nullptr;
+    }
+    if (g_delay && !(oConnect = Detour("connect", &hConnect, "ws2_32.dll"))) return FALSE;
+    // DirectPlay's guaranteed messages; not every system has them in the same place
+    oWSASend = Detour("WSASend", &hWSASend, "ws2_32.dll"); oWSASendTo = Detour("WSASendTo", &hWSASendTo, "ws2_32.dll");
     if (!(oBind = Detour("bind", &hBind, "ws2_32.dll")) || !(oSendTo = Detour("sendto", &hSendTo, "ws2_32.dll")) || !(oSend = Detour("send", &hSend, "ws2_32.dll"))) return FALSE;
     if (GetEnvironmentVariableW(L"SWGBM_FIRST_START", nullptr, 0)) FirstStart();
     if (GetEnvironmentVariableW(L"SWGBM_AGENT", nullptr, 0)) return TRUE;

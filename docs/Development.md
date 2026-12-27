@@ -90,6 +90,8 @@ py -3.15 tools/test/netbench.py original fast lan # only these
 - the game speed and the slow start of a match
 - how much data is sent
 
+To see every packet, set `SWGBM_PACKETS` to an empty folder before you start a match. `netpackets.py <folder>` then lists what each game sent, by kind of message.
+
 ### Fuzzing
 
 ```bash

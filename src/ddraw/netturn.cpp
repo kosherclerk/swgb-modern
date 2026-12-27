@@ -156,8 +156,12 @@ void Look(const uint8_t* net, const uint8_t* speed) {
         if (m.seen) m.late.push_back((float)(m.seen - now));
     }
     if (!m.seen && Reached(net, turn)) { m.seen = now; m.late.push_back((float)(now - m.begun)); }
-    if (!m.seen && now > m.begun + m.length + 10)                  // from when it did begin: start can be up to a turn early
-        for (int i = 1; i <= 8; i++) if (!m.mod[i] && Missing(net, i, turn)) NetLost::Ask(net, i);      // the others send it again themselves
+    // From when it did begin: start can be up to a turn early. Who has this mod may have sent it again already;
+    // 2.1.0 and older do that only sometimes.
+    if (!m.seen && now > m.begun + m.length + 10) {
+        const double usual = std::min(NetLost::Trip(50) / 2, 30.0);
+        for (int i = 1; i <= 8; i++) if (Missing(net, i, turn) && (!NetLost::Shares(i) || now > m.begun + m.length + 10 + usual)) NetLost::Ask(net, i);
+    }
     if (m.seen && !m.early && Reached(net, turn + 1)) m.early = now;
     if (m.late.size() > 40) m.late.erase(m.late.begin());
 }

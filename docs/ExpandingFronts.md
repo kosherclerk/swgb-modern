@@ -96,6 +96,8 @@ The first time you open EF or its Configurator, it shows "Preparing game files..
 
 Expanding Fronts makes its turns so short that the game needs a new step about every 11 ms. After each picture, the mod normally lets the game wait for the screen, which takes 17 ms at 60 Hz. In network games that made the turns twice as long as they should be and slowed the match down by almost a fifth, for all players. Now the game doesn't wait in a network game of Expanding Fronts.
 
+Expanding Fronts sends its turns through a TCP connection, where Windows repeats what gets lost. Next to it, small packets without a connection confirm what arrived. The mod doesn't change either of them.
+
 ### Why network games lost sync
 
 EF asks a list of its own whether a unit may attack another one. The check in the game (`0x41C530`) jumps to EF's code at `0x7B2170`, and that reads the list from `Data\ground-to-air.txt` the first time it is needed (`0x7B21B0`, flag at `0x7B1800`). Reading the file overwrites the register that holds the class of the attacking unit, so the first answer after the start of the program can be wrong.
