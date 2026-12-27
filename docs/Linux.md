@@ -28,6 +28,8 @@ If your user may not use `sudo`, which is common on Debian, enter `su -` first. 
 
 On other distributions, install the packages for Wine and winetricks as your distribution recommends.
 
+**Bazzite, Silverblue and Kinoite:** packages added this way can hold up system updates. [Bazzite's documentation](https://docs.bazzite.gg/Installing_and_Managing_Software/rpm-ostree/) explains this and how to remove them again. The [Steam version](#steam-version) of the game doesn't need them.
+
 **SteamOS (Steam Deck):** the launcher can't install Wine there, because the system is read-only and loses extra packages with each update. The [Steam version](#steam-version) of the game doesn't need it.
 
 **Wine as a Flatpak** doesn't work with the launcher.
