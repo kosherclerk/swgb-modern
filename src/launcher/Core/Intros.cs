@@ -18,7 +18,7 @@ public static class Intros
     public const string FfmpegUrl = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip";
     public static readonly string[] Names = { "xlogo1", "xintro" };
 
-    public static string ToolsDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SWGBModern", "tools");
+    public static string ToolsDir => Path.Combine(LauncherLog.Own(Environment.SpecialFolder.LocalApplicationData), "tools");
     // Linux: the one from the package manager
     public static string FfmpegExe => OperatingSystem.IsWindows() ? Path.Combine(ToolsDir, "ffmpeg", "ffmpeg.exe") : Wine.Find("ffmpeg") ?? "";
     public static bool HaveFfmpeg => File.Exists(FfmpegExe);

@@ -15,7 +15,7 @@ public static class Wine
     private const string Overrides = "ddraw,dsound=n,b;mscoree,mshtml=;winemenubuilder.exe=";
 
     public static string Prefix => Environment.GetEnvironmentVariable("WINEPREFIX") is { Length: > 0 } own ? own
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SWGBModern", "wine");
+        : Path.Combine(LauncherLog.Own(Environment.SpecialFolder.LocalApplicationData), "wine");
 
     /// <summary>The wine program, or null if there is none.</summary>
     public static string? Program => Chosen ?? Find("wine");

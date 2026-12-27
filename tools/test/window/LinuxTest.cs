@@ -28,6 +28,12 @@ public static class LinuxTest
             Environment.SetEnvironmentVariable("WINE", fake); Environment.SetEnvironmentVariable("WINEPREFIX", P("prefix"));
             LauncherLog.Home = LauncherLog.Folder = P("settings");
 
+            // a new user, who has neither ~/.local/share nor ~/.config yet
+            var names = new[] { "HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "WINEPREFIX" }; var kept = names.Select(Environment.GetEnvironmentVariable).ToArray();
+            Directory.CreateDirectory(P("new user")); foreach (var n in names) Environment.SetEnvironmentVariable(n, n == "HOME" ? P("new user") : null);
+            check("folders of a new user", Wine.Prefix == P("new user", ".local", "share", "SWGBModern", "wine") && Intros.ToolsDir == P("new user", ".local", "share", "SWGBModern", "tools") && LauncherLog.Own(Environment.SpecialFolder.ApplicationData) == P("new user", ".config", "SWGBModern"));
+            for (int i = 0; i < names.Length; i++) Environment.SetEnvironmentVariable(names[i], kept[i]);
+
             // names in another spelling than the launcher's
             foreach (var f in new[] { "Battlegrounds_X1.exe", "DDRAW.DLL" }) File.WriteAllText(P("Game", f), "player's");
             check("a file in another spelling is found", GamePath.Of(P("Game"), "data") == P("Game", "DATA") && GamePath.Of(P("Game"), "Data", "new.drs") == P("Game", "DATA", "new.drs"));

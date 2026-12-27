@@ -42,7 +42,7 @@ public sealed class ModLibrary
     public ModLibrary(string? folder) { Folder = string.IsNullOrWhiteSpace(folder) ? DefaultFolder : folder; }
 
     public static string DefaultFolder => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SWGBModern", "Mods");
+        LauncherLog.Own(Environment.SpecialFolder.LocalApplicationData), "Mods");
 
     public List<Mod> All()
     {
