@@ -41,6 +41,9 @@ for scale in (2, 1.5):
     with Session(exe=exe, ef={'Resolution Patch Enabled': 0} if 'x2' in exe else None, Display__GameWidth=w, Display__GameHeight=h) as s:
         move(SW // 2, 20)
         if scale == 2: compare('main menu', SW % 800 == 0 and SH % 600 == 0)
+        if h < 600:                                                    # the game would take 800x600 instead
+            print('left out: a battle at exactly twice the size, which this screen is too small for (%dx%d)' % (w, h), flush=True)
+            continue
         s.campaign(); key(0x79); time.sleep(1.5)                       # F10: the game menu
         compare('battle at %dx%d' % (w, h), scale == 2)
         check(s.alive(), 'the game runs')
