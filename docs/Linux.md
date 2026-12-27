@@ -22,6 +22,8 @@ If you have Wine already, the launcher uses it. It tries out whether your Wine c
 | openSUSE | `sudo zypper install wine`, and see [below](#the-32-bit-part) | `sudo zypper install winetricks cabextract` |
 | Bazzite, Fedora Silverblue and Kinoite | `rpm-ostree install wine`, then restart | `rpm-ostree install winetricks`, then restart |
 
+If your user may not use `sudo`, which is common on Debian, enter `su -` first. Then enter the commands without `sudo`.
+
 On other distributions, install the packages for Wine and winetricks as your distribution recommends.
 
 **SteamOS (Steam Deck):** the launcher can't install Wine there, because the system is read-only and loses extra packages with each update. The [Steam version](#steam-version) of the game doesn't need it.
@@ -46,7 +48,7 @@ The launcher finds out which one your distribution needs and shows the right com
 
 Network games need Microsoft's DirectPlay. The launcher installs it with `winetricks` from your distribution. Winetricks gets the file (about 110 MB) from an archive, because Microsoft no longer offers it, and checks that it is the original.
 
-On Debian, winetricks is in the part of the package sources called `contrib`, which is off by default. [Debian's documentation](https://wiki.debian.org/SourcesList) explains how to turn it on.
+On Debian, winetricks is in the part of the package sources called `contrib`, which is off by default. To turn it on, open `/etc/apt/sources.list` as administrator and write `contrib` behind `main` in each line that starts with `deb`. If that file is empty, open `/etc/apt/sources.list.d/debian.sources` and do the same in the lines that start with `Components:`. Then enter `sudo apt update`.
 
 Without DirectPlay, you can still play alone. You can add it later with *Set up...* on the Play tab.
 

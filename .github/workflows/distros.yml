@@ -39,11 +39,12 @@ jobs:
     needs: tool
     strategy:
       fail-fast: false
-      # winetricks takes DirectPlay from a small archive. The first system fetches it, the others get it from the cache.
+      # winetricks takes DirectPlay from a small archive. The first systems fetch it, the others get it from the cache.
       max-parallel: 6
       matrix:
         image:
           - 'debian:13'
+          - 'archlinux:latest'
     name: ${{ matrix.image }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -69,7 +70,6 @@ jobs:
 
   others:
     needs: [tool, system]
-    if: ${{ !cancelled() && needs.tool.result == 'success' }}
     strategy:
       fail-fast: false
       max-parallel: 8
@@ -82,7 +82,6 @@ jobs:
           - 'ubuntu:26.04'
           - 'ubuntu:26.10'
           - 'linuxmintd/mint22-amd64'
-          - 'archlinux:latest'
           - 'manjarolinux/base'
           - 'cachyos/cachyos'
           - 'fedora:43'

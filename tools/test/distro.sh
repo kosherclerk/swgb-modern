@@ -21,6 +21,7 @@ new() {
     for n in sudo pkexec; do [ -e /usr/bin/$n ] && mv /usr/bin/$n /usr/bin/$n.old; printf "#!/bin/sh\nexec \"\$@\"\n" > /usr/bin/$n; chmod 755 /usr/bin/$n; done
     # what an installed system has, and these small images leave out
     if [ -d /etc/apt ]; then apt-get update -q; fi
+    if command -v pacman; then pacman -Sy; fi
     if [ -f /etc/zypp/zypp.conf ]; then sed -i "s/^ *solver.onlyRequires *=.*/solver.onlyRequires = false/" /etc/zypp/zypp.conf; fi' > "$out" 2>&1 || tail "$out"
   docker cp -q "$cache/." "$id-$1:/home/player/.cache/winetricks/"
   root "$1" chown -R 4321:4321 /home/player

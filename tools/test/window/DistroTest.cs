@@ -20,7 +20,9 @@ public static class DistroTest
                 if (system.Script(LinuxSetup.NeedsWine || args.Length > 1, !LinuxSetup.HasWinetricks) is not { } script) { Console.WriteLine("nothing to install"); return 3; }
                 Console.WriteLine(script);
                 try { return LinuxSetup.Install(script).Result ? 0 : 1; } catch (AggregateException e) { Console.WriteLine(e.InnerException!.Message); return 1; }
-            case "works": var works = !LinuxSetup.NeedsWine && LinuxSetup.Works(); Console.WriteLine($"{Wine.VersionText()}, 32-bit programs: {works}"); return works ? 0 : 1;
+            case "works": var works = !LinuxSetup.NeedsWine && LinuxSetup.Works(); Console.WriteLine($"{Wine.VersionText()}, 32-bit programs: {works}");
+                if (!works && !LinuxSetup.NeedsWine) Why();
+                return works ? 0 : 1;
             case "directplay":
                 try { LinuxSetup.InstallDirectPlay(default).Wait(); } catch (AggregateException e) { Console.WriteLine(e.InnerException!.Message); return 1; }
                 return LinuxSetup.NeedsDirectPlay ? 1 : 0;
@@ -33,6 +35,19 @@ public static class DistroTest
                     Console.Write(File.ReadAllText(log)); return p.HasExited ? p.ExitCode : 9;
                 }
             default: return 2;
+        }
+    }
+
+    /// <summary>After a failed check: the same with other ways to start it, and what Wine says.</summary>
+    private static void Why()
+    {
+        var log = Path.Combine(LauncherLog.Home, "why.log");
+        foreach (var a in new string[][] { ["wineboot", "--init"], [@"C:\windows\syswow64\cmd.exe", "/c", "exit 42"], [@"C:\windows\syswow64\cmd.exe", "/c", "exit", "42"], ["cmd", "/c", "exit", "42"], [@"C:\windows\syswow64\cmd.exe", "/c", "ver"] })
+        {
+            using var p = Process.Start(Wine.Command(log, Wine.Program!, a, false))!;
+            if (!p.WaitForExit(TimeSpan.FromMinutes(1))) p.Kill(true);
+            Console.WriteLine($"      {string.Join(" | ", a)}: code {(p.HasExited ? p.ExitCode : -1)}");
+            foreach (var line in File.ReadLines(log).Where(l => l.Trim() != "").Take(8)) Console.WriteLine("        " + line);
         }
     }
 }
