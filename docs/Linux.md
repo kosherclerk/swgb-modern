@@ -21,7 +21,7 @@ If you have Wine already, the launcher uses it. It tries out whether your Wine c
 | Arch Linux, Manjaro, EndeavourOS, CachyOS | `sudo pacman -Syu wine` | `sudo pacman -Syu winetricks` |
 | Fedora | `sudo dnf install wine` | `sudo dnf install winetricks` |
 | Debian, Ubuntu, Linux Mint, Pop!_OS, Zorin OS | `sudo apt install wine`, and see [below](#the-32-bit-part) | `sudo apt install winetricks cabextract` |
-| openSUSE | `sudo zypper install wine`, and see [below](#the-32-bit-part) | `sudo zypper install winetricks cabextract` |
+| openSUSE | `sudo zypper install wine` | `sudo zypper install winetricks cabextract` |
 | Bazzite, Fedora Silverblue and Kinoite | `rpm-ostree install wine`, then restart | `rpm-ostree install winetricks`, then restart |
 
 If your user may not use `sudo`, which is common on Debian, enter `su -` first. Then enter the commands without `sudo`.
@@ -36,15 +36,13 @@ On other distributions, install the packages for Wine and winetricks as your dis
 
 ### The 32-bit part
 
-The game is a 32-bit program. In many distributions, the normal 64-bit Wine can run it: Arch, Fedora 43 and newer, Ubuntu 26.04, and Debian after version 13. You don't need anything else there.
+The game is a 32-bit program. In many distributions, the normal 64-bit Wine can run it: Arch, Fedora 43 and newer, openSUSE Leap 16.0, Ubuntu 26.04, and Debian after version 13. openSUSE Tumbleweed brings what is needed along. You don't need anything else there.
 
 Debian 12 and 13, and Ubuntu 22.04 and 24.04 build their 64-bit Wine without that part. It is in a package of its own:
 
 ```
 sudo dpkg --add-architecture i386 && sudo apt update && sudo apt install wine wine32:i386
 ```
-
-On openSUSE, that package is `wine-32bit`. You only need it if the launcher says that your Wine can't run 32-bit programs.
 
 The launcher finds out which one your distribution needs and shows the right command.
 
@@ -86,6 +84,7 @@ They need FFmpeg from your distribution. The package is called `ffmpeg` nearly e
 
 - The game with Wine 11 on one PC, on Wayland and X11, with Expanding Fronts too.
 - Network games with two copies on that PC, not between two PCs.
-- **Not yet tested:** installing with the launcher, older versions of Wine, and other distributions.
+- Installing Wine and DirectPlay, with the button and with the commands, and then a network connection between two small test programs. This was done in clean systems without a screen: Debian 12, 13 and testing, Ubuntu 22.04 to 26.10, Arch, Manjaro, CachyOS, Fedora 43 and 44, openSUSE Leap 16.0 and Tumbleweed, and with the commands on Silverblue 44.
+- **Not yet tested:** the game itself with a Wine older than version 11, the password window of each desktop, and distributions that are not in this list.
 
 [How it works](HowItWorks.md#linux) has the technical details.

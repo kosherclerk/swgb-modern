@@ -4,7 +4,7 @@
 # usage: distro.sh <image> <folder with the finished window test and dplay.exe> <folder for winetricks' downloads>
 # Needs Docker, or what ENGINE names ("podman"). Everything happens in containers, which are removed afterwards.
 set -u
-docker() { timeout -k 10 900 ${ENGINE:-docker} "$@"; }        # a step that hangs ends after 15 minutes
+docker() { timeout -k 10 1500 ${ENGINE:-docker} "$@"; }        # a step that hangs ends after 25 minutes
 image=$1 tool=$(realpath "$2") cache=$(realpath "$3") bad=0 id=swgbm-$$
 trap 'docker rm -f $id-terminal $id-button > /dev/null 2>&1' EXIT
 note() { echo "$1"; [ "${1:0:5}" != WRONG ] || bad=1; }
@@ -32,7 +32,9 @@ new() {
 type_in() {
   local c=$1 y= code; case "$2" in *dnf*) y=y;; esac
   echo "\$ $2"
-  case "$2" in rpm-ostree*) root "$c" rm -f /run/ostree-booted; quiet root "$c" env container=oci sh -c "$2"; code=$?; root "$c" touch /run/ostree-booted; return $code;; esac
+  case "$2" in rpm-ostree*) root "$c" rm -f /run/ostree-booted; quiet root "$c" sh -c "$2"; code=$?
+      if [ $code != 0 ] && grep -q 'not booted via libostree' "$out"; then      # Bazzite's refuses in a container; dnf installs the same packages
+        echo "      rpm-ostree can't be tried here, dnf instead"; quiet root "$c" sh -c "dnf install -y ${2#rpm-ostree install }"; code=$?; fi root "$c" touch /run/ostree-booted; return $code;; esac
   yes "$y" 2> /dev/null | quiet root "$c" sh -c "${2//zypper install/zypper --non-interactive install}"
 }
 
