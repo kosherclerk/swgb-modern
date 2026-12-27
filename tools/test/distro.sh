@@ -34,7 +34,8 @@ type_in() {
   echo "\$ $2"
   case "$2" in rpm-ostree*) root "$c" rm -f /run/ostree-booted; quiet root "$c" sh -c "$2"; code=$?
       if [ $code != 0 ] && grep -q 'not booted via libostree' "$out"; then      # Bazzite's refuses in a container; dnf installs the same packages
-        echo "      rpm-ostree can't be tried here, dnf instead"; quiet root "$c" sh -c "dnf install -y ${2#rpm-ostree install }"; code=$?; fi root "$c" touch /run/ostree-booted; return $code;; esac
+        echo "      rpm-ostree can't be tried here, dnf instead"; quiet root "$c" sh -c "dnf install -y ${2#rpm-ostree install }"; code=$?; fi
+      root "$c" touch /run/ostree-booted; return $code;; esac
   yes "$y" 2> /dev/null | quiet root "$c" sh -c "${2//zypper install/zypper --non-interactive install}"
 }
 
