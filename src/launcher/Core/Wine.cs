@@ -90,16 +90,17 @@ public static class Wine
     }
 
     /// <summary>
-    /// Waits, ten seconds at most, until nothing runs in the prefix any more. Wine chooses between
-    /// Wayland and X11 when the first program starts there, for all that follow.
+    /// Waits until nothing runs in the prefix any more. Wine chooses between Wayland and X11 when the first
+    /// program starts there, for all that follow. False if that is not known.
     /// </summary>
-    public static void WaitUntilIdle()
+    public static bool WaitUntilIdle(int seconds = 10)
     {
-        if (Program is not { } wine) return;
+        if (Program is not { } wine) return false;
         var server = Path.Combine(Path.GetDirectoryName(File.ResolveLinkTarget(wine, true)?.FullName ?? wine)!, "wineserver");
-        if ((File.Exists(server) ? server : Find("wineserver")) is not { } found) return;
+        if ((File.Exists(server) ? server : Find("wineserver")) is not { } found) return false;
         using var p = Process.Start(Command(Path.Combine(LauncherLog.Home, "wine setup.log"), found, ["-w"], false))!;
-        if (!p.WaitForExit(TimeSpan.FromSeconds(10))) p.Kill(true);
+        if (p.WaitForExit(TimeSpan.FromSeconds(seconds))) return p.ExitCode == 0;
+        p.Kill(true); return false;
     }
 
     /// <summary>A program with Wine's settings. What it prints goes to the log file, also after the launcher has closed.</summary>

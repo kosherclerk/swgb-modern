@@ -26,18 +26,44 @@ public static class LinuxSetup
     {
         WineFails = false;
         bool made = !Wine.PrefixMade;
-        if (made) Wine.MakePrefix(stop);
-        if (Wine.Chosen != null) return true;            // the player's own decision
+        if (Wine.Chosen != null) { if (made) Wine.MakePrefix(stop); return true; }            // the player's own decision
         string version = Wine.VersionText() + " " + Wine.Program, done = Path.Combine(Wine.Prefix, "swgbmodern.txt");
         if (File.Exists(done) && File.ReadAllText(done) == version) return true;
-        bool only32 = File.Exists(Path.Combine(Wine.Prefix, "system.reg")) && File.ReadLines(Path.Combine(Wine.Prefix, "system.reg")).Take(10).Contains("#arch=win32");
-        using var p = Process.Start(Wine.Command(Path.Combine(LauncherLog.Home, "wine setup.log"), Wine.Program!, [only32 ? "cmd" : @"C:\windows\syswow64\cmd.exe", "/c", "exit 42"], Wine.Wayland))!;
-        if (!p.WaitForExit(TimeSpan.FromMinutes(1))) p.Kill(true);
-        WineFails = !p.HasExited || p.ExitCode != 42;
+        if (!(made ? InNewFolder(stop) : Runs32()))
+        {
+            // Wine doesn't add the 32-bit part to a folder made without it. So a new one, and the old one back if that is no better.
+            if (made) { PutAside(); WineFails = true; }
+            else
+            {
+                PutAside();
+                if (!InNewFolder(stop)) { Wine.WaitUntilIdle(); Directory.Delete(Wine.Prefix, true); Directory.Move(Wine.Prefix + ".old", Wine.Prefix); WineFails = true; }
+            }
+        }
         LauncherLog.Write($"a 32-bit program with {version}: {(WineFails ? "does not run" : "runs")}");
-        if (!WineFails) { File.WriteAllText(done, version); return true; }
-        if (made) PutAside();     // Wine doesn't add the 32-bit part to a folder made without it
-        return false;
+        if (!WineFails) File.WriteAllText(done, version);
+        return !WineFails;
+    }
+
+    /// <summary>With some versions, wineboot ends while the 32-bit part of the folder is still being made (seen with Debian's 10.0).</summary>
+    private static bool InNewFolder(CancellationToken stop)
+    {
+        Wine.MakePrefix(stop);
+        bool idle = Wine.WaitUntilIdle(60);
+        for (int i = 0; ; i++)
+        {
+            if (Runs32()) return true;
+            if (idle || i == 10) return false;
+            if (stop.WaitHandle.WaitOne(3000)) stop.ThrowIfCancellationRequested();
+        }
+    }
+
+    private static bool Runs32()
+    {
+        var registry = Path.Combine(Wine.Prefix, "system.reg");
+        bool only32 = File.Exists(registry) && File.ReadLines(registry).Take(10).Contains("#arch=win32");
+        using var p = Process.Start(Wine.Command(LogFile, Wine.Program!, [only32 ? "cmd" : @"C:\windows\syswow64\cmd.exe", "/c", "exit 42"], Wine.Wayland))!;
+        if (!p.WaitForExit(TimeSpan.FromMinutes(1))) p.Kill(true);
+        return p.HasExited && p.ExitCode == 42;
     }
 
     /// <summary>

@@ -9,9 +9,9 @@ public static class LinuxTest
         linux() { tr '\\' / <<< "${1#Z:}"; }
         case "$1" in
           --version) echo "wine-${FAKE_VERSION:-11.23 (Staging)}" ;;
-          wineboot) mkdir -p "$WINEPREFIX"; echo > "$WINEPREFIX/system.reg" ;;
+          wineboot) mkdir -p "$WINEPREFIX"; echo > "$WINEPREFIX/system.reg"; [ -z "$FAKE_64" ] || echo > "$WINEPREFIX/only64"; [ -z "$FAKE_LATE" ] || echo > "$WINEPREFIX/late" ;;
           regedit) cp "$(linux "$3")" "$WINEPREFIX/given.reg" ;;
-          *cmd.exe) [ -z "$FAKE_64" ] && exit 42; exit 53 ;;
+          *cmd.exe) [ -f "$WINEPREFIX/late" ] && rm "$WINEPREFIX/late" && exit 53; [ -z "$FAKE_64" ] && [ ! -f "$WINEPREFIX/only64" ] && exit 42; exit 53 ;;
           *) [ -n "$NO_WAYLAND" ] && [ -z "$DISPLAY" ] && exit 1; echo "$WINEDLLOVERRIDES in $PWD, display: ${DISPLAY-none}, xwayland: ${SWGBM_XWAYLAND-none}"; [ -n "$NO_WINDOW" ] || (sleep 1; : > "$(linux "$SWGBM_READY")") & name="Z:${1//\//\\}"; (exec -a "$name" sleep 20) & [ -n "$LEAVES" ] || wait ;;
         esac
         """;
@@ -112,6 +112,7 @@ public static class LinuxTest
             var path = Environment.GetEnvironmentVariable("PATH");
             Directory.CreateDirectory(P("tools"));
             Environment.SetEnvironmentVariable("WINE", null); Environment.SetEnvironmentVariable("PATH", P("wine11", "bin") + ":" + P("tools") + ":" + path);
+            Tool("wineserver", "exit 0");        // nothing runs any more
             Environment.SetEnvironmentVariable("FAKE_VERSION", "8.0");
             Environment.SetEnvironmentVariable("FAKE_64", "1");
             check("a Wine without its 32-bit part is noticed", !LinuxSetup.NeedsWine && !LinuxSetup.Works() && LinuxSetup.WineFails && Wine.PrefixMade);
@@ -121,7 +122,13 @@ public static class LinuxTest
             check("an old Wine that works is taken", LinuxSetup.Works() && !LinuxSetup.WineFails && Wine.PrefixMade);
             Environment.SetEnvironmentVariable("FAKE_64", "1"); check("... and tried only once", LinuxSetup.Works());
             Environment.SetEnvironmentVariable("FAKE_VERSION", null); check("... but again after an update", !LinuxSetup.Works() && Wine.PrefixMade);
-            Environment.SetEnvironmentVariable("FAKE_64", null); LinuxSetup.Works();
+            Directory.Delete(P("prefix"), true); Wine.MakePrefix();
+            Environment.SetEnvironmentVariable("FAKE_64", null);
+            check("a folder made without the 32-bit part is replaced once that is installed", File.Exists(P("prefix", "only64")) && LinuxSetup.Works() && !File.Exists(P("prefix", "only64")));
+            Directory.Delete(P("prefix"), true); File.Delete(P("tools", "wineserver"));
+            Environment.SetEnvironmentVariable("FAKE_LATE", "1");
+            check("a Wine that is still working on its folder gets time", LinuxSetup.Works() && !LinuxSetup.WineFails);
+            Environment.SetEnvironmentVariable("FAKE_LATE", null);
 
             // the package manager, with stand-ins for pkexec and winetricks: nothing is installed on this PC
             Tool("pkexec", $"echo \"$*\" > '{P("asked")}'; echo a line; exit ${{FAKE_CODE:-0}}");

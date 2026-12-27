@@ -42,6 +42,7 @@ public static class DistroTest
     private static void Why()
     {
         var log = Path.Combine(LauncherLog.Home, "why.log");
+        Environment.SetEnvironmentVariable("WINEPREFIX", Path.Combine(LauncherLog.Home, "why"));       // the launcher's own stays as it is
         foreach (var a in new string[][] { ["wineboot", "--init"], [@"C:\windows\syswow64\cmd.exe", "/c", "exit 42"], [@"C:\windows\syswow64\cmd.exe", "/c", "exit", "42"], ["cmd", "/c", "exit", "42"], [@"C:\windows\syswow64\cmd.exe", "/c", "ver"] })
         {
             using var p = Process.Start(Wine.Command(log, Wine.Program!, a, false))!;
