@@ -64,6 +64,7 @@ jobs:
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/hostedtoolcache /opt/ghc /usr/local/.ghcup
       - run: |
           mkdir -p downloads; tar -xf tool.tar; chmod +x tool/window
+          case '${{ matrix.image }}' in */bazzite*) export ENGINE=podman;; esac      # has more layers than Docker can use
           set -o pipefail; tools/test/distro.sh '${{ matrix.image }}' tool downloads | tee result.txt
       - if: always()
         run: '{ echo "### ${{ matrix.image }}"; echo "~~~"; cat result.txt; echo "~~~"; } >> "$GITHUB_STEP_SUMMARY"'

@@ -89,15 +89,24 @@ public static class Wine
         LauncherLog.Write($"wineboot ended with code {p.ExitCode}, prefix made: {PrefixMade}");
     }
 
+    /// <summary>Wine's own server program, or null. Ubuntu 26.04 has it only in a folder that is not in the PATH.</summary>
+    public static string? Server
+    {
+        get
+        {
+            if (Program is not { } wine) return null;
+            var beside = Path.GetDirectoryName(File.ResolveLinkTarget(wine, true)?.FullName ?? wine)!;
+            return new[] { Path.Combine(beside, "wineserver"), Find("wineserver"), "/usr/lib/x86_64-linux-gnu/wine/wineserver", "/usr/lib/wine/wineserver", "/usr/lib/wine/wineserver64" }.FirstOrDefault(File.Exists);
+        }
+    }
+
     /// <summary>
     /// Waits until nothing runs in the prefix any more. Wine chooses between Wayland and X11 when the first
     /// program starts there, for all that follow. False if that is not known.
     /// </summary>
     public static bool WaitUntilIdle(int seconds = 10)
     {
-        if (Program is not { } wine) return false;
-        var server = Path.Combine(Path.GetDirectoryName(File.ResolveLinkTarget(wine, true)?.FullName ?? wine)!, "wineserver");
-        if ((File.Exists(server) ? server : Find("wineserver")) is not { } found) return false;
+        if (Server is not { } found) return false;
         using var p = Process.Start(Command(Path.Combine(LauncherLog.Home, "wine setup.log"), found, ["-w"], false))!;
         if (p.WaitForExit(TimeSpan.FromSeconds(seconds))) return p.ExitCode == 0;
         p.Kill(true); return false;

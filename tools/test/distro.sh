@@ -2,8 +2,9 @@
 # Installs what the game needs in clean systems, with the launcher's own code: once with the lines it shows for
 # a terminal, once as its button does. Then starts a 32-bit program, installs DirectPlay and opens a network game.
 # usage: distro.sh <image> <folder with the finished window test and dplay.exe> <folder for winetricks' downloads>
-# Needs Docker. Everything happens in containers, which are removed afterwards.
+# Needs Docker, or what ENGINE names ("podman"). Everything happens in containers, which are removed afterwards.
 set -u
+docker() { timeout -k 10 900 ${ENGINE:-docker} "$@"; }        # a step that hangs ends after 15 minutes
 image=$1 tool=$(realpath "$2") cache=$(realpath "$3") bad=0 id=swgbm-$$
 trap 'docker rm -f $id-terminal $id-button > /dev/null 2>&1' EXIT
 note() { echo "$1"; [ "${1:0:5}" != WRONG ] || bad=1; }
@@ -23,13 +24,13 @@ new() {
     if [ -d /etc/apt ]; then apt-get update -q; fi
     if command -v pacman; then pacman -Sy; fi
     if [ -f /etc/zypp/zypp.conf ]; then sed -i "s/^ *solver.onlyRequires *=.*/solver.onlyRequires = false/" /etc/zypp/zypp.conf; fi' > "$out" 2>&1 || tail "$out"
-  docker cp -q "$cache/." "$id-$1:/home/player/.cache/winetricks/"
+  docker cp "$cache/." "$id-$1:/home/player/.cache/winetricks/" > /dev/null 2>&1
   root "$1" chown -R 4321:4321 /home/player
 }
 
-# as a player who presses Enter at each question; dnf wants a "y"
+# as a player who presses Enter at each question; dnf and zypper want a "y"
 type_in() {
-  local c=$1 y= code; case "$2" in *dnf*) y=y;; esac
+  local c=$1 y= code; case "$2" in *dnf*|*zypper*) y=y;; esac
   echo "\$ $2"
   case "$2" in rpm-ostree*) root "$c" rm -f /run/ostree-booted; quiet root "$c" sh -c "$2"; code=$?; root "$c" touch /run/ostree-booted; return $code;; esac
   yes "$y" 2> /dev/null | quiet root "$c" sh -c "$2"
@@ -80,8 +81,9 @@ button() {
 
 docker pull -q "$image" || exit 1
 work=$(mktemp -d)
-for way in terminal button; do ( out=$work/$way.out; $way; exit $bad ) > "$work/$way.txt" 2>&1 & done
-for job in $(jobs -p); do wait "$job" || bad=1; done
-cat "$work/terminal.txt"; echo; cat "$work/button.txt"
-[ -d "$cache/directx9" ] || docker cp -q "$id-terminal:/home/player/.cache/winetricks/directx9" "$cache/" 2> /dev/null
+for way in terminal button; do ( out=$work/$way.out; $way; exit $bad ) > "$work/$way.txt" 2>&1 & jobs="${jobs:-} $!"
+  tail -n +1 -F "$work/$way.txt" 2> /dev/null | sed -u "s/^/[$way] /" >&2 & done         # live, for a run that never gets to its end
+for job in $jobs; do wait "$job" || bad=1; done
+sleep 1; pkill -P $$ tail; cat "$work/terminal.txt"; echo; cat "$work/button.txt"
+[ -d "$cache/directx9" ] || docker cp "$id-terminal:/home/player/.cache/winetricks/directx9" "$cache/" > /dev/null 2>&1
 exit $bad

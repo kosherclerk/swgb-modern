@@ -57,11 +57,12 @@ public static class LinuxSetup
         }
     }
 
+    /// <summary>The program has to say itself that it is a 32-bit one: Wine 6 without its 32-bit part starts the 64-bit cmd.exe in its place.</summary>
     private static bool Runs32()
     {
         var registry = Path.Combine(Wine.Prefix, "system.reg");
         bool only32 = File.Exists(registry) && File.ReadLines(registry).Take(10).Contains("#arch=win32");
-        using var p = Process.Start(Wine.Command(LogFile, Wine.Program!, [only32 ? "cmd" : @"C:\windows\syswow64\cmd.exe", "/c", "exit 42"], Wine.Wayland))!;
+        using var p = Process.Start(Wine.Command(LogFile, Wine.Program!, [only32 ? "cmd" : @"C:\windows\syswow64\cmd.exe", "/c", "if %PROCESSOR_ARCHITECTURE%==x86 exit 42"], Wine.Wayland))!;
         if (!p.WaitForExit(TimeSpan.FromMinutes(1))) p.Kill(true);
         return p.HasExited && p.ExitCode == 42;
     }
@@ -91,6 +92,7 @@ public static class LinuxSetup
     {
         var start = Wine.Command(LogFile, Wine.Find("winetricks")!, ["-q", "directplay"], false);
         start.Environment["WINE"] = Wine.Program;
+        if (Wine.Server is { } server) start.Environment["WINESERVER"] = server;        // winetricks stops if it can't find that itself
         using var p = Process.Start(start)!;
         try { await p.WaitForExitAsync(stop); }
         catch (OperationCanceledException) { p.Kill(true); throw; }
