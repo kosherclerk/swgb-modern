@@ -11,6 +11,7 @@ public static class LinuxTest
           --version) echo "wine-${FAKE_VERSION:-11.23 (Staging)}" ;;
           wineboot) mkdir -p "$WINEPREFIX"; echo > "$WINEPREFIX/system.reg" ;;
           regedit) cp "$(linux "$3")" "$WINEPREFIX/given.reg" ;;
+          *cmd.exe) [ -z "$FAKE_64" ] && exit 42; exit 53 ;;
           *regsvr32*) echo "$3" >> "$WINEPREFIX/registered" ;;
           *) [ -n "$NO_WAYLAND" ] && [ -z "$DISPLAY" ] && exit 1; echo "$WINEDLLOVERRIDES in $PWD, display: ${DISPLAY-none}, xwayland: ${SWGBM_XWAYLAND-none}"; [ -n "$NO_WINDOW" ] || (sleep 1; : > "$(linux "$SWGBM_READY")") & name="Z:${1//\//\\}"; (exec -a "$name" sleep 20) & [ -n "$LEAVES" ] || wait ;;
         esac
@@ -101,29 +102,61 @@ public static class LinuxTest
             Wine.WriteNumbers(@"Software\Test", new Dictionary<string, int?> { ["Window Mode"] = 31, ["Old"] = null });
             check("settings go through Wine's regedit", File.ReadAllText(P("prefix", "given.reg"), Encoding.ASCII).Contains("[HKEY_CURRENT_USER\\Software\\Test]\r\n\"Window Mode\"=dword:0000001f\r\n\"Old\"=-"));
 
-            // the setup without a terminal: a Wine and DirectPlay from a server on this PC
-            Environment.SetEnvironmentVariable("WINE", null); Wine.OwnFolder = P("own wine");
-            File.WriteAllText(P("pack.sh"), $"set -e; mkdir -p '{P("pack")}/wine-1/bin'; cp '{fake}' '{P("pack")}/wine-1/bin/wine'; tar -cJf '{P("wine.tar.xz")}' -C '{P("pack")}' wine-1");
-            using (var pack = System.Diagnostics.Process.Start("bash", [P("pack.sh")])) pack.WaitForExit();
+            // a Wine of this Linux: judged by what it can do, not by its version
+            var path = Environment.GetEnvironmentVariable("PATH");
+            Environment.SetEnvironmentVariable("WINE", null); Proton.Folder = P("proton"); Environment.SetEnvironmentVariable("PATH", P("wine11", "bin") + ":" + path);
+            Environment.SetEnvironmentVariable("FAKE_VERSION", "8.0");
+            Environment.SetEnvironmentVariable("FAKE_64", "1");
+            check("a Wine without its 32-bit part is noticed", !LinuxSetup.NeedsWine && !LinuxSetup.Works() && LinuxSetup.WineFails && Wine.PrefixMade);
+            Directory.Delete(P("prefix"), true);
+            check("... and its new folder isn't kept", !LinuxSetup.Works() && !Wine.PrefixMade);
+            Environment.SetEnvironmentVariable("FAKE_64", null);
+            check("an old Wine that works is taken", LinuxSetup.Works() && !LinuxSetup.WineFails && Wine.PrefixMade);
+            Environment.SetEnvironmentVariable("FAKE_64", "1"); check("... and tried only once", LinuxSetup.Works());
+            Environment.SetEnvironmentVariable("FAKE_VERSION", null); check("... but again after an update", !LinuxSetup.Works() && Wine.PrefixMade);
+            Environment.SetEnvironmentVariable("FAKE_64", null); LinuxSetup.Works();
+
+            // the automatic setup: umu, Proton and DirectPlay from a server on this PC. umu is a Python program; here it is the stand-in.
+            File.WriteAllText(P("pack.sh"), $$"""
+                set -e; cd '{{P()}}'
+                mkdir -p pack/umu; cp '{{fake}}' pack/umu/umu-run; sed -i '2i echo "$PROTONPATH $PROTON_ENABLE_WAYLAND $UMU_RUNTIME_UPDATE $1" >> "$WINEPREFIX.calls"' pack/umu/umu-run; tar -cf umu-launcher-1-zipapp.tar -C pack umu
+                for v in 1 2 3; do mkdir -p "pack/GE-Proton$v/files"; echo x > "pack/GE-Proton$v/proton"; ln -s /etc "pack/GE-Proton$v/files/z:"; tar -czf "GE-Proton$v-x86_64.tar.gz" -C pack "GE-Proton$v"; done
+                """.ReplaceLineEndings("\n"));
+            using (var pack = System.Diagnostics.Process.Start("bash", [P("pack.sh")])) { pack.WaitForExit(); check("packed", pack.ExitCode == 0); }
             var names = new[] { "dplaysvr.exe", "dplayx.dll", "dpmodemx.dll", "dpnet.dll", "dpnhpast.dll", "dpnhupnp.dll", "dpnsvr.exe", "dpwsockx.dll" };
             var program = Encoding.ASCII.GetBytes("MZ".PadRight(0x40) + "This program cannot be run".PadRight(0x100));
             byte[] redist = [.. new byte[700], .. Stored([("other.cab", new byte[50]), ("DXNT.cab", Stored([.. names.Select(n => (n, program))]))])];
+            int version = 1;
             using var server = new System.Net.HttpListener(); server.Prefixes.Add("http://127.0.0.1:48123/"); server.Start();
             _ = Task.Run(async () =>
             {
                 while (server.IsListening)
                 {
                     var c = await server.GetContextAsync();
-                    var data = c.Request.Url!.AbsolutePath == "/wine.tar.xz" ? File.ReadAllBytes(P("wine.tar.xz")) : redist;
+                    var file = Path.GetFileName(c.Request.Url!.AbsolutePath); var whole = c.Request.Url.AbsolutePath;
+                    string Listed(string tag, string name) => $$"""{"tag_name":"{{tag}}","assets":[{"name":"{{name}}","size":{{new FileInfo(P(name)).Length}},"digest":"sha256:{{Sum(File.ReadAllBytes(P(name)))}}","browser_download_url":"http://127.0.0.1:48123/{{name}}"}]}""";
+                    var data = whole.Contains("proton-ge") ? Encoding.UTF8.GetBytes(Listed("GE-Proton" + version, $"GE-Proton{version}-x86_64.tar.gz")) : whole.Contains("umu-launcher/") ? Encoding.UTF8.GetBytes(Listed("1", "umu-launcher-1-zipapp.tar"))
+                        : File.Exists(P(file)) ? File.ReadAllBytes(P(file)) : redist;
                     c.Response.ContentLength64 = data.Length; await c.Response.OutputStream.WriteAsync(data); c.Response.Close();
                 }
             });
-            static string Sum(byte[] b) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(b));
-            var tar = File.ReadAllBytes(P("wine.tar.xz"));
-            LinuxSetup.WineFile = new("Wine", "http://127.0.0.1:48123/wine.tar.xz", tar.Length, Sum(tar));
+            static string Sum(byte[] b) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(b)).ToLowerInvariant();
             LinuxSetup.DirectXFile = new("DirectPlay", "http://127.0.0.1:48123/directx.exe", redist.Length, Sum(redist));
-            for (int i = 0; i < 2; i++) LinuxSetup.GetWine(_ => { }, default).Wait();        // the second one replaces the first
-            check("a downloaded Wine is used", Wine.Program == P("own wine", "bin", "wine") && Wine.Major(Wine.VersionText()) == 11 && LinuxSetup.OldWine == 0 && !Directory.Exists(P("own wine.old")));
+            Proton.Api = "http://127.0.0.1:48123";
+            void Get() { var r = Proton.Newest(default).Result; Proton.Get(r, _ => { }, () => { }, default).Wait(); }
+            Get();
+            check("Proton is used once it is there", Wine.UsesProton && Proton.Version == "GE-Proton1" && Wine.Program == P("proton", "umu-run") && Wine.VersionText() == "GE-Proton1" && LinuxSetup.Works());
+            version = 2; Get(); version = 3; Get();
+            check("a newer one replaces it, the last one is kept", Proton.Version == "GE-Proton3" && Path.GetFileName(Proton.Previous) == "GE-Proton2" && !Directory.Exists(P("proton", "GE-Proton1")));
+            Proton.GoBack(); check("back to the one before", Proton.Version == "GE-Proton2" && Path.GetFileName(Proton.Previous) == "GE-Proton3");
+            Proton.Stop(); check("back to the Wine of this Linux", !Wine.UsesProton && Wine.Program == P("wine11", "bin", "wine"));
+            Proton.GoBack(); check("... and to Proton again", Proton.Version == "GE-Proton2");
+            Environment.SetEnvironmentVariable("WAYLAND_DISPLAY", "wayland-77"); Environment.SetEnvironmentVariable("DISPLAY", ":77"); File.Delete(P("prefix.calls"));
+            installer.Install();
+            Started(); Started(x11: true);
+            var calls = File.ReadAllLines(P("prefix.calls"));
+            check("the game with Proton, on Wayland and on X11: " + string.Join(" | ", calls), calls is [var w1, var x1] && w1.StartsWith(P("proton", "GE-Proton2") + " 1 0 ") && x1.StartsWith(P("proton", "GE-Proton2") + " 0 0 "));
+            Environment.SetEnvironmentVariable("DISPLAY", x); Environment.SetEnvironmentVariable("WAYLAND_DISPLAY", desktop);
             LinuxSetup.Reset();
             Directory.CreateDirectory(P("prefix", "drive_c", "windows", "syswow64"));
             File.WriteAllText(P("wine's own"), "Wine's"); File.CreateSymbolicLink(P("prefix", "drive_c", "windows", "syswow64", "dplayx.dll"), P("wine's own"));
@@ -132,6 +165,7 @@ public static class LinuxTest
             check("DirectPlay is installed", !LinuxSetup.NeedsDirectPlay && names.All(n => File.Exists(P("prefix", "drive_c", "windows", "syswow64", n))) && File.ReadAllText(P("wine's own")) == "Wine's");
             check("... and preferred to Wine's", File.ReadAllText(P("prefix", "given.reg")) is var given && given.Contains("\"dplayx\"=\"native\"") && given.Contains("\"dplaysvr.exe\"=\"native\""));
             check("... and registered", File.ReadAllLines(P("prefix", "registered")) is ["dplayx.dll", "dpnet.dll", "dpnhpast.dll", "dpnhupnp.dll"]);
+            Environment.SetEnvironmentVariable("PATH", path);
             check("the downloads are gone", Directory.GetFiles(P("settings", "downloads")).Length == 0);
 
             LauncherLog.Write("at " + Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "x"));

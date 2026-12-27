@@ -92,27 +92,19 @@ The Hotkeys window changes the same files as the game's own Options > Hotkeys sc
 
 ### Linux
 
-On Linux, the launcher and the game use Wayland, or X11 if there is no Wayland. To use X11 on a Wayland desktop, start the launcher with `WAYLAND_DISPLAY= ./SWGBModern-linux-x64`. The launcher starts the game with Wine.
+On Linux, the launcher and the game use Wayland, or X11 if there is no Wayland. To use X11 on a Wayland desktop, start the launcher with `WAYLAND_DISPLAY= ./SWGBModern-linux-x64`. The launcher starts the game with Wine. [The game on Linux](Linux.md) explains how to set it up. This section is about what happens inside.
 
-**Setup.** When you click Play and something is missing, the launcher offers to download it. It shows you the files and where they come from, and nothing is downloaded before you agree. You don't need a terminal or an administrator password.
-
-- **Wine**, if you don't have it or if yours is older than version 11. It comes from [Kron4ek's Wine builds](https://github.com/Kron4ek/Wine-Builds), needs no 32-bit libraries, and goes into `~/.local/share/SWGBModern/wine-program`. Only the launcher uses it.
-- **Microsoft's DirectPlay**, for multiplayer. This game can't create a network game with Wine's own version. The file is Microsoft's DirectX package from February 2010. Microsoft no longer offers it, so it comes from the Internet Archive. Winetricks uses the same file.
-
-The launcher only accepts files with the expected checksum. To see what is set up, or to start over with a new Wine folder, use the *Linux* section on the Play tab.
-
-**Details**
-
-- The game uses Wayland with Wine 11 or newer, if Wine includes its Wayland driver. If the game closes before its window opens, the launcher tries again on X11.
+- **Which Wine.** The launcher takes the one named in `WINE`, then Proton if you have chosen it, then the `wine` of your system. It doesn't ask for a certain version. Instead, it starts a small 32-bit program once to see whether that Wine can run the game.
+- **Proton** is started with [umu](https://github.com/Open-Wine-Components/umu-launcher), as in Lutris and Heroic. umu runs it in Valve's container, which has its own libraries. The launcher uses the `umu-run` of your system if there is one. Otherwise it downloads umu too.
+- **Versions.** Setup asks GitHub for the newest version. After that, Proton only changes when you click *Look for a newer version*, and the one before is kept. Every download is compared with the checksum that GitHub lists for it.
+- **DirectPlay** is the only fixed file: Microsoft's DirectX package from February 2010, which never changes. This game can't create a network game with Wine's own DirectPlay. Winetricks uses the same file.
+- The game uses Wayland with Proton, and with your own Wine if that is version 11 or newer and includes its Wayland driver. If the game closes before its window opens, the launcher tries again on X11.
 - On Wayland, the desktop decides which monitor the game opens on. If you choose a monitor other than the primary one, the game uses X11.
-- The game gets a Wine folder of its own, `~/.local/share/SWGBModern/wine`. Your other Wine folders are not touched. Set `WINEPREFIX` or `WINE` to use another folder or another Wine. Otherwise the launcher uses the Wine it has downloaded, and then the one of your system.
+- The game gets a Wine folder of its own in `~/.local/share/SWGBModern`: `wine`, or `wine-proton` with Proton. Your other Wine folders are not touched. Set `WINEPREFIX` to use another folder.
 - Wine has its own `ddraw` and `dsound`. The launcher makes sure that the ones in the game folder are used.
 - The base game looks in the registry for its CD, and asks for one if there is no entry. GOG's installer makes that entry. If it is missing, the mod adds it to the Wine folder, so a copied game folder works too.
 - Names and chat are typed into a Windows control on top of the game. On Wayland the game's picture covers it, so the mod draws the line into the picture.
 - What Wine prints is saved in `wine.log`, next to the other logs.
-- Steam has to start the Steam version. Enter `"/path/to/SWGBModern-linux-x64" %command%` as its launch options and click Play in Steam. The launcher shows this line with the right path and copies it for you.
-- To play the intro videos, install FFmpeg with your package manager.
-- Network games on Linux have only been tested with two copies on one PC, not between two PCs.
 - With an X11 window on a Wayland desktop and a monitor faster than 62 Hz, the mod uses its frame rate limiter instead of VSync. VSync would hold the game at about 60 fps there.
 
 ## Game versions

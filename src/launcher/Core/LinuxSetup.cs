@@ -5,11 +5,12 @@ using System.Security.Cryptography;
 
 namespace SWGBModern.Core;
 
-/// <summary>A file of somebody else that the launcher can download: always this exact one.</summary>
+/// <summary>A file of somebody else that the launcher can download. Only one with this checksum is accepted.</summary>
 public sealed record SetupFile(string Name, string Url, long Size, string Sha256)
 {
     public string From => new Uri(Url).Host;
-    public string Megabytes => $"{Size / 1e6:0} MB";
+    public string FileName => Path.GetFileName(new Uri(Url).AbsolutePath);
+    public string Megabytes => Size < 1e6 ? "1 MB" : $"{Size / 1e6:0} MB";
 }
 
 /// <summary>
@@ -18,13 +19,10 @@ public sealed record SetupFile(string Name, string Url, long Size, string Sha256
 /// </summary>
 public static class LinuxSetup
 {
-    /// <summary>The kind that needs no 32-bit libraries of the system. Its programs only need what a desktop has anyway.</summary>
-    public static SetupFile WineFile { get; set; } = new("Wine 11.23",
-        "https://github.com/Kron4ek/Wine-Builds/releases/download/11.23/wine-11.23-amd64-wow64.tar.xz", 98499932, "9f5cda8a0f5f8ca0e08337fd133952ae49f0eddf9f63a6879ccec47cdfcc294d");
-
     /// <summary>
     /// DirectX of February 2010, the last one with DirectPlay in it. Microsoft no longer offers it, so this is the
     /// Internet Archive's copy of Microsoft's download. winetricks takes the same one, with the same checksum.
+    /// The only fixed version here: it is a Windows program that never changes, and the same for every Linux.
     /// </summary>
     public static SetupFile DirectXFile { get; set; } = new("Microsoft DirectPlay",
         "https://web.archive.org/web/20100205000000id_/https://download.microsoft.com/download/E/E/1/EE17FF74-6C45-4575-9CF4-7FC2597ACD18/directx_feb2010_redist.exe", 109072752, "f6d191e89a963d7cca34f169d30f49eab99c1ed3bb92da73ec43617caaa1e93f");
@@ -32,39 +30,32 @@ public static class LinuxSetup
     private static readonly string[] DirectPlay = ["dplaysvr.exe", "dplayx.dll", "dpmodemx.dll", "dpnet.dll", "dpnhpast.dll", "dpnhupnp.dll", "dpnsvr.exe", "dpwsockx.dll"];
     private static readonly string[] Registered = ["dplayx.dll", "dpnet.dll", "dpnhpast.dll", "dpnhupnp.dll"];
 
-    /// <summary>The oldest Wine the game was tried with.</summary>
-    public const int OldestWine = 11;
-
-    public static bool CanGetWine => System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.X64;
     public static bool NeedsWine => Wine.Program == null;
-    /// <summary>The version of a Wine that is older than that, otherwise 0. One chosen with WINE= is the player's decision.</summary>
-    public static int OldWine => !NeedsWine && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WINE")) && Wine.Major(Wine.VersionText()) is var v && v < OldestWine ? v : 0;
     public static bool NeedsDirectPlay => !Wine.HasDirectPlay(Wine.Prefix);
 
-    /// <summary>Downloads Wine and unpacks it beside the prefix. An older one there is replaced.</summary>
-    public static async Task GetWine(Action<double> progress, CancellationToken stop)
+    /// <summary>Set by Works: there is a Wine, but it can't run the game.</summary>
+    public static bool WineFails { get; private set; }
+
+    /// <summary>
+    /// Whether this Wine can run a 32-bit program, which is what the game is. Many Linux versions have that part of
+    /// Wine in another package. Tried instead of asking for a certain version, once for each Wine; makes the prefix.
+    /// </summary>
+    public static bool Works(CancellationToken stop = default)
     {
-        var file = await Fetch(WineFile, progress, stop);
-        string part = Wine.OwnFolder + ".part", old = Wine.OwnFolder + ".old";
-        foreach (var left in new[] { part, old }) if (Directory.Exists(left)) Directory.Delete(left, true);
-        Directory.CreateDirectory(part);
-        try
-        {
-            var start = new ProcessStartInfo("tar") { UseShellExecute = false, RedirectStandardError = true };
-            foreach (var a in new[] { "-xJf", file, "-C", part, "--strip-components=1" }) start.ArgumentList.Add(a);
-            using var tar = Process.Start(start)!;
-            var said = await tar.StandardError.ReadToEndAsync(stop);
-            await tar.WaitForExitAsync(stop);
-            LauncherLog.Write($"unpacked Wine: code {tar.ExitCode} {said.Trim()}");
-            if (tar.ExitCode != 0 || !File.Exists(Path.Combine(part, "bin", "wine"))) throw new IOException(T("Wine couldn't be unpacked. Install the packages \"tar\" and \"xz\", then try again."));
-            if (Directory.Exists(Wine.OwnFolder)) Directory.Move(Wine.OwnFolder, old);
-            Directory.Move(part, Wine.OwnFolder);
-            if (Directory.Exists(old)) Directory.Delete(old, true);
-            File.Delete(file);
-        }
-        finally { if (Directory.Exists(part)) Directory.Delete(part, true); }
-        // It may miss a library that this Linux doesn't have: better said now than at the start of the game
-        if (Wine.VersionText() is var says && Wine.Major(says) == 0) { LauncherLog.Write(says); Directory.Delete(Wine.OwnFolder, true); throw new IOException(T("The downloaded Wine doesn't run on this Linux. Install the package \"wine\" with your package manager instead.")); }
+        WineFails = false;
+        bool made = !Wine.PrefixMade;
+        if (made) Wine.MakePrefix(stop);
+        if (Wine.UsesProton || Wine.Chosen != null) return true;            // has everything; the player's own decision
+        string version = Wine.VersionText() + " " + Wine.Program, done = Path.Combine(Wine.Prefix, "swgbmodern.txt");
+        if (File.Exists(done) && File.ReadAllText(done) == version) return true;
+        bool only32 = File.Exists(Path.Combine(Wine.Prefix, "system.reg")) && File.ReadLines(Path.Combine(Wine.Prefix, "system.reg")).Take(10).Contains("#arch=win32");
+        using var p = Process.Start(Wine.Command(Path.Combine(LauncherLog.Home, "wine setup.log"), Wine.Program!, [only32 ? "cmd" : @"C:\windows\syswow64\cmd.exe", "/c", "exit 42"], Wine.Wayland))!;
+        if (!p.WaitForExit(TimeSpan.FromMinutes(1))) p.Kill(true);
+        WineFails = !p.HasExited || p.ExitCode != 42;
+        LauncherLog.Write($"a 32-bit program with {version}: {(WineFails ? "does not run" : "runs")}");
+        if (!WineFails) { File.WriteAllText(done, version); return true; }
+        if (made) PutAside();     // Wine doesn't add the 32-bit part to a folder made without it
+        return false;
     }
 
     /// <summary>Puts Microsoft's DirectPlay into the prefix, as winetricks does.</summary>
@@ -109,11 +100,16 @@ public static class LinuxSetup
     /// <summary>A new, empty Wine folder for the game. The old one stays beside it until the next time.</summary>
     public static void Reset()
     {
+        PutAside();
+        Wine.MakePrefix();
+    }
+
+    private static void PutAside()
+    {
         Wine.WaitUntilIdle();
         var old = Wine.Prefix + ".old";
         if (Directory.Exists(old)) Directory.Delete(old, true);
         if (Directory.Exists(Wine.Prefix)) Directory.Move(Wine.Prefix, old);
-        Wine.MakePrefix();
     }
 
     /// <summary>The file on this disk, exactly the known one. One that is complete already isn't downloaded again.</summary>

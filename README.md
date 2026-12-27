@@ -28,7 +28,7 @@ SWGB Modern works with the base game and Clone Campaigns, from GOG or Steam. You
 2. Run it. It finds your game automatically, or you can select the folder yourself.
 3. Choose your settings and click **PLAY**.
 
-You need 64-bit Windows 10 or 11, or 64-bit Linux. On Linux, the launcher offers to [download what is missing](docs/HowItWorks.md#linux), such as Wine. The mod installs itself the first time you click Play. Always start the game from the launcher: it [works around problems](docs/HowItWorks.md#game-versions) of some versions. If you have both the GOG and the Steam version, choose one in the *Game folder* list. Each keeps its own settings.
+You need 64-bit Windows 10 or 11, or 64-bit Linux. On Linux, the launcher helps you [set up Wine](docs/Linux.md). The mod installs itself the first time you click Play. Always start the game from the launcher: it [works around problems](docs/HowItWorks.md#game-versions) of some versions. If you have both the GOG and the Steam version, choose one in the *Game folder* list. Each keeps its own settings.
 
 The mod only adds files and never changes the game's own. If you already use another `ddraw.dll` or `dsound.dll`, it is kept as a backup. To remove the mod, click *Uninstall* in the launcher.
 
@@ -135,6 +135,7 @@ See [Troubleshooting](docs/Troubleshooting.md) for more.
 | [Comparison](docs/Comparison.md) | How the mod compares with cnc-ddraw, dgVoodoo2 and DDrawCompat |
 | [Performance](docs/Performance.md) | Benchmarks and how to run them |
 | [Expanding Fronts](docs/ExpandingFronts.md) | Using the mod with Expanding Fronts |
+| [Linux](docs/Linux.md) | Setup, with the commands for each Linux |
 | [How it works](docs/HowItWorks.md) | Engine patches, HD text, multiplayer and safety |
 | [Rendering](docs/Rendering.md) | How a frame gets from the game to your screen |
 | [Color pipeline](docs/ColorPipeline.md) | Reverse engineering notes on the game's graphics |

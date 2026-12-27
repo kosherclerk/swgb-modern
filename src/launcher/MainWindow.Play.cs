@@ -140,7 +140,13 @@ public partial class MainWindow
     {
         if (OperatingSystem.IsWindows() || Steam.Command != null || Installer.IsSteam(selected.ExePath)) return true;
         // DirectPlay is only for multiplayer: offered once, later with the buttons on the Play and Fixes tabs
-        if (LinuxSetup.NeedsWine || (!_vm.Prefs.LinuxAsked && (LinuxSetup.NeedsDirectPlay || LinuxSetup.OldWine > 0)))
+        bool works = false;
+        if (!LinuxSetup.NeedsWine)
+        {
+            if (!Wine.PrefixMade) _vm.Status = T("Setting up Wine for the game. This is only needed once...");
+            works = await Task.Run(() => LinuxSetup.Works());
+        }
+        if (!works || (!_vm.Prefs.LinuxAsked && LinuxSetup.NeedsDirectPlay))
         {
             var dlg = new LinuxDialog(starting: true);
             await dlg.ShowDialog(this);
@@ -148,9 +154,6 @@ public partial class MainWindow
             if (!dlg.Ready) { _vm.Status = LinuxSetup.NeedsWine ? T("Wine wasn't found.") : ""; return false; }
             _vm.Prefs.LinuxAsked = true;
         }
-        if (Wine.PrefixMade) return true;
-        _vm.Status = T("Setting up Wine for the game. This is only needed once...");
-        await Task.Run(Wine.MakePrefix);
         return true;
     }
 

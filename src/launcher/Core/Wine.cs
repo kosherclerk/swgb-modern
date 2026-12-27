@@ -14,14 +14,16 @@ public static class Wine
     // the player's settings for a prefix can prefer Wine's own. The rest: no questions about installing .NET and a browser engine, no menu entries.
     private const string Overrides = "ddraw,dsound=n,b;mscoree,mshtml=;winemenubuilder.exe=";
 
-    public static string Prefix { get; } = Environment.GetEnvironmentVariable("WINEPREFIX") is { Length: > 0 } own ? own
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SWGBModern", "wine");
+    /// <summary>Proton has one for itself: each of the two would rebuild the folder of the other.</summary>
+    public static string Prefix => Environment.GetEnvironmentVariable("WINEPREFIX") is { Length: > 0 } own ? own
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SWGBModern", UsesProton ? "wine-proton" : "wine");
 
-    /// <summary>Where the launcher puts a Wine it has downloaded (LinuxSetup).</summary>
-    public static string OwnFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SWGBModern", "wine-program");
+    /// <summary>The wine program, or null if there is none. With Proton it is umu. That goes before the system's Wine: the player asked for it.</summary>
+    public static string? Program => Chosen ?? (UsesProton ? Proton.Umu : Find("wine"));
 
-    /// <summary>The wine program, or null if there is none. A downloaded one goes before the system's: the player asked for it.</summary>
-    public static string? Program => Environment.GetEnvironmentVariable("WINE") is { Length: > 0 } own && Find(own) is { } chosen ? chosen : Find(Path.Combine(OwnFolder, "bin", "wine")) ?? Find("wine");
+    /// <summary>The one the player named with WINE=.</summary>
+    public static string? Chosen => Environment.GetEnvironmentVariable("WINE") is { Length: > 0 } own ? Find(own) : null;
+    public static bool UsesProton => Chosen == null && Proton.Current != null && Proton.Umu != null;
 
     /// <summary>A program in the PATH.</summary>
     public static string? Find(string name) => name.Contains('/') ? File.Exists(name) ? name : null
@@ -32,7 +34,7 @@ public static class Wine
     /// desktops have too (XWayland). Wine 11 is the oldest one this was tried with. Starting the
     /// launcher with WAYLAND_DISPLAY= (empty) means X11 for both.
     /// </summary>
-    public static bool Wayland => Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is { Length: > 0 } && Program is { } wine && HasWaylandDriver(wine) && Version(wine) >= 11;
+    public static bool Wayland => Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is { Length: > 0 } && (UsesProton || Program is { } wine && HasWaylandDriver(wine) && Version(wine) >= 11);
 
     /// <summary>Whether the desktop is a Wayland one, also when the player asked for X11 with WAYLAND_DISPLAY= (empty).</summary>
     public static bool WaylandDesktop => Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is { Length: > 0 }
@@ -51,6 +53,7 @@ public static class Wine
     /// <summary>"wine-11.23 (Staging)", or nothing when it doesn't run.</summary>
     public static string VersionText(string? wine = null)
     {
+        if (wine == null && UsesProton) return Proton.Version;
         wine ??= Program;
         if (wine == null) return "";
         try
@@ -72,13 +75,23 @@ public static class Wine
     public static bool PrefixMade => File.Exists(Path.Combine(Prefix, "system.reg"));
 
     /// <summary>Makes the prefix, which takes half a minute. Wine would do it at the first start too, but then nobody knows what it waits for.</summary>
-    public static void MakePrefix()
+    public static void MakePrefix() => MakePrefix(default);
+
+    /// <summary>With Proton, umu also gets Valve's runtime here if it is missing (about 200 MB), so this can take long.</summary>
+    public static void MakePrefix(CancellationToken stop)
     {
         Directory.CreateDirectory(Prefix);
         LauncherLog.Write($"making the Wine prefix {Prefix}");
         using var p = Process.Start(Command(Path.Combine(LauncherLog.Home, "wine setup.log"), Program!, ["wineboot", "--init"], Wayland))!;
-        if (!p.WaitForExit(TimeSpan.FromMinutes(5))) { p.Kill(true); throw new InvalidOperationException(T("Wine didn't finish setting up. Try again, or start another Windows program with Wine to see whether it works.")); }
+        for (var t = Stopwatch.StartNew(); !p.WaitForExit(500);)
+        {
+            if (stop.IsCancellationRequested) { p.Kill(true); stop.ThrowIfCancellationRequested(); }
+            if (t.Elapsed < TimeSpan.FromMinutes(UsesProton ? 30 : 5)) continue;
+            p.Kill(true);
+            throw new InvalidOperationException(T("Wine didn't finish setting up. Try again, or start another Windows program with Wine to see whether it works."));
+        }
         LauncherLog.Write($"wineboot ended with code {p.ExitCode}, prefix made: {PrefixMade}");
+        if (UsesProton && !PrefixMade) throw new IOException(T("Proton couldn't be set up. Check your internet connection and try again. The file \"wine setup.log\" in the log folder says more."));
     }
 
     /// <summary>
@@ -87,7 +100,7 @@ public static class Wine
     /// </summary>
     public static void WaitUntilIdle()
     {
-        if (Program is not { } wine) return;
+        if (Program is not { } wine || UsesProton) return;       // umu waits by itself
         var server = Path.Combine(Path.GetDirectoryName(File.ResolveLinkTarget(wine, true)?.FullName ?? wine)!, "wineserver");
         if ((File.Exists(server) ? server : Find("wineserver")) is not { } found) return;
         using var p = Process.Start(Command(Path.Combine(LauncherLog.Home, "wine setup.log"), found, ["-w"], false))!;
@@ -105,7 +118,14 @@ public static class Wine
         env["WINEPREFIX"] = Prefix;
         env["WINEDLLOVERRIDES"] = env.TryGetValue("WINEDLLOVERRIDES", out var more) && !string.IsNullOrEmpty(more) ? more + ";" + Overrides : Overrides;
         if (string.IsNullOrEmpty(env.TryGetValue("WINEDEBUG", out var debug) ? debug : null)) env["WINEDEBUG"] = "fixme-all";      // its errors are enough
-        if (wayland) env.Remove("DISPLAY");      // Wine prefers X11 as long as there is one
+        if (UsesProton && program == Program)
+        {
+            env["PROTONPATH"] = Proton.Current;
+            env["GAMEID"] = "umu-default";
+            env["PROTON_ENABLE_WAYLAND"] = wayland ? "1" : "0";
+            env["UMU_RUNTIME_UPDATE"] = PrefixMade ? "0" : "1";       // Valve's runtime only changes together with Proton. A missing one is always downloaded.
+        }
+        else if (wayland) env.Remove("DISPLAY");      // Wine prefers X11 as long as there is one
         return start;
     }
 
@@ -113,6 +133,7 @@ public static class Wine
     public static string Describe()
     {
         if (Program is not { } wine) return "Wine: not found";
+        if (UsesProton) return $"Wine: {Proton.Version} with {wine}, prefix {Prefix}";
         try
         {
             var start = new ProcessStartInfo(wine, "--version") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };

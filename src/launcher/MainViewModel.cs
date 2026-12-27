@@ -273,8 +273,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     // Linux; not when Steam's Proton runs the game
     public static bool OnLinux => !OperatingSystem.IsWindows() && Steam.Command == null;
     public static bool CanResetWine => string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WINEPREFIX"));     // the player's own folder is left alone
-    public string LinuxText => !OnLinux ? "" : LinuxSetup.NeedsWine ? T("Wine is missing. The launcher offers to download it when you click Play.")
-        : LinuxSetup.NeedsDirectPlay ? T("Ready for single player. Multiplayer needs one more download.") : T("Ready for single player and multiplayer.");
+    public string LinuxText => !OnLinux ? "" : LinuxSetup.NeedsWine ? T("Wine is missing. The launcher helps you set it up when you click Play.")
+        : LinuxSetup.WineFails ? T("Your Wine can't run the game. Click \"Set up...\".")
+        : F($"The game runs with {LinuxState.Program}.") + " " + (LinuxSetup.NeedsDirectPlay ? T("Ready for single player. Multiplayer needs one more download.") : T("Ready for single player and multiplayer."));
     public void LinuxChanged() { On(nameof(LinuxText)); On(nameof(ShowMultiplayerNeeds)); On(nameof(DirectPlayText)); }
     public bool DirectPlayMissing => !SystemInfo.DirectPlayInstalled();
     public void DirectPlayChanged() { On(nameof(DirectPlayText)); On(nameof(DirectPlayMissing)); }

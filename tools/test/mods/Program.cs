@@ -472,6 +472,22 @@ try
     bool offline = false; try { await LinuxSetup.Fetch(wantedFile, _ => { }, default); } catch (IOException e) when (e.Message.Contains("internet connection")) { offline = true; }
     Check("no connection: said in plain words", offline);
 
+    // which Linux it is, and its command for Wine; the texts are from /etc/os-release there
+    string? Command(string ids, bool image = false) => Distro.From("PRETTY_NAME=\"Name 1\"\n" + ids.Replace(";", "\n"), image).Command;
+    Check("Ubuntu, Mint and Debian", new[] { "ID=ubuntu;ID_LIKE=debian", "ID=linuxmint;ID_LIKE=\"ubuntu debian\"", "ID=debian" }.All(i => Command(i)?.EndsWith("apt install wine wine32:i386") == true));
+    Check("Arch, Fedora and openSUSE", Command("ID=arch") == "sudo pacman -Syu wine" && Command("ID=manjaro;ID_LIKE=arch") == "sudo pacman -Syu wine" && Command("ID=fedora") == "sudo dnf install wine"
+        && Command("ID=\"opensuse-tumbleweed\";ID_LIKE=\"opensuse suse\"")!.EndsWith("wine-32bit") && Command("ID=\"opensuse-leap\";ID_LIKE=\"suse opensuse\"") == "sudo zypper install wine");
+    Check("no command where it would not work", new[] { "ID=steamos;ID_LIKE=arch", "ID=nixos", "ID=\"rocky\";ID_LIKE=\"rhel centos fedora\"", "ID=void", "" }.All(i => Command(i) == null) && Command("ID=fedora", image: true) == null);
+    Check("the name of the Linux", Distro.From("NAME='A'\nPRETTY_NAME=\"A 24.04 LTS\"", false).Name == "A 24.04 LTS" && Distro.From("", false).Name == "Linux");
+
+    // the newest Proton, as GitHub describes it: the file for this processor, only from that project and with a checksum
+    string Release(string tag, string at = "https://github.com/a/b/releases/download/x/", string digest = "sha256:ab") => "{\"tag_name\":\"" + tag + "\",\"assets\":[" + string.Join(",",
+        new[] { "GE-Proton11-20-aarch64.sha512sum", "GE-Proton11-20-aarch64.tar.gz", "GE-Proton11-20-x86_64.sha512sum", "GE-Proton11-20-x86_64.tar.gz" }.Select(n => $$"""{"name":"{{n}}","size":5,"digest":"{{digest}}","browser_download_url":"{{at}}{{n}}"}""")) + "]}";
+    bool Refused(string release) { try { Proton.Asset("P", "a/b", release, Proton.IsProton); return false; } catch (KeyNotFoundException) { return true; } }
+    var newest = Proton.Asset("P", "a/b", Release("GE-Proton11-20"), Proton.IsProton);
+    Check("the newest Proton", newest is { Version: "GE-Proton11-20", File: { FileName: "GE-Proton11-20-x86_64.tar.gz", Size: 5, Sha256: "ab" } } && Proton.IsProton("GE-Proton9-27.tar.gz"));
+    Check("... not from elsewhere, without a checksum or with a path as its name", Refused(Release("v", at: "https://example.com/")) && Refused(Release("v", digest: "")) && Refused(Release("../v")) && Refused(Release("..")) && Refused(Release("")));
+
     // what is only used on Linux, as far as it can be tried here
     string[] reg = ["WINE REGISTRY Version 2", @"[Software\\EF: X\\Configurator\\Sub] 1", "\"Window Mode\"=dword:00000007", @"[Software\\EF: X\\Configurator] 1734", "#time=1", "\"Name\"=\"text\"", "\"Window Mode\"=dword:0000001f", "", "[Other]", "\"Fps\"=dword:00000001"];
     Check("Wine's registry file", Wine.Number(reg, @"Software\EF: X\Configurator", "Window Mode") == 31 && Wine.Number(reg, @"Software\EF: X\Configurator", "Fps") == null && Wine.Number(reg, @"Software\EF: X", "Window Mode") == null);
