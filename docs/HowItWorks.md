@@ -59,6 +59,8 @@ With short turns, the game also doesn't wait for the screen after each picture. 
 
 **Switching away.** In the original, the game of a player who switches to another program only gets a few steps per second, and everyone else may have to wait for it. The mod keeps a multiplayer game running at full speed in the background (`0x425e93`).
 
+**The same camera for all.** With [`Camera`](Settings.md#the-same-camera-for-all-players), the mod of the player who created the game sends a chat message with the size (`0x438140` in Clone Campaigns), and the other mods recognize it. They answer that player with a message that the mod hides from the chat. Chat works in every version of the game, isn't part of the simulation, and shows players without the mod what was agreed on. The mod then sets the zoom so that the battlefield shows as many of the game's pixels as on a screen of that size.
+
 **Gungans.** The original game has a fault that can put a match with Gungans out of sync from the first second. While each PC creates the random map, it places the ground under its own player's buildings too early. For Gungans, that ground is shallow water. One PC can then put a fish next to the command center where the others can't, and the maps are different. The mod places that ground only when the map is finished (`0x557c10` and `0x5c9df0` in Clone Campaigns). The result is the same map that the other PCs create, so it works even if they don't have the mod. A Gungan player without the mod can still cause the fault.
 
 **Expanding Fronts.** It has a fault of its own that can put a match out of sync. See [Why network games lost sync](ExpandingFronts.md#why-network-games-lost-sync).
@@ -90,18 +92,27 @@ The Hotkeys window changes the same files as the game's own Options > Hotkeys sc
 
 ### Linux
 
-On Linux, the launcher and the game use Wayland, or X11 if there is no Wayland. To use X11 on a Wayland desktop, start the launcher with `WAYLAND_DISPLAY= ./SWGBModern-linux-x64`. The launcher starts the game with Wine:
+On Linux, the launcher and the game use Wayland, or X11 if there is no Wayland. To use X11 on a Wayland desktop, start the launcher with `WAYLAND_DISPLAY= ./SWGBModern-linux-x64`. The launcher starts the game with Wine.
+
+**Setup.** When you click Play and something is missing, the launcher offers to download it. It shows you the files and where they come from, and nothing is downloaded before you agree. You don't need a terminal or an administrator password.
+
+- **Wine**, if you don't have it or if yours is older than version 11. It comes from [Kron4ek's Wine builds](https://github.com/Kron4ek/Wine-Builds), needs no 32-bit libraries, and goes into `~/.local/share/SWGBModern/wine-program`. Only the launcher uses it.
+- **Microsoft's DirectPlay**, for multiplayer. This game can't create a network game with Wine's own version. The file is Microsoft's DirectX package from February 2010. Microsoft no longer offers it, so it comes from the Internet Archive. Winetricks uses the same file.
+
+The launcher only accepts files with the expected checksum. To see what is set up, or to start over with a new Wine folder, use the *Linux* section on the Play tab.
+
+**Details**
 
 - The game uses Wayland with Wine 11 or newer, if Wine includes its Wayland driver. If the game closes before its window opens, the launcher tries again on X11.
 - On Wayland, the desktop decides which monitor the game opens on. If you choose a monitor other than the primary one, the game uses X11.
-- The game gets a Wine folder of its own, `~/.local/share/SWGBModern/wine`. Your other Wine folders are not touched. Set `WINEPREFIX` or `WINE` to use another folder or another Wine.
+- The game gets a Wine folder of its own, `~/.local/share/SWGBModern/wine`. Your other Wine folders are not touched. Set `WINEPREFIX` or `WINE` to use another folder or another Wine. Otherwise the launcher uses the Wine it has downloaded, and then the one of your system.
 - Wine has its own `ddraw` and `dsound`. The launcher makes sure that the ones in the game folder are used.
 - The base game looks in the registry for its CD, and asks for one if there is no entry. GOG's installer makes that entry. If it is missing, the mod adds it to the Wine folder, so a copied game folder works too.
 - Names and chat are typed into a Windows control on top of the game. On Wayland the game's picture covers it, so the mod draws the line into the picture.
 - What Wine prints is saved in `wine.log`, next to the other logs.
-- Steam has to start the Steam version. Enter `"/path/to/SWGBModern-linux-x64" %command%` as its launch options and click Play in Steam.
+- Steam has to start the Steam version. Enter `"/path/to/SWGBModern-linux-x64" %command%` as its launch options and click Play in Steam. The launcher shows this line with the right path and copies it for you.
 - To play the intro videos, install FFmpeg with your package manager.
-- Multiplayer needs Microsoft's DirectPlay, because this game can't create a network game with Wine's own version. Winetricks can install it into the game's Wine folder. The Fixes tab shows the command. Network games on Linux have only been tested with two copies on one PC, not between two PCs.
+- Network games on Linux have only been tested with two copies on one PC, not between two PCs.
 - With an X11 window on a Wayland desktop and a monitor faster than 62 Hz, the mod uses its frame rate limiter instead of VSync. VSync would hold the game at about 60 fps there.
 
 ## Game versions

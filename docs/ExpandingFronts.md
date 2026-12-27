@@ -26,6 +26,12 @@ EF's resolution patch and SWGB Modern's widescreen change the same parts of the 
 
 If EF sets the resolution, the launcher asks once what you want when you click Play. To switch later, click *EF settings...* on the Play tab and choose *Widescreen and zoom at 60 fps*. The frame rate always comes from EF's own 60 FPS option.
 
+**The same view in multiplayer.** EF has no rule for this. Its *Auto* setting uses the size of your monitor, so a player with a larger one sees more of the map. SWGB Modern can give everyone [the same camera](Settings.md#the-same-camera-for-all-players), and that works with both settings above.
+
+## Playing EF as it is
+
+If you want EF without our improvements, choose *Only the picture* on the Play tab. EF's text, sound, resolution and frame rate stay in charge, and SWGB Modern only draws the picture on your screen. If you had let the launcher change EF's settings, it restores them, except for Window Mode, which would close the game. The choice only applies to EF. Clone Campaigns can keep all improvements.
+
 ## Compatible settings
 
 The launcher checks EF's settings before each launch and offers to fix any conflicts. To see the options at any time, click *EF settings...* on the Play tab. You can also restore your previous settings there.
@@ -43,7 +49,7 @@ Measured on a 4K monitor at 150% scaling with an RX 9070 XT:
 | | Original Clone Campaigns | EF 1.5.5 | Clone Campaigns + SWGB Modern | EF + SWGB Modern |
 |---|---|---|---|---|
 | Display | Switches the monitor to 800×600 | Switches the monitor's resolution | Borderless 4K, integer scaling | Same |
-| Game resolution | Up to 1280×1024 | Widescreen (1366×768 on "Auto" here) | 1920×1080 | 1920×1080, or EF's own widescreen |
+| Game resolution | Up to 1280×1024 | Widescreen (1366×768 in this test) | 1920×1080 | 1920×1080, or EF's own widescreen |
 | CPU in menus | About 100% of one core | About 80% of one core | About 3% | About 3% |
 | Renderer | 8-bit DirectDraw | DirectDraw, or GDI in windowed mode | Direct3D 10.1/11/12, OpenGL, Vulkan or software | Same |
 | Volume sliders | Change the Windows volume | Optional "Delink" setting | Only change the game | Only change the game* |

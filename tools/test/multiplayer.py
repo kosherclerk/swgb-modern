@@ -269,13 +269,44 @@ def gungans():
             check('the own building got its ground after the map', 'then the ground under 1 of 1 own buildings' in m.log(0), m.log(0)[-600:])
 
 
-def ef():
+def with_ef(play):
     gamelib.EfRegistry.set({}) if not os.environ.get('SWGB_EF_HELD') else None
     held, os.environ['SWGB_EF_HELD'] = os.environ.get('SWGB_EF_HELD'), '1'
-    try:
-        with Match(ALL, FEW, exe=('battlegrounds_x2.exe',) * 2, folder='EF') as m: m.room(); m.start(); m.play(30); m.same(10)
+    try: play()
     finally:
         if not held: del os.environ['SWGB_EF_HELD']; gamelib.EfRegistry.restore()
+
+
+def ef():
+    def play():
+        with Match(ALL, FEW, exe=('battlegrounds_x2.exe',) * 2, folder='EF') as m: m.room(); m.start(); m.play(30); m.same(10)
+    with_ef(play)
+
+
+def view(p):
+    """how many pixels of the battlefield a player sees, from the log of the mod"""
+    log = p('s.log()'); sizes = re.findall(r"zoom: (?:display|the game's own size) (\d+)x(\d+)", log); zooms = re.findall(r'the same view for all players, (\d+)%-(\d+)%', log)
+    if not sizes or not zooms: return 0
+    w, h = map(int, sizes[-1]); return w * (h - (200 if 'panel of 200' in log else 250)) / (int(zooms[-1][0]) / 100) ** 2
+
+
+def rule(folder='Game', exe='battlegrounds_x1.exe', own=False):
+    """the host wants the same camera for all: players with other screens, with and without zoom"""
+    want = 1366 * (768 - 200)
+    large = {'Display__GameWidth': 1920, 'Display__GameHeight': 1080}; small = dict(FEW, Display__GameWidth=1280, Display__GameHeight=720)
+    with Match(dict(ALL, Zoom__Camera='1366x768'), large, exe=(exe,) * 2, folder=folder, more=[small]) as m:
+        m.room(); m.start(0); m.play(18); m.same(3)
+        for i, p in enumerate(m.both):
+            print('  player %d: %.0f pixels' % (i + 1, view(p))); p("grab().save('camera_%d%s.png')" % (i + 1, '_ef' * own))
+        # the third one has no larger picture to zoom out in, unless it is EF's own size
+        for i in (0, 1): check('player %d sees as much as with 1366x768' % (i + 1), .97 < view(m.both[i]) / want < 1.03, m.log(i)[-900:])
+        check('player 3 does not see more', 0 < view(m.both[2]) < want * 1.03, m.log(2)[-900:])
+        check('the host knows that all have it', 'camera: all players have it' in m.log(0), m.log(0)[-900:])
+        for i, p in enumerate(m.both): p('(key(0x79), time.sleep(1.5))'); print('  ', p('n.screen()')); p("grab().save('camera_%d_menu%s.png')" % (i + 1, '_ef' * own))
+        m.look(); check('still the same world', not m.wrong, m.wrong[:6])
+
+
+def rule_ef(): with_ef(lambda: rule('EF', 'battlegrounds_x2.exe', True))
 
 
 def crowd(players, computers, seconds=30, least=12, **match):
@@ -506,14 +537,14 @@ def again():
         check('autosave works again when playing alone', re.search(r'^autosave \d', m.log(0), re.M), m.log(0)[-600:])
 
 
-SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, lost, difference, saved, vanished, host, again, ef)}
+SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, lost, difference, saved, vanished, host, again, rule, rule_ef, ef)}
 
 
 if __name__ == '__main__':
     chosen = [a for a in sys.argv[1:] if a in SCENARIOS] or [n for n in SCENARIOS if n != 'ef' and not (gamelib.WINE and n == 'versions')]
     gamelib.Agent.build()                                      # once, not by both players
     os.makedirs(HOME, exist_ok=True)
-    for i in range(1, 1 + max({'eight': 8, 'four': 4, 'host': 3}.get(n, 2) for n in chosen)): gamelib.copies(os.path.join(HOME, str(i)), 'ef' in chosen)
+    for i in range(1, 1 + max({'eight': 8, 'four': 4, 'host': 3, 'rule': 3, 'rule_ef': 3}.get(n, 2) for n in chosen)): gamelib.copies(os.path.join(HOME, str(i)), any(n.endswith('ef') for n in chosen))
     with Lan():
         for name in chosen:
             t = time.time(); print(name, flush=True)

@@ -111,6 +111,15 @@ public static class WindowTest
         Check($"{language}: faster orders are turned on once, and then stay off if the player wants that", on && !vm.FastTurns);
         vm.FastTurns = true; vm.SaveAll(); Settle();
 
+        // only the picture: chosen for each version, and the other settings stay
+        vm.PictureOnly = true; vm.Camera = "1366x768"; vm.SaveAll();
+        bool one = vm.PictureOnly && Use() == "picture" && vm.HdText == first.Contains("HDText=1");
+        var ef = vm.SelectedGame!; vm.SelectedGame = vm.Games.First(g => g != ef); vm.SaveAll(); one &= !vm.PictureOnly && Use() == "everything";
+        vm.SelectedGame = ef; one &= vm.PictureOnly; vm.UseEverything = true; vm.SaveAll(); vm.Reload();
+        Check($"{language}: only the picture, for one version", one && !vm.PictureOnly && Use() == "everything");
+        Check($"{language}: the camera for multiplayer is kept", vm.Camera == "1366x768"); vm.Camera = ""; vm.SaveAll(); Settle();
+        string Use() => new IniFile(Path.Combine(game, Installer.IniName)).GetString("General", "Use", "");
+
         tabs.SelectedIndex = 3; Settle();
         var open = tabs.GetVisualDescendants().OfType<ComboBox>().First(b => b.IsEffectivelyVisible);
         open.IsDropDownOpen = true; Picture(w, $"{language} list"); open.IsDropDownOpen = false; Settle();
@@ -121,6 +130,7 @@ public static class WindowTest
         Dialog(w, new ReportDialog(null, null), $"{language} report");
         Dialog(w, new PlayCheckDialog(selected.Name, PlayCheck.Of(selected.Dir, selected.Variant), true), $"{language} check");
         Dialog(w, new EfDialog([new("Window Mode is on", "The game will close on startup.", true)], "1920x1080", true, false, true), $"{language} ef");
+        Dialog(w, new LinuxDialog(starting: true), $"{language} linux");
         Dialog(w, new VersionsDialog([new("v2.0.8", new Version(2, 0, 8), "## New\n- **One** thing\n- Another", "x", "x", new DateTime(2026, 12, 20)), new("v2.0.7", new Version(2, 0, 7), "Older", "x", "x")], vm.Version), $"{language} versions");
         Dialog(w, new ModDialog(vm.ModPrograms, GameVariant.CloneCampaigns, "Files: 3, 12 MB, from\n    /somewhere", "A mod", vm.Mods), $"{language} mod");
 

@@ -20,7 +20,8 @@ public enum EfPreset
 public sealed class EfSettings
 {
     public const string DefaultKey = @"Software\LucasArts Entertainment Company LLC\Star Wars Galactic Battlegrounds: Expanding Fronts\Configurator";
-    private const string WindowMode = "Window Mode", OwnText = "Alternative Text Rendering", Patch = "Resolution Patch Enabled", Fps = "Enable FPS";
+    public const string WindowMode = "Window Mode";
+    private const string OwnText = "Alternative Text Rendering", Patch = "Resolution Patch Enabled", Fps = "Enable FPS";
     // On its first run (game or Configurator) EF makes these from the game's own
     // files, with its colours, and then writes "5" into Data\palette. With that
     // marker it never looks at them again, and without them it cannot start.

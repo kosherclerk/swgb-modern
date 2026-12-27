@@ -406,6 +406,72 @@ try
     }
     Check("a file without texts has none", new StringTable(new byte[300]).Text(1) == null && new StringTable([]).Text(1) == null);
 
+    // Cabinets packed by Windows itself: a program (with calls, which LZX treats in a special way), text and noise
+    var noise = new byte[200_001]; new Random(5).NextBytes(noise);
+    var packedFiles = new Dictionary<string, byte[]>
+    {
+        ["program.dll"] = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SystemX86), "d3dx9_43.dll") is var directX && File.Exists(directX) ? directX : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SystemX86), "shell32.dll")),
+        ["noise.bin"] = noise, ["text.txt"] = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(0, 60000).Select(i => $"line {i % 977} of {i}\r\n"))), ["small.txt"] = "x"u8.ToArray(),
+    };
+    Directory.CreateDirectory(P("Cab"));
+    foreach (var (n, d) in packedFiles) File.WriteAllBytes(P("Cab", n), d);
+    await Task.WhenAll(new[] { "None", "MSZIP", "LZX:15", "LZX:21" }.Select(async kind =>
+    {
+        var name = kind.Replace(":", "");
+        File.WriteAllText(P("Cab", name + ".ddf"), $".Set CabinetNameTemplate={name}.cab\r\n.Set DiskDirectoryTemplate={P("Cab")}\r\n.Set MaxDiskSize=0\r\n.Set Cabinet=on\r\n.Set Compress={(kind == "None" ? "off" : "on")}\r\n" +
+            $".Set RptFileName=nul\r\n.Set InfFileName=nul\r\n{(kind == "None" ? "" : $".Set CompressionType={kind.Split(':')[0]}\r\n")}{(kind.Contains(':') ? $".Set CompressionMemory={kind.Split(':')[1]}\r\n" : "")}" +
+            string.Join("\r\n", packedFiles.Keys.Select(f => $"\"{P("Cab", f)}\" \"Sub\\{f.ToUpperInvariant()}\"")) + "\r\n");
+        using var make = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("makecab.exe", $"/F \"{P("Cab", name + ".ddf")}\"") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, WorkingDirectory = P("Cab") })!;
+        await make.StandardOutput.ReadToEndAsync(); await make.WaitForExitAsync();
+    }));
+    foreach (var name in new[] { "None", "MSZIP", "LZX15", "LZX21" })
+    {
+        var cab = File.ReadAllBytes(P("Cab", name + ".cab"));
+        byte[] inProgram = [.. new byte[1000], .. "MSCF"u8, 0, 0, 0, 0, .. new byte[500], .. cab, .. new byte[100]];       // self-extracting
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var taken = Cabinet.Extract(inProgram, packedFiles.Keys);
+        Check($"cabinet {name}: {taken.Count} files, {cab.Length / 1000} KB, {clock.ElapsedMilliseconds} ms", taken.Count == packedFiles.Count && packedFiles.All(f => taken[f.Key].AsSpan().SequenceEqual(f.Value)));
+        Check($"cabinet {name}: one file", Cabinet.Extract(cab, ["small.txt", "missing.txt"]) is { Count: 1 } one && one["small.txt"].Length == 1);
+        var broken = (byte[])cab.Clone(); for (int i = 2000; i < broken.Length; i += 9973) broken[i] ^= 0x5A;
+        bool fine; try { Cabinet.Extract(broken, ["program.dll"]); fine = true; } catch (InvalidDataException) { fine = true; } catch (Exception e) { Console.WriteLine("      " + e); fine = false; }
+        Check($"cabinet {name}: a damaged one ends well", fine);
+    }
+
+    // Downloads for Linux: only the exact file is kept
+    LauncherLog.Home = P("Settings"); LauncherLog.Folder = P("Settings");
+    var listen = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); listen.Start();
+    int asked = 0; var served = noise;
+    _ = Task.Run(async () =>
+    {
+        while (true)
+        {
+            using var c = await listen.AcceptTcpClientAsync(); asked++;
+            var s = c.GetStream(); await s.ReadAsync(new byte[4096]);
+            await s.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Length: {served.Length}\r\nConnection: close\r\n\r\n")); await s.WriteAsync(served);
+        }
+    });
+    var wantedFile = new SetupFile("Noise", $"http://127.0.0.1:{((System.Net.IPEndPoint)listen.LocalEndpoint).Port}/a/noise.bin", noise.Length, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(noise)).ToLowerInvariant());
+    double far = 0;
+    var fetched = await LinuxSetup.Fetch(wantedFile, d => far = d, default);
+    Check("a download", File.ReadAllBytes(fetched).AsSpan().SequenceEqual(noise) && far == 1);
+    await LinuxSetup.Fetch(wantedFile, _ => { }, default); Check("one that is there isn't downloaded again", asked == 1);
+    File.Delete(fetched);
+    foreach (var (what, bytes) in new[] { ("changed", noise.Select((b, i) => i == 7 ? (byte)(b + 1) : b).ToArray()), ("longer", [.. noise, 1]), ("shorter", noise[..^1]) })
+    {
+        served = bytes; bool refused = false;
+        try { await LinuxSetup.Fetch(wantedFile, _ => { }, default); } catch (InvalidDataException) { refused = true; }
+        Check($"a {what} file is refused and removed", refused && Directory.GetFiles(P("Settings", "downloads")).Length == 0);
+    }
+    using (var stop = new CancellationTokenSource())
+    {
+        served = noise; bool canceled = false;
+        try { await LinuxSetup.Fetch(wantedFile, _ => stop.Cancel(), stop.Token); } catch (OperationCanceledException) { canceled = true; }
+        Check("a canceled download leaves nothing", canceled && Directory.GetFiles(P("Settings", "downloads")).Length == 0);
+    }
+    listen.Stop();
+    bool offline = false; try { await LinuxSetup.Fetch(wantedFile, _ => { }, default); } catch (IOException e) when (e.Message.Contains("internet connection")) { offline = true; }
+    Check("no connection: said in plain words", offline);
+
     // what is only used on Linux, as far as it can be tried here
     string[] reg = ["WINE REGISTRY Version 2", @"[Software\\EF: X\\Configurator\\Sub] 1", "\"Window Mode\"=dword:00000007", @"[Software\\EF: X\\Configurator] 1734", "#time=1", "\"Name\"=\"text\"", "\"Window Mode\"=dword:0000001f", "", "[Other]", "\"Fps\"=dword:00000001"];
     Check("Wine's registry file", Wine.Number(reg, @"Software\EF: X\Configurator", "Window Mode") == 31 && Wine.Number(reg, @"Software\EF: X\Configurator", "Fps") == null && Wine.Number(reg, @"Software\EF: X", "Window Mode") == null);

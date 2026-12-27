@@ -16,9 +16,18 @@ public partial class MainWindow
         try
         {
             var ef = new EfSettings(dir);
-            var conflicts = ef.Conflicts(_vm.HdText);
+            bool picture = _vm.PictureOnly;
+            if (starting && picture && _vm.Prefs.EfBefore is { Count: > 0 } before)
+            {
+                // EF as its player had set it up. Its Window Mode stays off, because the game would close.
+                await Task.Run(() => ef.Write(before.Where(v => v.Key != EfSettings.WindowMode).ToDictionary()));
+                _vm.Prefs.EfBefore = null;
+                _vm.Prefs.EfOwnResolution = false;      // back to "Everything": asked again
+                LauncherLog.Write("EF's own settings restored: " + ef.Describe());
+            }
+            var conflicts = ef.Conflicts(_vm.HdText && !picture);
             // the settings of the Display tab don't reach EF: ask once whether they should
-            bool ownSize = ef.OwnResolution && _vm.EnhWidescreen;
+            bool ownSize = ef.OwnResolution && _vm.EnhWidescreen && !picture;
             if (starting && conflicts.Count == 0 && (!ownSize || _vm.Prefs.EfOwnResolution)) return true;
             var (w, h) = _vm.EffectiveResolution();
             var dlg = new EfDialog(conflicts, $"{w}x{h}", starting, _vm.Prefs.EfBefore is { Count: > 0 }, ownSize);

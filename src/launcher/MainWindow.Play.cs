@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using SWGBModern.Core;
 
@@ -118,7 +119,10 @@ public partial class MainWindow
         if (Steam.Ready()) return true;
         if (!OperatingSystem.IsWindows())
         {
-            await Show(F($"This is the Steam version of the game. On Linux, Steam has to start it. Right-click the game in Steam, choose Properties and enter this under Launch Options:\n\n\"{Environment.ProcessPath}\" %command%\n\nThen click Play in Steam. The launcher opens, and you can start the game from here."));
+            var option = $"\"{Environment.ProcessPath}\" %command%";
+            bool copied = false;
+            try { await Clipboard!.SetTextAsync(option); copied = true; } catch (Exception ex) { LauncherLog.Write("clipboard: " + ex.Message); }
+            await Show(F($"This is the Steam version of the game. On Linux, Steam has to start it. Right-click the game in Steam, choose Properties and enter this under Launch Options:\n\n{option}\n\nThen click Play in Steam. The launcher opens, and you can start the game from here.") + (copied ? "\n\n" + T("The line has been copied, so you can paste it there.") : ""));
             return false;
         }
         if (!Steam.Start()) { await Show(T("This is the Steam version of the game. It needs Steam, but Steam isn't installed on this PC.")); return false; }
@@ -135,11 +139,14 @@ public partial class MainWindow
     private async Task<bool> WineReady(GameExecutable selected)
     {
         if (OperatingSystem.IsWindows() || Steam.Command != null || Installer.IsSteam(selected.ExePath)) return true;
-        if (Wine.Program == null)
+        // DirectPlay is only for multiplayer: offered once, later with the buttons on the Play and Fixes tabs
+        if (LinuxSetup.NeedsWine || (!_vm.Prefs.LinuxAsked && (LinuxSetup.NeedsDirectPlay || LinuxSetup.OldWine > 0)))
         {
-            _vm.Status = T("Wine wasn't found.");
-            await Show(T("The game needs Wine to run on Linux, but Wine wasn't found. Install the package \"wine\" with your package manager, then click Play again."));
-            return false;
+            var dlg = new LinuxDialog(starting: true);
+            await dlg.ShowDialog(this);
+            _vm.LinuxChanged();
+            if (!dlg.Ready) { _vm.Status = LinuxSetup.NeedsWine ? T("Wine wasn't found.") : ""; return false; }
+            _vm.Prefs.LinuxAsked = true;
         }
         if (Wine.PrefixMade) return true;
         _vm.Status = T("Setting up Wine for the game. This is only needed once...");

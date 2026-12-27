@@ -228,8 +228,7 @@ int WINAPI H_DrawTextExA(HDC dc, LPSTR str, int len, LPRECT rc, UINT fmt, LPDRAW
 void TextLayer::Install() {
     g_hd = CfgBool("Enhancements", "HDText", false);
     TextOverlay::Configure(g_hd);
-    g_enabled = g_hd || CfgBool("Zoom", "Enabled", false);   // zoom needs the text draws too
-    if (!g_enabled) return;
+    g_enabled = true;                  // the zoom needs the text draws too, and the host of a network game can turn it on (camera.cpp)
     void* o = HookIAT(nullptr, "GDI32.dll", "TextOutA", (void*)H_TextOutA);
     if (o) pTextOutA = (decltype(&TextOutA))o;
     if (void* d = HookIAT(nullptr, "USER32.dll", "DrawTextA", (void*)H_DrawTextA)) pDrawTextA = (decltype(&DrawTextA))d;

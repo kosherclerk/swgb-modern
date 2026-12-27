@@ -36,7 +36,26 @@ static void FromUtf8(wchar_t (&text)[512]) {
         wcscpy(text, right);
 }
 
+// [General] Use=picture: the mod only puts the picture on the screen, and the game plays as it
+// did without the mod. These settings then count as off, whatever the file says, so the player's
+// own choices are still there afterwards. Fixes for crashes and for games out of sync stay.
+static const char* OffForPicture(const char* section, const char* key) {
+    static const struct { const char *section, *key, *value; } off[] = {
+        {"Enhancements", "HDText", "0"}, {"Enhancements", "SmoothFog", "0"}, {"Zoom", "Enabled", "0"}, {"Audio", "Enabled", "0"},
+        {"Fixes", "Widescreen", "0"}, {"Fixes", "GameFPS", "0"}, {"Fixes", "SmoothScroll", "0"}, {"Fixes", "IsolateVolume", "0"},
+        {"Fixes", "PauseOnFocusLoss", "0"}, {"Fixes", "AutoSaveMinutes", "0"}, {"Fixes", "SaveBackups", "0"},
+        {"Fixes", "FastTurns", "0"}, {"Fixes", "FastBattleStart", "0"}, {"Fixes", "FastNetworkCheck", "0"}};
+    for (auto& o : off) if (!_stricmp(o.section, section) && !_stricmp(o.key, key)) return o.value;
+    return nullptr;
+}
+
+bool PictureOnly() {
+    static const bool only = CfgStr("General", "Use", "everything") == "picture";
+    return only;
+}
+
 std::string CfgStr(const char* section, const char* key, const char* def) {
+    if (const char* off = OffForPicture(section, key)) if (PictureOnly()) return off;
     wchar_t buf[512];
     GetPrivateProfileStringW(Widen(section).c_str(), Widen(key).c_str(), Widen(def).c_str(), buf, 512,
                              ConfigPath().c_str());

@@ -11,6 +11,7 @@ public static class LinuxTest
           --version) echo "wine-${FAKE_VERSION:-11.23 (Staging)}" ;;
           wineboot) mkdir -p "$WINEPREFIX"; echo > "$WINEPREFIX/system.reg" ;;
           regedit) cp "$(linux "$3")" "$WINEPREFIX/given.reg" ;;
+          *regsvr32*) echo "$3" >> "$WINEPREFIX/registered" ;;
           *) [ -n "$NO_WAYLAND" ] && [ -z "$DISPLAY" ] && exit 1; echo "$WINEDLLOVERRIDES in $PWD, display: ${DISPLAY-none}, xwayland: ${SWGBM_XWAYLAND-none}"; [ -n "$NO_WINDOW" ] || (sleep 1; : > "$(linux "$SWGBM_READY")") & name="Z:${1//\//\\}"; (exec -a "$name" sleep 20) & [ -n "$LEAVES" ] || wait ;;
         esac
         """;
@@ -100,6 +101,39 @@ public static class LinuxTest
             Wine.WriteNumbers(@"Software\Test", new Dictionary<string, int?> { ["Window Mode"] = 31, ["Old"] = null });
             check("settings go through Wine's regedit", File.ReadAllText(P("prefix", "given.reg"), Encoding.ASCII).Contains("[HKEY_CURRENT_USER\\Software\\Test]\r\n\"Window Mode\"=dword:0000001f\r\n\"Old\"=-"));
 
+            // the setup without a terminal: a Wine and DirectPlay from a server on this PC
+            Environment.SetEnvironmentVariable("WINE", null); Wine.OwnFolder = P("own wine");
+            File.WriteAllText(P("pack.sh"), $"set -e; mkdir -p '{P("pack")}/wine-1/bin'; cp '{fake}' '{P("pack")}/wine-1/bin/wine'; tar -cJf '{P("wine.tar.xz")}' -C '{P("pack")}' wine-1");
+            using (var pack = System.Diagnostics.Process.Start("bash", [P("pack.sh")])) pack.WaitForExit();
+            var names = new[] { "dplaysvr.exe", "dplayx.dll", "dpmodemx.dll", "dpnet.dll", "dpnhpast.dll", "dpnhupnp.dll", "dpnsvr.exe", "dpwsockx.dll" };
+            var program = Encoding.ASCII.GetBytes("MZ".PadRight(0x40) + "This program cannot be run".PadRight(0x100));
+            byte[] redist = [.. new byte[700], .. Stored([("other.cab", new byte[50]), ("DXNT.cab", Stored([.. names.Select(n => (n, program))]))])];
+            using var server = new System.Net.HttpListener(); server.Prefixes.Add("http://127.0.0.1:48123/"); server.Start();
+            _ = Task.Run(async () =>
+            {
+                while (server.IsListening)
+                {
+                    var c = await server.GetContextAsync();
+                    var data = c.Request.Url!.AbsolutePath == "/wine.tar.xz" ? File.ReadAllBytes(P("wine.tar.xz")) : redist;
+                    c.Response.ContentLength64 = data.Length; await c.Response.OutputStream.WriteAsync(data); c.Response.Close();
+                }
+            });
+            static string Sum(byte[] b) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(b));
+            var tar = File.ReadAllBytes(P("wine.tar.xz"));
+            LinuxSetup.WineFile = new("Wine", "http://127.0.0.1:48123/wine.tar.xz", tar.Length, Sum(tar));
+            LinuxSetup.DirectXFile = new("DirectPlay", "http://127.0.0.1:48123/directx.exe", redist.Length, Sum(redist));
+            for (int i = 0; i < 2; i++) LinuxSetup.GetWine(_ => { }, default).Wait();        // the second one replaces the first
+            check("a downloaded Wine is used", Wine.Program == P("own wine", "bin", "wine") && Wine.Major(Wine.VersionText()) == 11 && LinuxSetup.OldWine == 0 && !Directory.Exists(P("own wine.old")));
+            LinuxSetup.Reset();
+            Directory.CreateDirectory(P("prefix", "drive_c", "windows", "syswow64"));
+            File.WriteAllText(P("wine's own"), "Wine's"); File.CreateSymbolicLink(P("prefix", "drive_c", "windows", "syswow64", "dplayx.dll"), P("wine's own"));
+            check("a new Wine folder has no DirectPlay", Wine.PrefixMade && LinuxSetup.NeedsDirectPlay && Directory.Exists(P("prefix.old")));
+            LinuxSetup.GetDirectPlay(_ => { }, default).Wait();
+            check("DirectPlay is installed", !LinuxSetup.NeedsDirectPlay && names.All(n => File.Exists(P("prefix", "drive_c", "windows", "syswow64", n))) && File.ReadAllText(P("wine's own")) == "Wine's");
+            check("... and preferred to Wine's", File.ReadAllText(P("prefix", "given.reg")) is var given && given.Contains("\"dplayx\"=\"native\"") && given.Contains("\"dplaysvr.exe\"=\"native\""));
+            check("... and registered", File.ReadAllLines(P("prefix", "registered")) is ["dplayx.dll", "dpnet.dll", "dpnhpast.dll", "dpnhupnp.dll"]);
+            check("the downloads are gone", Directory.GetFiles(P("settings", "downloads")).Length == 0);
+
             LauncherLog.Write("at " + Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "x"));
             check("log without the user's folder", !File.ReadAllText(LauncherLog.FilePath).Contains(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + "/x"));
             var monitors = X11.Monitors(); Console.WriteLine("      monitors: " + string.Join("; ", monitors.Select(m => $"{m.W}x{m.H} {m.Hz} Hz, {m.Modes.Count} modes{(m.Primary ? ", primary" : "")}")));
@@ -107,5 +141,18 @@ public static class LinuxTest
             check("no window of a program that isn't there", X11.HasWindow("nothing.exe") != true);
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    /// <summary>A cabinet without compression.</summary>
+    private static byte[] Stored((string Name, byte[] Data)[] files)
+    {
+        var all = files.SelectMany(f => f.Data).ToArray(); var blocks = all.Chunk(0x8000).ToArray();
+        int list = 36 + 8, data = list + files.Sum(f => 17 + f.Name.Length), size = data + blocks.Sum(b => 8 + b.Length), at = 0;
+        using var s = new MemoryStream(); using var w = new BinaryWriter(s);
+        w.Write("MSCF"u8); w.Write(0); w.Write(size); w.Write(0); w.Write(list); w.Write(0); w.Write((byte)3); w.Write((byte)1); w.Write((short)1); w.Write((short)files.Length); w.Write(0); w.Write((short)0);
+        w.Write(data); w.Write((short)blocks.Length); w.Write((short)0);
+        foreach (var (n, d) in files) { w.Write(d.Length); w.Write(at); w.Write((short)0); w.Write(0); w.Write((short)0x20); w.Write(Encoding.ASCII.GetBytes(n + "\0")); at += d.Length; }
+        foreach (var b in blocks) { w.Write(0); w.Write((ushort)b.Length); w.Write((ushort)b.Length); w.Write(b); }
+        w.Flush(); return s.ToArray();
     }
 }

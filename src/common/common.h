@@ -28,6 +28,7 @@ const std::wstring& GameDir();
 const std::wstring& LogDir();     // logs, crash dumps and captures: <game>\SWGBModern\logs, or [Debug] LogFolder
 std::wstring ConfigPath();     // <GameDir>\SWGBModern.ini
 
+bool        PictureOnly();      // see common.cpp
 int         CfgInt(const char* section, const char* key, int def);
 float       CfgFloat(const char* section, const char* key, float def);
 std::string CfgStr(const char* section, const char* key, const char* def);

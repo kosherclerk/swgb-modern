@@ -65,7 +65,7 @@ static void Init() {
     if (g_init) return;
     g_init = true;
     GameExe exe = DetectExe();
-    LOG("SWGB Modern ddraw loaded into %s build", ExeName(exe));
+    LOG("SWGB Modern ddraw loaded into %s build%s", ExeName(exe), PictureOnly() ? ", only for the picture" : "");
     AddCdPath();
     TextLayer::Install();
     Window::InstallHooks();

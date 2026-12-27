@@ -27,6 +27,7 @@ public sealed class LauncherPrefs
     public bool SkipIntro { get; set; } = true;
     public bool CheckUpdates { get; set; } = true;
     public bool CloseOnPlay { get; set; }
+    public bool LinuxAsked { get; set; }                    // the player has seen the offer to download DirectPlay
     public string ResolutionMode { get; set; } = "auto";   // auto | classic | custom
     public int NativeW { get; set; }                        // 0 = detect
     public int NativeH { get; set; }
@@ -34,6 +35,7 @@ public sealed class LauncherPrefs
     public double Scale { get; set; }                       // 0 = closest to original
     public Dictionary<string, int?>? EfBefore { get; set; } // Expanding Fronts' own settings before a preset changed them
     public bool EfOwnResolution { get; set; }               // the player wants EF's own resolution: don't ask again
+    public List<string> PictureOnly { get; set; } = [];     // versions that use the mod only for the picture (GameExecutable.Key)
     public string? Language { get; set; }                   // null = that of Windows
     public string? Profile { get; set; }                    // faithful | enhanced | custom (null = first run)
 
@@ -122,6 +124,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
     public ObservableCollection<Choice> ZoomInChoices { get; } = [new("100", T("100% (no zoom in)")), new("125", T("Up to 125%")), new("150", T("Up to 150%")), new("200", T("Up to 200%"))];
     public string ZoomIn { get; set { if (Set(ref field, value ?? field)) On(nameof(ZoomEnabled)); } } = "100";
+    /// <summary>Multiplayer: everybody sees as much of the map as a player with this screen (src/ddraw/camera.cpp).</summary>
+    public ObservableCollection<Choice> Cameras { get; } = [new("", T("Off: each player's own")), new("1024x768", F($"As with {"1024x768"}")), new("1280x1024", F($"As with {"1280x1024"}")),
+        new("1366x768", F($"As with {"1366x768"}")), new("1600x900", F($"As with {"1600x900"}")), new("1920x1080", F($"As with {"1920x1080"}")), new("2560x1440", F($"As with {"2560x1440"}"))];
+    public string Camera { get; set => Set(ref field, value ?? field); } = "";
     public bool ZoomSnap { get; set => Set(ref field, value); } = true;
     // The interface is as large as the scale says, the battlefield is drawn at the
     // monitor's own resolution: the mod's zoom, starting zoomed out by the scale.
@@ -162,9 +168,21 @@ public sealed class MainViewModel : INotifyPropertyChanged
         On(nameof(SelectedInstall));
         Status = F($"Selected the game in {dir}.");
     }
-    public GameExecutable? SelectedGame { get; set { if (Set(ref field, value)) { On(nameof(IsExpandingFronts)); On(nameof(IsMod)); On(nameof(CanUse4Gb)); if (value?.Mod is { } m) _modProgram = m.Runs; On(nameof(ModProgram)); _ = ShowRulesCode(); } } }
+    public GameExecutable? SelectedGame { get; set { if (Set(ref field, value)) { On(nameof(IsExpandingFronts)); On(nameof(PictureOnly)); On(nameof(UseEverything)); On(nameof(ProfileText)); On(nameof(IsMod)); On(nameof(CanUse4Gb)); if (value?.Mod is { } m) _modProgram = m.Runs; On(nameof(ModProgram)); _ = ShowRulesCode(); } } }
     public bool CanUse4Gb => SelectedGame is not { } g || !Installer.IsSteam(g.ExePath);
     public bool IsMod => SelectedGame?.Mod != null;
+    /// <summary>The selected version uses the mod only for the picture and plays as it did without it. The other settings are kept but don't count.</summary>
+    public bool PictureOnly
+    {
+        get => SelectedGame is { } g && Prefs.PictureOnly.Contains(g.Key);
+        set
+        {
+            if (SelectedGame is not { } g || value == PictureOnly) return;
+            if (value) Prefs.PictureOnly.Add(g.Key); else Prefs.PictureOnly.Remove(g.Key);
+            On(); On(nameof(UseEverything)); On(nameof(ProfileText));
+        }
+    }
+    public bool UseEverything { get => !PictureOnly; set => PictureOnly = !value; }
     /// <summary>Where the selected version runs: the game's folder or the mod's own copy.</summary>
     /// <summary>The launcher's log goes to the game's logs folder, but not into a game without the mod.</summary>
     public void LogHere() { if (GameDir != null && Directory.Exists(Path.Combine(GameDir, "SWGBModern"))) LauncherLog.MoveTo(LogFolder.Of(GameDir)); }
@@ -233,7 +251,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (GameDir == null || !File.Exists(IniPath)) return;
         var copy = Path.Combine(dir, Installer.IniName);
         File.Copy(IniPath, copy, true);
-        var ini = new IniFile(copy); Directory.CreateDirectory(LogFolder.Of(GameDir)); ini.Set("Debug", "LogFolder", OperatingSystem.IsWindows() ? LogFolder.Of(GameDir) : Wine.PathOf(LogFolder.Of(GameDir))); ini.Save();     // one folder for all logs
+        var ini = new IniFile(copy); ini.Set("General", "Use", PictureOnly ? "picture" : "everything"); Directory.CreateDirectory(LogFolder.Of(GameDir)); ini.Set("Debug", "LogFolder", OperatingSystem.IsWindows() ? LogFolder.Of(GameDir) : Wine.PathOf(LogFolder.Of(GameDir))); ini.Save();     // one folder for all logs
     }
     public bool IsExpandingFronts => SelectedGame?.Variant == GameVariant.ExpandingFronts;
     private string _status = "";
@@ -248,11 +266,16 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool CanUninstall => ModIdle && IsInstalled;
     public string InstallStateText { get; set => Set(ref field, value); } = "";
     public string Version => "v" + Installer.Version;
-    public string DirectPlayText => MultiplayerNeeds != null ? T("Wine's own version. Single player works, but multiplayer needs Microsoft's.")
+    public string DirectPlayText => ShowMultiplayerNeeds ? T("Wine's own version. Single player works, but multiplayer needs Microsoft's.")
         : SystemInfo.DirectPlayInstalled() ? T("Installed") : T("Not installed (the game may not start without it)");
-    /// <summary>On Linux without Microsoft's DirectPlay: the command that installs it.</summary>
-    public string? MultiplayerNeeds => OperatingSystem.IsWindows() || Wine.HasDirectPlay(Wine.Prefix) ? null : Wine.DirectPlayCommand;
-    public bool ShowMultiplayerNeeds => MultiplayerNeeds != null;
+    /// <summary>On Linux without Microsoft's DirectPlay.</summary>
+    public bool ShowMultiplayerNeeds => !OperatingSystem.IsWindows() && LinuxSetup.NeedsDirectPlay;
+    // Linux; not when Steam's Proton runs the game
+    public static bool OnLinux => !OperatingSystem.IsWindows() && Steam.Command == null;
+    public static bool CanResetWine => string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WINEPREFIX"));     // the player's own folder is left alone
+    public string LinuxText => !OnLinux ? "" : LinuxSetup.NeedsWine ? T("Wine is missing. The launcher offers to download it when you click Play.")
+        : LinuxSetup.NeedsDirectPlay ? T("Ready for single player. Multiplayer needs one more download.") : T("Ready for single player and multiplayer.");
+    public void LinuxChanged() { On(nameof(LinuxText)); On(nameof(ShowMultiplayerNeeds)); On(nameof(DirectPlayText)); }
     public bool DirectPlayMissing => !SystemInfo.DirectPlayInstalled();
     public void DirectPlayChanged() { On(nameof(DirectPlayText)); On(nameof(DirectPlayMissing)); }
 
@@ -365,7 +388,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         foreach (var n in new[] { nameof(EnhWidescreen), nameof(EnhSmooth), nameof(ProfileText) }) On(n);
     }
     // from the options themselves: they can be changed one by one after choosing a profile
-    public string ProfileText => (EnhWidescreen, EnhSmooth, HdText, SmoothFog) switch
+    public string ProfileText => PictureOnly ? T("Picture only (chosen on the Play tab)") : (EnhWidescreen, EnhSmooth, HdText, SmoothFog) switch
     {
         (false, false, false, false) => T("Faithful (original look with compatibility fixes)"),
         (true, true, true, true) => T("Enhanced (widescreen, 60 fps, HD text and smooth fog)"),
@@ -424,6 +447,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ZoomOut = PickZoom(ZoomChoices, zoom.Out);
         ZoomIn = PickZoom(ZoomInChoices, zoom.In);
         NativeMap = zoom.Start < 100;
+        var camera = ini.GetString("Zoom", "Camera", "").Trim().ToLowerInvariant();
+        if (System.Text.RegularExpressions.Regex.IsMatch(camera, @"^\d{4}x\d{3,4}$") && Cameras.All(c => c.Value != camera)) Cameras.Add(new Choice(camera, F($"As with {camera}")));      // set by hand
+        Camera = Pick(Cameras, camera, "");
         ZoomSnap = ini.GetBool("Zoom", "SnapAt100", true);
         var mon = ini.GetString("Display", "Monitor", "");
         Monitor = Monitors.Any(m => m.Value == mon) ? mon : "";
@@ -518,6 +544,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ini.Set("Widescreen", "PanelStyle", PanelStyle);
         new ZoomSettings(int.Parse(ZoomOut), int.Parse(ZoomIn), StartZoom()).Save(ini);
         ini.Set("Zoom", "SnapAt100", ZoomSnap);
+        ini.Set("Zoom", "Camera", Camera);
+        if (!IsMod) ini.Set("General", "Use", PictureOnly ? "picture" : "everything");      // a mod has its own file, see CopySettingsTo
         ini.Set("Display", "Monitor", Monitor);
         ini.Set("Fixes", "GameFPS", GameFps);
         ini.Set("Fixes", "AutoSaveMinutes", AutoSave);
@@ -537,7 +565,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ini.Set("Video", "PlayIntro", PlayIntro);
         ini.Set("Debug", "CrashDumps", CrashDumps);
         ini.Save();
-        LauncherLog.Write($"settings saved: {Renderer} {Mode} {ScaleMode} {Filter} vsync {VSync}, {w}x{h} {ResolutionMode} on {nw}x{nh}, {GameFps} fps, HD text {HdText}, smooth fog {SmoothFog}, zoom {ZoomOut}-{ZoomIn}, " +
+        LauncherLog.Write($"settings saved: {Renderer} {Mode} {ScaleMode} {Filter} vsync {VSync}, {w}x{h} {ResolutionMode} on {nw}x{nh}, {GameFps} fps, HD text {HdText}, smooth fog {SmoothFog}, zoom {ZoomOut}-{ZoomIn}, camera {(Camera == "" ? "free" : Camera)}, picture only {PictureOnly}, " +
                           $"audio {AudioEnabled}, intro {PlayIntro}, log {Log || Diagnostics}, 4 GB {LargeAddressAware}");
     }
 }

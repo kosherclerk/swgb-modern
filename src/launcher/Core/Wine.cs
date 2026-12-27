@@ -17,8 +17,11 @@ public static class Wine
     public static string Prefix { get; } = Environment.GetEnvironmentVariable("WINEPREFIX") is { Length: > 0 } own ? own
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SWGBModern", "wine");
 
-    /// <summary>The wine program, or null if there is none.</summary>
-    public static string? Program => Environment.GetEnvironmentVariable("WINE") is { Length: > 0 } own ? Find(own) : Find("wine");
+    /// <summary>Where the launcher puts a Wine it has downloaded (LinuxSetup).</summary>
+    public static string OwnFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SWGBModern", "wine-program");
+
+    /// <summary>The wine program, or null if there is none. A downloaded one goes before the system's: the player asked for it.</summary>
+    public static string? Program => Environment.GetEnvironmentVariable("WINE") is { Length: > 0 } own && Find(own) is { } chosen ? chosen : Find(Path.Combine(OwnFolder, "bin", "wine")) ?? Find("wine");
 
     /// <summary>A program in the PATH.</summary>
     public static string? Find(string name) => name.Contains('/') ? File.Exists(name) ? name : null
@@ -43,16 +46,21 @@ public static class Wine
         return new[] { "lib/wine", "lib64/wine", "lib/x86_64-linux-gnu/wine", "lib" }.Any(d => File.Exists(Path.Combine(top, d, "x86_64-unix", "winewayland.so")));
     }
 
-    private static int Version(string wine)
+    private static int Version(string wine) => Major(VersionText(wine));
+
+    /// <summary>"wine-11.23 (Staging)", or nothing when it doesn't run.</summary>
+    public static string VersionText(string? wine = null)
     {
+        wine ??= Program;
+        if (wine == null) return "";
         try
         {
             using var p = Process.Start(new ProcessStartInfo(wine, "--version") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true })!;
             var text = p.StandardOutput.ReadToEndAsync();
-            if (!p.WaitForExit(5000)) { p.Kill(true); return 0; }
-            return Major(text.Result);
+            if (!p.WaitForExit(5000)) { p.Kill(true); return ""; }
+            return text.Result.Trim();
         }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or AggregateException) { return 0; }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or AggregateException) { return ""; }
     }
 
     /// <summary>11 of "wine-11.23 (Staging)".</summary>
@@ -132,9 +140,6 @@ public static class Wine
         });
     }
 
-    /// <summary>What the player enters in a terminal to install it.</summary>
-    public static string DirectPlayCommand => $"WINEPREFIX=\"{Prefix}\" winetricks directplay";
-
     // ------------------------------------------------------------ registry
     // Read from Wine's file, because starting Wine for it takes a second or more. Written by Wine's own
     // regedit: while a program runs, the registry is in memory and the file only follows later.
@@ -166,18 +171,24 @@ public static class Wine
     /// <summary>null deletes the value.</summary>
     public static void WriteNumbers(string key, IReadOnlyDictionary<string, int?> values)
     {
+        var text = new StringBuilder($"REGEDIT4\r\n\r\n[HKEY_CURRENT_USER\\{key}]\r\n");
+        foreach (var (n, v) in values) text.Append($"\"{n}\"={(v is { } x ? $"dword:{x:x8}" : "-")}\r\n");
+        Import(text.ToString());
+        _written = DateTime.UtcNow.AddSeconds(1);
+        foreach (var (n, v) in values) Written[(key, n)] = v;
+    }
+
+    /// <summary>text: a .reg file.</summary>
+    public static void Import(string text)
+    {
         if (Program is not { } wine) throw new IOException(T("Wine wasn't found. Install it with your package manager."));
         if (!PrefixMade) MakePrefix();
         var file = Path.Combine(Path.GetTempPath(), $"swgbm-{Guid.NewGuid():N}.reg");
-        var text = new StringBuilder($"REGEDIT4\r\n\r\n[HKEY_CURRENT_USER\\{key}]\r\n");
-        foreach (var (n, v) in values) text.Append($"\"{n}\"={(v is { } x ? $"dword:{x:x8}" : "-")}\r\n");
-        File.WriteAllText(file, text.ToString(), Encoding.ASCII);
+        File.WriteAllText(file, text, Encoding.ASCII);
         try
         {
             using var p = Process.Start(Command(Path.Combine(LauncherLog.Home, "wine setup.log"), wine, ["regedit", "/S", PathOf(file)], Wayland))!;
             if (!p.WaitForExit(TimeSpan.FromMinutes(1)) || p.ExitCode != 0) throw new IOException(T("Wine couldn't change the settings."));
-            _written = DateTime.UtcNow.AddSeconds(1);
-            foreach (var (n, v) in values) Written[(key, n)] = v;
         }
         finally { File.Delete(file); }
     }

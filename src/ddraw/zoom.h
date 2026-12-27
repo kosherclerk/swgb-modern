@@ -26,8 +26,15 @@ void Init();
 // but the wheel can zoom in. Wait() at start; Adopt() once a battle shows the size
 // of the picture and of its battlefield.
 void Wait();
+// Also with the zoom turned off, for the limit below: then nothing changes until there is one.
 bool Waiting();
+bool Adopted();
 void Adopt(int w, int h, int battlefieldH);
+// The same view for all players of a network game, see camera.cpp: no more than `area`
+// game pixels of the battlefield are shown, and everybody may zoom out exactly that far. 0: no limit.
+// The view starts there. In a menu, where it goes to 100%, the rest of the battlefield is black.
+void SetLimit(int area);
+bool Limited();
 bool On();
 int DisplayW();
 int DisplayH();

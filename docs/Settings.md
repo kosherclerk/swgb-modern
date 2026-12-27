@@ -10,6 +10,21 @@ Changes to the filter, scaling, window mode, VSync and frame rate limit apply as
 |---|---|---|
 | `Defaults` | `2` | Used by the launcher only. It remembers that new default settings were applied once, so that your own choice stays. |
 
+## [General]
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Use` | `everything` | `everything` uses all settings below. With `picture`, the mod only draws the game on your screen, and the game plays as it does without the mod. In the launcher, this is *What the mod changes* on the Play tab. |
+
+`picture` treats these settings as off, without changing them in the file:
+
+- `HDText`, `SmoothFog`, and `Enabled` under `[Zoom]` and `[Audio]`
+- `Widescreen`, `GameFPS`, `SmoothScroll` and `IsolateVolume`
+- `PauseOnFocusLoss`, `AutoSaveMinutes` and `SaveBackups`
+- `FastTurns`, `FastBattleStart` and `FastNetworkCheck`
+
+Fixes for crashes and for multiplayer games that go out of sync stay on.
+
 ## [Display]
 
 | Key | Default | Meaning |
@@ -80,6 +95,7 @@ Changes to the filter, scaling, window mode, VSync and frame rate limit apply as
 | `MaxOut` | `70` | How far you can zoom out, from 40 to 100 percent. Lower values show more of the map but use more CPU. |
 | `MaxIn` | `125` | How far you can zoom in, from 100 to 200 percent |
 | `Start` | `100` | Zoom at the start of a battle, in percent, between `MaxOut` and `MaxIn` |
+| `Camera` | empty | Multiplayer: the size of the screen whose view of the map everyone gets, such as `1366x768`. Empty means no limit. Works with `Enabled=0` too. See [below](#the-same-camera-for-all-players). |
 | `ChosenMaxOut` | not set | Used by the launcher only. While `Start` is below 100, it remembers the zoom-out limit you chose. |
 | `SnapAt100` | `1` | Stop at 100% and at `Start` when zooming past them |
 | `KeyIn`, `KeyOut` | `ctrl+plus`, `ctrl+minus` | Keys that zoom in and out one step. The keys on the number pad work too. Leave one empty to turn it off. |
@@ -89,6 +105,18 @@ Changes to the filter, scaling, window mode, VSync and frame rate limit apply as
 **A large interface with a detailed battlefield.** On a 4K monitor, set `GameWidth` and `GameHeight` to 1920 × 1080 and set `MaxOut` and `Start` to `50`. The interface is twice as large as at 3840 × 2160, but the battlefield shows just as much detail. In the launcher, this is *Scale only the interface and show more of the map* on the Display tab.
 
 Zoom only works while you play. When you open a menu or a window such as the objectives, the view goes to 100% and the wheel and keys do nothing. Your zoom comes back when you close it. While you type a chat message, the view stays as it is. Save Game and the scenario editor look the same as without zoom.
+
+### The same camera for all players
+
+A player with a larger resolution normally sees more of the map. If you set `Camera=1366x768`, nobody with the mod sees more of the map than a player with a 1366 × 768 screen. In the launcher, this is *Camera for multiplayer* on the Display tab.
+
+- The player who creates the game decides for everyone who has the mod. If that player has set nothing, your own setting still limits your own view.
+- Everyone sees the same amount of the map, not the same rectangle. On a wide monitor, the view is wider and less tall.
+- You can still zoom in, if zoom is turned on, but not further out than the limit.
+- While a menu is open, the area around the allowed part of the map is black.
+- A few seconds after the start, a chat message tells all players about the camera. About ten seconds later, a second one says whether everyone has it, and names the players who don't have the mod. The mod can't limit their view.
+- If your game's resolution is smaller than the chosen size, you may see less than the others. To avoid that, let the player with the smallest resolution decide, or choose the same size in your own settings before the game.
+- Single-player games are not affected.
 
 ## [Video]
 

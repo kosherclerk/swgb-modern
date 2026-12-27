@@ -1,5 +1,6 @@
 // Mouse-wheel zoom geometry (see zoom.h).
 #include "zoom.h"
+#include "camera.h"
 #include <algorithm>
 #include <math.h>
 
@@ -11,7 +12,12 @@ int g_iw = 0, g_ih = 0;            // internal (what the game renders)
 int g_bw = 0, g_bh = 0;            // internal battlefield
 int g_panel = 250;                 // bottom panel height (1280x250 panel art; Expanding Fronts has its own)
 volatile bool g_wait = false;      // see Wait
-float g_zMin = 1, g_zMax = 1;
+bool g_ready = false, g_adopted = false;
+bool g_enabled = false;            // [Zoom] Enabled
+float g_zMin = 1, g_zMax = 1;      // the furthest the game's picture allows, and the closest
+float g_zPlayer = 1;               // the furthest the player wants
+int g_area = 0;                    // see SetLimit
+volatile float g_zLimit = 0;       // the zoom that shows this much; 0: no limit
 float g_step = 1.1f;               // zoom factor per wheel notch
 bool g_detent = true;              // stop at 100% and at the starting zoom on the way through
 float g_start = 1;                 // zoom in the first battle
@@ -35,8 +41,9 @@ double Seconds() {
 }
 
 void ReadSettings() {
-    g_zMin = std::clamp(CfgInt("Zoom", "MaxOut", 70), 40, 100) / 100.0f;
-    g_zMax = std::clamp(CfgInt("Zoom", "MaxIn", 125), 100, 200) / 100.0f;
+    g_enabled = CfgBool("Zoom", "Enabled", false);
+    g_zMin = g_zPlayer = g_enabled ? std::clamp(CfgInt("Zoom", "MaxOut", 70), 40, 100) / 100.0f : 1;
+    g_zMax = g_enabled ? std::clamp(CfgInt("Zoom", "MaxIn", 125), 100, 200) / 100.0f : 1;
     g_step = 1.0f + std::clamp(CfgInt("Zoom", "StepPct", 10), 3, 30) / 100.0f;
     g_detent = CfgBool("Zoom", "SnapAt100", true);
     g_start = std::clamp(CfgInt("Zoom", "Start", 100) / 100.0f, g_zMin, g_zMax);
@@ -44,19 +51,48 @@ void ReadSettings() {
     g_keyOut = CfgShortcut("Zoom", "KeyOut", "ctrl+minus");
     g_keyReset = CfgShortcut("Zoom", "KeyReset", "ctrl+backspace");
 }
+
+float ForArea(int area) { return sqrtf((float)g_dw * (g_dh - g_panel) / area); }
+float Least() { return g_zLimit > 0 ? (float)g_zLimit : g_zPlayer; }
+float Most() { return g_zLimit > 0 ? std::max(g_zMax, g_zLimit * g_zMax) : g_zMax; }
+float Home() { return g_zLimit > 0 ? (float)g_zLimit : 1.0f; }
+
+void UseLimit() {
+    g_zLimit = g_area ? std::max(ForArea(g_area), g_zMin) : 0;
+    g_kept = g_area ? Home() : std::clamp(g_start, Least(), Most());
+    g_target = g_menu ? 1.0f : g_kept;
+    LOG("zoom: %s, %.0f%%-%.0f%%", g_area ? "the same view for all players" : "no limit", Least() * 100, Most() * 100);
+}
+
+// The part of the battlefield that is not more than the limit, or all of it. In whole steps like Needed().
+RECT Allowed() {
+    if (g_zLimit <= 0) return {0, 0, g_bw, g_bh};
+    const int x = std::max(0, (int)((g_bw - g_dw / g_zLimit) * 0.5f) - 2) & ~7, y = std::max(0, (int)((g_bh - (g_dh - g_panel) / g_zLimit) * 0.5f) - 2) & ~1;
+    return {x, y, g_bw - x, g_bh - y};
+}
 } // namespace
+
+void Zoom::SetLimit(int area) {
+    if (area == g_area) return;
+    g_area = area;
+    if (g_on) UseLimit();              // else as soon as Adopt() knows the size
+}
+bool Zoom::Limited() { return g_on && g_zLimit > 0; }
+bool Zoom::Adopted() { return g_adopted; }
 
 void Zoom::Wait() {
     ReadSettings();
-    g_zMin = 1;
+    g_zMin = g_zPlayer = 1;
     g_start = std::max(1.0f, g_start);
-    g_wait = CfgBool("Zoom", "Enabled", false) && g_zMax > 1;
+    g_ready = true;
+    g_wait = g_zMax > 1;
 }
 
-bool Zoom::Waiting() { return g_wait; }
+bool Zoom::Waiting() { return !g_on && (g_wait || (g_ready && g_area)); }
 
 void Zoom::Adopt(int w, int h, int battlefieldH) {
-    if (!g_wait || w < 640 || h < 480 || battlefieldH < h / 2 || battlefieldH >= h) return;
+    if (!(Waiting() || g_adopted) || w < 640 || h < 480 || battlefieldH < h / 2 || battlefieldH >= h) return;
+    if (g_adopted && w == g_dw && h == g_dh) return;      // the original's sizes can be changed during a battle
     g_dw = g_iw = g_bw = w;
     g_dh = g_ih = h;
     g_bh = battlefieldH;
@@ -64,6 +100,8 @@ void Zoom::Adopt(int w, int h, int battlefieldH) {
     g_kept = g_start;
     g_target = g_menu ? 1.0f : g_start;
     g_wait = false;
+    g_adopted = true;
+    if (g_area) UseLimit();
     g_on = true;                       // last: the presenter's thread looks at it first
     LOG("zoom: the game's own size %dx%d with a panel of %d, zoom 100%%-%.0f%%", w, h, g_panel, g_zMax * 100);
 }
@@ -73,10 +111,11 @@ void Zoom::Init() {
     g_dh = CfgInt("Display", "GameHeight", 0);
     g_iw = g_dw; g_ih = g_dh;
     bool widescreen = CfgBool("Fixes", "Widescreen", true) && g_dw >= 800 && g_dh >= 600 && !(g_dw == 1280 && g_dh == 1024);
-    g_on = widescreen && CfgBool("Zoom", "Enabled", false);
-    if (!g_on) return;
     ReadSettings();
-    if (g_zMin >= 1.0f && g_zMax <= 1.0f) { g_on = false; return; }
+    // The common camera can show more than this screen: then the game's picture has to be larger.
+    if (widescreen && Camera::Wanted()) g_zMin = std::clamp(ForArea(Camera::Wanted()), 0.4f, g_zMin);
+    g_on = widescreen && (g_zMin < 1.0f || g_zMax > 1.0f);
+    if (!g_on) { Wait(); return; }
     int bh = g_dh - g_panel;
     g_bw = std::max(g_dw, ((int)(g_dw / g_zMin + 0.5f) + 3) & ~3);
     g_bh = std::max(bh, ((int)(bh / g_zMin + 0.5f) + 1) & ~1);
@@ -107,22 +146,22 @@ void Zoom::SetMenu(bool open, bool keepView) {
 }
 
 bool Zoom::OnWheel(int notches) {
-    if (!g_on || !notches) return false;
+    if (!g_on || !notches || Least() >= Most()) return false;
     if (g_menu) return true;
     double now = Seconds();
     if (now < g_holdUntil) return true;     // resting
     float from = g_target;
     float t = from * powf(g_step, (float)notches);
-    for (float rest : {1.0f, g_start})       // close to a resting point: land on it
+    for (float rest : {Home(), g_start})     // close to a resting point: land on it
         if (fabsf(t / rest - 1.0f) < (g_step - 1.0f) * 0.4f) t = rest;
     // detent: passing through a resting point stops there; the next notch (after
     // a short rest) continues
-    for (float rest : {1.0f, g_start}) {
+    for (float rest : {Home(), g_start}) {
         if (!g_detent || from == rest) continue;
         if ((from - rest) * (t - rest) < 0) t = rest;
         if (t == rest) g_holdUntil = now + 0.25;
     }
-    float nt = std::max(g_zMin, std::min(g_zMax, t));
+    float nt = std::max(Least(), std::min(Most(), t));
     if (nt != g_target || notches) g_lastChange = now;
     g_target = nt;
     return true;
@@ -135,7 +174,7 @@ bool Zoom::OnKey(UINT vk) {
     auto down = [](int k) { return (GetKeyState(k) & 0x8000) != 0; };
     // Shift may be held as well: on some keyboards the plus needs it
     auto is = [&](const Shortcut& s) { return s.vk && s.vk == vk && s.ctrl == down(VK_CONTROL) && s.alt == down(VK_MENU) && (!s.shift || down(VK_SHIFT)); };
-    if (is(g_keyReset)) { g_target = 1; g_lastChange = Seconds(); return true; }
+    if (is(g_keyReset)) { g_target = Home(); g_lastChange = Seconds(); return true; }
     if (is(g_keyIn)) return OnWheel(1);
     return is(g_keyOut) && OnWheel(-1);
 }
@@ -161,7 +200,7 @@ double Zoom::LastChange() { return g_lastChange; }
 bool Zoom::Animating() { return g_on && g_z != g_target; }
 
 RECT Zoom::Needed() {
-    const RECT all = {0, 0, g_bw, g_bh};
+    const RECT all = Allowed();
     // in a menu the zoom goes to 100% only for a while
     if (!g_on || g_menu || g_z != g_target || Seconds() - g_lastChange < 1.5) return all;
     // Two pixels more on each side for the smoothing filters. Even sizes and
@@ -172,7 +211,8 @@ RECT Zoom::Needed() {
 }
 
 void Zoom::Drawn(const RECT& part) {
-    if (part.left <= 0 && part.top <= 0) { g_zCopied = 0; return; }   // counts from Latch() on
+    // With a limit nothing more will come, and what lies around it is black
+    if ((part.left <= 0 && part.top <= 0) || (g_zLimit > 0 && part.left <= Allowed().left && part.top <= Allowed().top)) { g_zCopied = 0; return; }   // counts from Latch() on
     g_zCopied = std::max((float)g_dw / (part.right - part.left), (float)(g_dh - g_panel) / (part.bottom - part.top));
     g_zDrawn = (float)g_zCopied;
 }

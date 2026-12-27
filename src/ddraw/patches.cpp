@@ -10,6 +10,7 @@
 #include "netlog.h"
 #include "mapground.h"
 #include "netturn.h"
+#include "camera.h"
 #include "presenter.h"
 #include "ftol.h"
 #include <vector>
@@ -71,13 +72,14 @@ struct ExeLayout {
     uintptr_t loop, turnCalc, turnEnd;     // see netturn.cpp
     uintptr_t panelSet;                    // choice of the bottom panel's picture: "cmp width,1600"
     uintptr_t rand;                        // see netlog.cpp
+    uintptr_t chatSend, chatShow;          // see camera.cpp
     uintptr_t ftol;                        // see ftol.h
     uint32_t layoutTableId;                // "Resolution Specific Rects" table
     std::vector<ImmSite> sites;            // 1280x1024 mode identification
 };
 
 const ExeLayout kCloneCampaigns = {
-    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x6a3684, 0x5efa13, 0x463922, 0x4d2a40, 0x4d2b40, 0x6691a4, 0x557c10, 0x5c9df0, 0x615430, 0x4b7970, 0x425e93, 0x447fc0, 0x432e50, 0x4fdaf1, 0x632bdd, 0x632bac, 53290,
+    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x6a3684, 0x5efa13, 0x463922, 0x4d2a40, 0x4d2b40, 0x6691a4, 0x557c10, 0x5c9df0, 0x615430, 0x4b7970, 0x425e93, 0x447fc0, 0x432e50, 0x4fdaf1, 0x632bdd, 0x438140, 0x42d5e0, 0x632bac, 53290,
     {
         {0x45a364, 0x500, 'W'},                          // in-game mode select from config
         {0x45acb9, 0x500, 'W'}, {0x45acbe, 0x400, 'H'},  // options screen apply
@@ -91,7 +93,7 @@ const ExeLayout kCloneCampaigns = {
     }};
 
 const ExeLayout kBaseGame = {
-    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x6a0fd4, 0x5ebcb3, 0x462ef2, 0x4d2540, 0x4d2640, 0x6660c8, 0x555cf0, 0x5c63b0, 0x611790, 0x4b7450, 0x425603, 0x447690, 0x4325b0, 0x4fc67e, 0x62ee6d, 0x62ee3c, 50006,
+    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x6a0fd4, 0x5ebcb3, 0x462ef2, 0x4d2540, 0x4d2640, 0x6660c8, 0x555cf0, 0x5c63b0, 0x611790, 0x4b7450, 0x425603, 0x447690, 0x4325b0, 0x4fc67e, 0x62ee6d, 0x4378a0, 0x42cd30, 0x62ee3c, 50006,
     {
         {0x459a04, 0x500, 'W'},
         {0x45a359, 0x500, 'W'}, {0x45a35e, 0x400, 'H'},
@@ -430,7 +432,6 @@ void __fastcall PanelBackHook(uint8_t* panel, void* edx) {
 }
 
 void ApplyTooltip(const ExeLayout& L) {
-    if (!Zoom::On() && !Zoom::Waiting()) return;
     static const uint8_t draw[] = {0x51, 0x55, 0x56, 0x8B, 0xF1}, back[] = {0x83, 0xEC, 0x18, 0x53, 0x55};
     if (PatchCheck(L.textPanel, draw, sizeof(draw)) && PatchCheck(L.textPanelBack, back, sizeof(back))) {
         g_panelBack = (PanelFn)HookFunction(L.textPanelBack, back, sizeof(back), (void*)&PanelBackHook);
@@ -485,6 +486,7 @@ PanelFn g_viewDraw = nullptr;
 DeleteFn g_viewDelete = nullptr;
 uint8_t* g_view = nullptr;             // the view drawn last, while it exists
 bool g_wholeDrawn = false;             // the next picture has the whole battlefield again
+bool g_newDialog = false;              // a menu or window has opened or closed since the last picture
 
 // Where the view is and where it should be. False: not in the middle of the
 // battlefield, so neither as it was made nor as it was left here.
@@ -534,7 +536,7 @@ void LearnSize(const uint8_t* view) {
 
 void __fastcall ViewDrawHook(uint8_t* view, void* edx) {
     g_view = view;
-    if (Zoom::Waiting()) LearnSize(view);
+    if (Zoom::Waiting() || Zoom::Adopted()) LearnSize(view);
     const bool moved = Zoom::On() && PlaceView(view);
     ClearObjects(view);
     // After drawing, the view looks for the object under the mouse in the list of the
@@ -553,6 +555,26 @@ void* __fastcall ViewDeleteHook(uint8_t* view, void* edx, int flags) {
     return g_viewDelete(view, edx, flags);
 }
 
+// The background around the view, black instead of the pink the engine fills it with. With a
+// common camera (camera.cpp) a menu shows the battlefield at 100%, where more of it would be
+// seen than the players have agreed on. Texts there stay.
+void Blacken(const RECT& all, const RECT& part) {
+    const auto area = At<const uint8_t*>(g_view, 0x20);
+    DDSurface* s = area ? At<DDSurface*>(area, 0x3C) : nullptr;
+    if (!s || s->w_ < all.right || s->h_ < all.bottom) return;
+    if (part.left <= 0 && part.top <= 0) return;
+    const uint8_t pink = s->bits_[0];
+    int black = 0, least = 766;
+    if (const DDPalette* pal = State().primaryPal)
+        for (int i = 0; i < 256; i++) { const PALETTEENTRY& e = pal->entries_[i]; if (e.peRed + e.peGreen + e.peBlue < least) { least = e.peRed + e.peGreen + e.peBlue; black = i; } }
+    for (int y = 0; y < all.bottom; y++) {
+        uint8_t* row = s->bits_ + (size_t)y * s->pitch_;
+        const bool beside = y >= part.top && y < part.bottom;
+        std::replace(row, row + (beside ? part.left : all.right), pink, (uint8_t)black);
+        if (beside) std::replace(row + part.right, row + all.right, pink, (uint8_t)black);
+    }
+}
+
 // Under some windows (objectives) the engine draws nothing of the battle, so the zoom
 // could not go to 100%. The screen and the window on it are then painted once more,
 // the way the engine does it: +2Ch redraw(2), then +60h, which draws a panel and all
@@ -562,12 +584,15 @@ void PaintUnderDialog() {
     const char *name = ScreenName(), *dialog = DialogName();
     RECT all, now, need;
     if (busy || !g_view || !Zoom::On() || !name || !dialog || strcmp(name, "Game Screen") != 0) return;
-    if (!ViewPlace(g_view, all, now, need) || EqualRect(&now, &need)) return;
+    const bool black = g_newDialog && Zoom::Limited();
+    g_newDialog = false;
+    if (!ViewPlace(g_view, all, now, need) || (EqualRect(&now, &need) && !black)) return;
     busy = true;
     for (int field : {0x10, 0x1C}) {
         const auto panel = At<uint8_t*>(g_panels, field);
         At<RedrawFn>(*(uint8_t**)panel, 0x2C)(panel, nullptr, 2);
         At<PanelFn>(*(uint8_t**)panel, 0x60)(panel, nullptr);
+        if (field == 0x10 && Zoom::Limited()) Blacken(all, need);      // before the window on it
     }
     busy = false;
 }
@@ -673,6 +698,7 @@ void ApplyScreenSize(const ExeLayout& L) {
     if (widescreen)
         Resources::Install(L.resGetter, L.gameFree, L.gameMalloc, resPrologue, sizeof(resPrologue), widescreen ? W : 0, widescreen ? H : 0, Zoom::DisplayW(),
                            widescreen ? std::initializer_list<uint32_t>{L.layoutTableId} : std::initializer_list<uint32_t>{});
+    ApplyTooltip(L);
     if (!widescreen) return;
     // Registry "Screen Size" == 1280 -> custom W x H.
     // mov edx,[ebp+24]; mov [edx+8f4],eax; mov eax,[ebp+24]; mov [eax+8fc],ecx
@@ -701,7 +727,6 @@ void ApplyScreenSize(const ExeLayout& L) {
     ApplyPanelSet(L);
     ApplyTechTree(L, H);
     ApplyPages(L);
-    ApplyTooltip(L);
     LOG("widescreen: %d/%d immediate sites patched for %dx%d", ok, (int)L.sites.size(), W, H);
 }
 
@@ -815,6 +840,7 @@ void ApplyEngine(const ExeLayout& L) {
     NetLog::Apply(L.game, L.rand);
     MapGround::Apply(L.game, L.groundRule, L.mapMaker, L.seen);
     NetTurn::Apply(L.loop, L.turnCalc, L.turnEnd);
+    Camera::Apply(L.chatSend, L.chatShow);
     g_trace = CfgBool("Debug", "CameraTrace", false);
     Effects::InstallEngineHooks(L.blitter, L.blitState);
     ApplyScreenSize(L);
@@ -865,6 +891,7 @@ void ApplyExpandingFronts(const ExeLayout& L) {
     ApplyAutoSave(L);
     NetLog::Apply(L.game, L.rand);
     MapGround::Apply(L.game, L.groundRule, L.mapMaker, L.seen);   // EF has its own netturn.cpp: turns from 34 ms, and it goes on in the background
+    Camera::Apply(L.chatSend, L.chatShow);
     Effects::InstallEngineHooks(L.blitter, L.blitState);
     if (!own) { ApplyScreenSize(L); return; }
     Zoom::Wait();
@@ -917,6 +944,7 @@ bool Playing() {
 
 void TrackScreen() {
     if (g_game) NetLog::Watch(*g_game, OnBattlefield());
+    if (g_game && *g_game) Camera::Look(*g_game, OnBattlefield());
     if (g_game) Presenter::Get().Hurry((g_ownTurns || NetTurn::Short()) && NetLog::NetworkGame(*g_game));
     const char *name = ScreenName(), *dialog = DialogName();
     if (!name) return;
@@ -927,6 +955,7 @@ void TrackScreen() {
     snprintf(lastDialog, sizeof(lastDialog), "%s", dialog);
     LOG("screen: %s%s%s", last, *dialog ? " / " : "", lastDialog);
     g_loadingScreen = strcmp(name, "Status Screen") == 0;
+    g_newDialog = true;
     Zoom::SetMenu(!OnBattlefield(), strcmp(lastDialog, "Send Quick Message Dialog") == 0);
     // The technology tree, loading and others fill the picture: no battlefield to cut out
     const bool battle = strcmp(name, "Game Screen") == 0 || strcmp(name, "Scenario Editor Screen") == 0;

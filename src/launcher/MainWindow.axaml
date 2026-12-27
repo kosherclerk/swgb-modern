@@ -51,6 +51,18 @@
               <Button Content="Multiplayer check..." Click="PlayCheck_Click" IsEnabled="{Binding CanInstall}"/>
               <Button Content="EF settings..." Click="EfSettings_Click" IsVisible="{Binding IsExpandingFronts}"/>
             </StackPanel>
+            <StackPanel IsVisible="{x:Static local:MainViewModel.OnLinux}">
+              <TextBlock Classes="section" Text="LINUX"/>
+              <TextBlock Text="{Binding LinuxText, Mode=OneWay}"/>
+              <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                <Button Content="Set up..." Click="LinuxSetup_Click"/>
+                <Button Content="Reset Wine..." Click="LinuxReset_Click" IsEnabled="{x:Static local:MainViewModel.CanResetWine}"/>
+              </StackPanel>
+            </StackPanel>
+            <TextBlock Classes="section" Text="WHAT THE MOD CHANGES"/>
+            <RadioButton GroupName="Use" Content="Everything: all improvements you turned on in the other tabs" IsChecked="{Binding UseEverything}"/>
+            <RadioButton GroupName="Use" Content="Only the picture: the game plays as it does without the mod" IsChecked="{Binding PictureOnly}"/>
+            <TextBlock Classes="hint" Text="Only the picture: the mod draws the game on your screen, with your renderer, scaling and filter. Text, fog, zoom, sound, resolution, frame rate and multiplayer timing stay as in the original game or in Expanding Fronts. Fixes for crashes and for multiplayer games going out of sync stay on, and so does the camera for multiplayer if you set one. You can choose this for each version, and your other settings are kept."/>
             <TextBlock Classes="section" Text="MOD STATUS"/>
             <TextBlock Text="{Binding InstallStateText}"/>
             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
@@ -205,6 +217,14 @@
             </Grid>
             <TextBlock Classes="hint" TextWrapping="Wrap" Text="Zoom the battlefield with the mouse wheel, or with Ctrl+Plus and Ctrl+Minus. Ctrl+Backspace goes back to 100%. Requires widescreen. While a menu or window is open, zooming is off and the view is at 100%. Zooming out shows more of the map but uses more CPU."/>
 
+            <TextBlock Classes="section" Text="CAMERA FOR MULTIPLAYER"/>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <TextBlock Classes="label" Text="Visible part of the map"/>
+              <ComboBox Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding Cameras}" SelectedValue="{Binding Camera}" SelectedValueBinding="{Binding Value}"/>
+            </Grid>
+            <TextBlock Classes="hint" TextWrapping="Wrap" Text="Normally a player with a larger resolution sees more of the map. With a size chosen here, nobody in a multiplayer game sees more than a player with that screen, on any monitor. The player who creates the game decides for everyone who has SWGB Modern. A chat message tells all players about it, and a second one names those without SWGB Modern. Also works in Expanding Fronts. Single player games are not affected."/>
+
             <TextBlock Classes="section" Text="SCALING"/>
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -294,8 +314,7 @@
             <Button Content="Enable DirectPlay (requires administrator rights)" HorizontalAlignment="Left" Margin="0,8,0,0"
                     IsVisible="{Binding DirectPlayMissing}" Click="DirectPlay_Click"/>
             <StackPanel IsVisible="{Binding ShowMultiplayerNeeds, Mode=OneWay}">
-              <TextBlock Classes="hint" Text="To install Microsoft's DirectPlay, close the game, install the package winetricks and enter this in a terminal. Then start the launcher again."/>
-              <TextBox Text="{Binding MultiplayerNeeds, Mode=OneWay}" IsReadOnly="True"/>
+              <Button Content="Set up multiplayer..." HorizontalAlignment="Left" Margin="0,8,0,0" Click="LinuxSetup_Click"/>
             </StackPanel>
           </StackPanel>
         </ScrollViewer>

@@ -28,7 +28,7 @@ SWGB Modern works with the base game and Clone Campaigns, from GOG or Steam. You
 2. Run it. It finds your game automatically, or you can select the folder yourself.
 3. Choose your settings and click **PLAY**.
 
-You need 64-bit Windows 10 or 11, or 64-bit Linux with [Wine](https://www.winehq.org/). See [Linux](docs/HowItWorks.md#linux) for the details. The mod installs itself the first time you click Play. Always start the game from the launcher: it [works around problems](docs/HowItWorks.md#game-versions) of some versions. If you have both the GOG and the Steam version, choose one in the *Game folder* list. Each keeps its own settings.
+You need 64-bit Windows 10 or 11, or 64-bit Linux. On Linux, the launcher offers to [download what is missing](docs/HowItWorks.md#linux), such as Wine. The mod installs itself the first time you click Play. Always start the game from the launcher: it [works around problems](docs/HowItWorks.md#game-versions) of some versions. If you have both the GOG and the Steam version, choose one in the *Game folder* list. Each keeps its own settings.
 
 The mod only adds files and never changes the game's own. If you already use another `ddraw.dll` or `dsound.dll`, it is kept as a backup. To remove the mod, click *Uninstall* in the launcher.
 
@@ -68,6 +68,8 @@ The mod only adds files and never changes the game's own. If you already use ano
 
 Prefer the original look? Choose the *Faithful* profile to get only the compatibility fixes, or *Enhanced* to turn on the visual improvements. You can change each option separately.
 
+Want the game or Expanding Fronts exactly as it plays without the mod? Choose *Only the picture* on the Play tab. The mod then only draws the game on your screen. You can choose this for each version.
+
 ### Sound and quality of life
 - New audio engine with better sound quality. It follows your default Windows audio device.
 - The mouse stays inside the game while you play, but not in menus or when the game is paused.
@@ -76,6 +78,7 @@ Prefer the original look? Choose the *Faithful* profile to get only the compatib
 - Launcher in English, German, Polish and Ukrainian.
 - Hotkey editor in the launcher.
 - Multiplayer check that finds different game files before they cause an out-of-sync error.
+- The same camera for all players in multiplayer, so that a larger monitor is no advantage.
 - Faster orders in multiplayer: units react after about 0.1 seconds instead of 0.4.
 - Optional 4 GB memory mode.
 - Built-in mod manager, with support for Expanding Fronts.
