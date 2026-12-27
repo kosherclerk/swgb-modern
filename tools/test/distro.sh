@@ -21,19 +21,19 @@ new() {
     if command -v rpm-ostree; then touch /run/ostree-booted; fi     # how an installed one is recognized
     for n in sudo pkexec; do [ -e /usr/bin/$n ] && mv /usr/bin/$n /usr/bin/$n.old; printf "#!/bin/sh\nexec \"\$@\"\n" > /usr/bin/$n; chmod 755 /usr/bin/$n; done
     # what an installed system has, and these small images leave out
-    if [ -d /etc/apt ]; then apt-get update -q; fi
+    if [ -d /etc/apt ]; then apt-get update -q; DEBIAN_FRONTEND=noninteractive apt-get install -yq tzdata; fi     # asks for the time zone otherwise
     if command -v pacman; then pacman -Sy; fi
     if [ -f /etc/zypp/zypp.conf ]; then sed -i "s/^ *solver.onlyRequires *=.*/solver.onlyRequires = false/" /etc/zypp/zypp.conf; fi' > "$out" 2>&1 || tail "$out"
   docker cp "$cache/." "$id-$1:/home/player/.cache/winetricks/" > /dev/null 2>&1
   root "$1" chown -R 4321:4321 /home/player
 }
 
-# as a player who presses Enter at each question; dnf and zypper want a "y"
+# as a player who presses Enter at each question; dnf wants a "y", and zypper needs a real terminal for that
 type_in() {
-  local c=$1 y= code; case "$2" in *dnf*|*zypper*) y=y;; esac
+  local c=$1 y= code; case "$2" in *dnf*) y=y;; esac
   echo "\$ $2"
-  case "$2" in rpm-ostree*) root "$c" rm -f /run/ostree-booted; quiet root "$c" sh -c "$2"; code=$?; root "$c" touch /run/ostree-booted; return $code;; esac
-  yes "$y" 2> /dev/null | quiet root "$c" sh -c "$2"
+  case "$2" in rpm-ostree*) root "$c" rm -f /run/ostree-booted; quiet root "$c" env container=oci sh -c "$2"; code=$?; root "$c" touch /run/ostree-booted; return $code;; esac
+  yes "$y" 2> /dev/null | quiet root "$c" sh -c "${2//zypper install/zypper --non-interactive install}"
 }
 
 contrib() {   # Debian: turns on the part of its sources that has winetricks
@@ -59,6 +59,7 @@ terminal() {
   local name manager needs32 no_winetricks plain=True line
   IFS='|' read -r name manager needs32 no_winetricks < <(root terminal /tool/window distro info)
   echo "$name: $manager, 32-bit package expected: $needs32, winetricks missing: $no_winetricks"
+  [ "$manager" != RpmOstree ] || root terminal sh -c 'grep -hs "^[^#]" /etc/rpm-ostreed.conf /usr/etc/rpm-ostreed.conf | sort -u | tr "\n" " "; echo; ls /etc/dnf/dnf.conf.d /usr/share/ublue-os 2> /dev/null | tr "\n" " " | cut -c1-200; echo'
   [ "$manager" != Unknown ] && [ -n "$manager" ] || { note "WRONG terminal: system not recognized"; return; }
   type_in terminal "$(root terminal /tool/window distro wine 64)" || note "WRONG terminal: the command for Wine"
   player terminal /tool/window distro works || plain=False
