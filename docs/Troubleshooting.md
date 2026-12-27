@@ -35,7 +35,7 @@ Windows protects `Program Files`. Run the launcher once as administrator, or mov
 - LAN and direct IP games need DirectPlay, an optional Windows feature. You can install it on the Fixes tab. On Linux, [install it with winetricks](HowItWorks.md#linux).
 - **A game goes out of sync.** The most common reason is that the players' files are different. Click *Multiplayer check...* on the Play tab and compare codes with the other player. It tells you which files don't match.
 - **It goes out of sync although the files are the same.** Make sure that everyone has the newest version of the mod. It fixes two faults of the game itself, one with Gungans and one in Expanding Fronts. A player without the mod can still cause them.
-- **Units react too slowly to orders.** Turn on *Faster orders in multiplayer* on the Fixes tab. Only the player who creates the game needs it.
+- **Units react too slowly to orders.** The player who creates the game needs the mod, with *Faster orders in multiplayer* turned on. It is on the Fixes tab and on by default.
 - The mod doesn't change the multiplayer simulation, so it also works when other players don't use it.
 - If you report a network problem, turn on *Write a log file* on every PC first, and send the logs of all players. The log shows when players left, when the game waited for others and whether the PCs stayed in sync. It doesn't contain player names. If you want to look yourself, search for `OUT OF SYNC`. [Building and testing](Development.md#network-games) describes a script that compares the logs of two players.
 

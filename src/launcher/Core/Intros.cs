@@ -30,38 +30,37 @@ public static class Intros
     public static bool Converted(string game) => Sources(game).All(n => File.Exists(Path.Combine(ConvertedDir(game), n + ".mp4")));
     public static bool NeedConversion(string game) => !IndeoInstalled() && Sources(game).Any() && !Converted(game);
 
-    public static async Task EnsureFfmpegAsync(IProgress<string> log, CancellationToken ct)
+    public static async Task EnsureFfmpegAsync(IProgress<string> log)
     {
         if (HaveFfmpeg) return;
         if (!OperatingSystem.IsWindows()) throw new InvalidOperationException(T("FFmpeg wasn't found. Install it with your package manager."));
         var dl = Path.Combine(ToolsDir, "dl");
         Directory.CreateDirectory(dl);
         var zip = Path.Combine(dl, "ffmpeg.zip");
-        using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) })
+        using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) })
         {
             http.DefaultRequestHeaders.UserAgent.ParseAdd("SWGBModern-Launcher");
-            using var resp = await http.GetAsync(FfmpegUrl, HttpCompletionOption.ResponseHeadersRead, ct);
+            using var resp = await http.GetAsync(FfmpegUrl, HttpCompletionOption.ResponseHeadersRead);
             resp.EnsureSuccessStatusCode();
-            long total = resp.Content.Headers.ContentLength ?? -1, done = 0;
-            await using var src = await resp.Content.ReadAsStreamAsync(ct);
+            long total = resp.Content.Headers.ContentLength ?? -1;
+            await using var src = await resp.Content.ReadAsStreamAsync();
             await using var dst = File.Create(zip);
-            var buf = new byte[1 << 16];
-            int n, last = -1;
-            while ((n = await src.ReadAsync(buf, ct)) > 0)
+            long last = -1;
+            await Download.Copy(src, dst, done =>
             {
-                await dst.WriteAsync(buf.AsMemory(0, n), ct);
-                done += n;
-                int pct = total > 0 ? (int)(done * 100 / total) : -1;
-                if (pct != last) { last = pct; log.Report(total > 0 ? F($"Downloading FFmpeg... {pct}%") : F($"Downloading FFmpeg... {done / 1048576} MB")); }
-            }
+                long now = total > 0 ? done * 100 / total : done / 1048576;
+                if (now == last) return;
+                last = now;
+                log.Report(total > 0 ? F($"Downloading FFmpeg... {now}%") : F($"Downloading FFmpeg... {now} MB"));
+            });
         }
         log.Report(T("Checking FFmpeg..."));
         using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) })
         {
             http.DefaultRequestHeaders.UserAgent.ParseAdd("SWGBModern-Launcher");
-            string want = (await http.GetStringAsync(FfmpegUrl + ".sha256", ct)).Trim().Split(' ', '\t')[0];
+            string want = (await http.GetStringAsync(FfmpegUrl + ".sha256")).Trim().Split(' ', '\t')[0];
             string got;
-            await using (var f = File.OpenRead(zip)) got = Convert.ToHexString(await SHA256.HashDataAsync(f, ct));
+            await using (var f = File.OpenRead(zip)) got = Convert.ToHexString(await SHA256.HashDataAsync(f));
             if (!got.Equals(want, StringComparison.OrdinalIgnoreCase))
             {
                 try { File.Delete(zip); } catch { }
@@ -69,7 +68,7 @@ public static class Intros
             }
         }
         log.Report(T("Extracting FFmpeg..."));
-        await Task.Run(() => Unpack(zip, FfmpegExe), ct);
+        await Task.Run(() => Unpack(zip, FfmpegExe));
         try { File.Delete(zip); } catch { }
         if (!HaveFfmpeg) throw new InvalidOperationException(T("FFmpeg could not be installed."));
     }
@@ -86,7 +85,7 @@ public static class Intros
         catch { try { File.Delete(temp); } catch { } throw; }
     }
 
-    public static async Task ConvertAsync(string game, IProgress<string> log, CancellationToken ct)
+    public static async Task ConvertAsync(string game, IProgress<string> log)
     {
         var dstDir = ConvertedDir(game);
         Directory.CreateDirectory(dstDir);
@@ -95,12 +94,12 @@ public static class Intros
             log.Report(F($"Converting intro video {name}..."));
             var tmp = Path.Combine(dstDir, name + ".tmp.mp4");
             await Run(FfmpegExe, $"-hide_banner -loglevel error -y -i \"{GamePath.Of(game, name + ".avi")}\" " +
-                                 $"-c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac -b:a 128k \"{tmp}\"", ct);
+                                 $"-c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac -b:a 128k \"{tmp}\"");
             File.Move(tmp, Path.Combine(dstDir, name + ".mp4"), true);
         }
     }
 
-    private static async Task Run(string exe, string args, CancellationToken ct)
+    private static async Task Run(string exe, string args)
     {
         var psi = new ProcessStartInfo(exe, args)
         {
@@ -114,8 +113,7 @@ public static class Intros
         p.Start();
         p.BeginErrorReadLine();
         p.BeginOutputReadLine();
-        try { await p.WaitForExitAsync(ct); }
-        catch (OperationCanceledException) { try { p.Kill(true); } catch { } throw; }
+        await p.WaitForExitAsync();
         if (p.ExitCode != 0)
         {
             var tail = sb.ToString().Trim();

@@ -66,8 +66,9 @@ DWORD WINAPI ProfilerMain(LPVOID) {
             if (!t.busy) continue;
             if (SuspendThread(t.h) == (DWORD)-1) continue;
             CONTEXT c = {}; c.ContextFlags = CONTEXT_CONTROL;
-            if (GetThreadContext(t.h, &c)) { t.hits[c.Eip & ~(uintptr_t)63]++; t.samples++; }
-            ResumeThread(t.h);
+            const bool ok = GetThreadContext(t.h, &c);
+            ResumeThread(t.h);                 // first: it may hold the lock of the memory that hits needs
+            if (ok) { t.hits[c.Eip & ~(uintptr_t)63]++; t.samples++; }
         }
         if (GetTickCount() - lastDump > 10000) {
             lastDump = GetTickCount();

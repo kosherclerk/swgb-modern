@@ -21,7 +21,7 @@ from multiplayer import *
 # as sent, each way: ms (up to half as long again), lost packets in 100, and for how many ms all after one of these are lost too
 LINES = dict(lan=None, dsl='15,0', far='50,1', bad='150,3', wifi='20,1,30', burst='50,2,8')
 PLAIN = dict(wrapper=os.path.join(gamelib.ROOT, '..', '_wrappers', 'Game_cnc'), wrapper_ini={'renderer': 'gdi'})
-SAME = {k: v for k, v in M.FEW.items() if k not in ('Display__Renderer', 'Fixes__GameFPS')}
+SAME = dict({k: v for k, v in M.FEW.items() if k not in ('Display__Renderer', 'Fixes__GameFPS')}, Fixes__FastTurns=0)
 FAST = dict(SAME, Fixes__FastTurns=1)
 GAMES = {'ef': (PLAIN, PLAIN), 'ef+mod': (SAME, SAME), 'mod': (SAME, SAME), 'fast': (FAST, FAST), 'original': (PLAIN, PLAIN), 'fast+original': (FAST, PLAIN)}
 RESULTS = os.path.join(gamelib.OUT, 'netbench.json')
@@ -93,7 +93,8 @@ def measure(name, line, seconds):
     with Match(*GAMES[name], exe=(exe,) * 2, folder=folder, line=LINES[line]) as m:
         m.room(); m.start(0); began = now(); m.turns, m.wrong = {}, []
         w = Watch(m.pids); w.start(); wait = 22 if line != 'bad' else 26
-        for p in m.both: p('(move(%s), _button(2), move(%s), _button(4))' % (spot(700, 250), spot(3100, 1450)))      # choose the units
+        choose = lambda p: p('(move(%s), _button(2), move(%s), _button(4))' % (spot(700, 250), spot(3100, 1450)))      # the units
+        for p in m.both: choose(p)
         time.sleep(wait - 6)
         both = [set.intersection(*(set(w.objects(i, player)) for i in (0, 1))) for player in (1, 2)]
         there = [[[w.objects(i, player)[k] for k in sorted(both[player - 1])] for i in (0, 1)] for player in (1, 2)]
@@ -112,6 +113,7 @@ def measure(name, line, seconds):
             while now() < end and None in w.moved: time.sleep(.005)
             if None in w.moved or min(w.moved) <= clicked:
                 lost.append('nothing moved' if None in w.moved else 'moved before')
+                if None in w.moved: choose(m.both[who])        # done too early after the start, that has no effect
                 if '-v' in sys.argv:
                     was, w.moved = list(w.moved), [None, None]
                     m.both[who]('(move(%s), time.sleep(.06), _button(8), _button(16))' % spot(x, y)); time.sleep(1.5)

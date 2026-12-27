@@ -121,6 +121,7 @@ DWORD WINAPI RecorderThread(LPVOID) {
             {
                 Locked hold(g_qLock);
                 job->shot = g_shot; g_shot = nullptr;
+                g_trigger = 0;            // together: else OnFrame could leave a picture for the next capture
             }
             for (auto& r : g_ring) if (r.t <= trig + g_post) job->recs.push_back(std::move(r));
             g_ring.clear();
@@ -129,7 +130,6 @@ DWORD WINAPI RecorderThread(LPVOID) {
                 Locked hold(g_statLock);
                 job->stats.assign(g_stats.begin(), g_stats.end());
             }
-            g_trigger = 0;
             HANDLE th = CreateThread(nullptr, 0, SaveThread, job, CREATE_SUSPENDED, nullptr);
             if (th) { SetThreadPriority(th, THREAD_PRIORITY_LOWEST); ResumeThread(th); CloseHandle(th); }
         }
@@ -409,7 +409,7 @@ void Capture::OnFrame(const Frame& f) {
         if (need) {
             Raw* s = new Raw(*r);
             Locked hold(g_qLock);
-            if (!g_shot) g_shot = s; else delete s;
+            if (!g_shot && g_trigger.load() > 0) g_shot = s; else delete s;
         }
     }
     {

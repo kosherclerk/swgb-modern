@@ -454,5 +454,7 @@
  "Wine couldn't change the settings.": "Wine nie mógł zmienić ustawień.",
  "Wine's own version. Single player works, but multiplayer needs Microsoft's.": "Wersja wbudowana w Wine. Gra jednoosobowa działa, ale gra wieloosobowa wymaga wersji Microsoftu.",
  "To install Microsoft's DirectPlay, close the game, install the package winetricks and enter this in a terminal. Then start the launcher again.": "Aby zainstalować DirectPlay Microsoftu, zamknij grę, zainstaluj pakiet winetricks i wpisz to w terminalu. Potem uruchom launcher ponownie.",
- "Multiplayer needs Microsoft's DirectPlay, which isn't installed yet. The Fixes tab shows how to install it.": "Gra wieloosobowa wymaga DirectPlay Microsoftu, który nie jest jeszcze zainstalowany. Na karcie „Poprawki” opisano, jak go zainstalować."
+ "Multiplayer needs Microsoft's DirectPlay, which isn't installed yet. The Fixes tab shows how to install it.": "Gra wieloosobowa wymaga DirectPlay Microsoftu, który nie jest jeszcze zainstalowany. Na karcie „Poprawki” opisano, jak go zainstalować.",
+ "Canceled.": "Anulowano.",
+ "The download stopped. Check your internet connection and try again.": "Pobieranie zostało przerwane. Sprawdź połączenie z internetem i spróbuj ponownie."
 }

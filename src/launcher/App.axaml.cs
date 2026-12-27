@@ -74,8 +74,8 @@ internal static class Program
         {
             Task.Run(async () =>
             {
-                await Intros.EnsureFfmpegAsync(prog, CancellationToken.None);
-                await Intros.ConvertAsync(game, prog, CancellationToken.None);
+                await Intros.EnsureFfmpegAsync(prog);
+                await Intros.ConvertAsync(game, prog);
             }).GetAwaiter().GetResult();
             prog.Report("done");
             return 0;

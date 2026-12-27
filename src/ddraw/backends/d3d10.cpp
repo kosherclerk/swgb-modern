@@ -162,7 +162,6 @@ private:
         dev_->ClearState();
         dev_->Flush();
         SafeRelease(idxSrv_); SafeRelease(idxTex_); SafeRelease(frameRtv_); SafeRelease(frameSrv_); SafeRelease(frameTex_);
-       
         D3D10_TEXTURE2D_DESC td = {};
         td.Width = w; td.Height = h; td.MipLevels = 1; td.ArraySize = 1; td.SampleDesc.Count = 1;
         td.Format = DXGI_FORMAT_R8_UINT; td.Usage = D3D10_USAGE_DEFAULT;

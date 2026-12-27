@@ -41,7 +41,7 @@ The PCs only send each other orders. To notice differences, the engine regularly
 
 **Delay.** A multiplayer game runs in turns, and an order is carried out two turns later. The PC of the player who created the game (the host) decides how long a turn is and tells the others. In the original, a turn is never shorter than 270 ms, however good the connection is. Each match even starts with turns of 900 ms, for about 16 seconds.
 
-The `FastTurns` option changes that. The host measures how long the messages of the others take and makes the turns just long enough (`0x447fc0` in Clone Campaigns):
+The `FastTurns` option changes that, and it is on by default. The host measures how long the messages of the others take and makes the turns just long enough (`0x447fc0` in Clone Campaigns):
 
 | | One turn |
 |---|---|

@@ -74,7 +74,6 @@ public sealed class ModLibrary
         if (name.Length == 0) return T("Enter a name for the mod.");
         if (name.Length > 60) return T("The name is too long.");
         // the same on Linux, because the game runs under Wine
-        // the same on Linux: the game runs under Wine
         if (name.Any(c => c < 32 || "<>:\"/\\|?*".Contains(c)) || name.StartsWith('.') || name.EndsWith('.')) return T("This name contains characters that aren't allowed in folder names.");
         var stem = name.Split('.')[0].ToUpperInvariant();
         if (stem is "CON" or "PRN" or "AUX" or "NUL" || stem.Length == 4 && (stem.StartsWith("COM") || stem.StartsWith("LPT")) && char.IsDigit(stem[3])) return T("Windows doesn't allow this name.");

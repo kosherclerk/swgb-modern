@@ -4,6 +4,12 @@ All settings are stored in `SWGBModern.ini`, next to the game executable. You ca
 
 Changes to the filter, scaling, window mode, VSync and frame rate limit apply as soon as you save the file, even while the game is running. Changing the renderer requires a restart.
 
+## [Launcher]
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Defaults` | `2` | Used by the launcher only. It remembers that new default settings were applied once, so that your own choice stays. |
+
 ## [Display]
 
 | Key | Default | Meaning |
@@ -38,7 +44,7 @@ Changes to the filter, scaling, window mode, VSync and frame rate limit apply as
 | `SmoothScroll` | `1` | Scroll smoothly every frame instead of jumping half a tile at a time |
 | `ScrollSpeedPct` | `80` | Scroll speed with `SmoothScroll`, as a percentage of the in-game setting |
 | `PauseOnFocusLoss` | `1` | Open the game menu when you switch to another program. This pauses single-player games. |
-| `FastTurns` | `0` | Faster orders in multiplayer. Units react about 0.1 seconds after an order instead of 0.4, and the jerky first seconds of a match are over sooner. The game speed stays the same. Only the player who creates the game needs it, but it works best when everyone has the mod. On a slow connection, the delay is longer. Has no effect in Expanding Fronts, where orders are already fast. |
+| `FastTurns` | `1` | Faster orders in multiplayer. Units react about 0.1 seconds after an order instead of 0.4, and the jerky first seconds of a match are over sooner. The game speed stays the same. Only the player who creates the game needs it, but it works best when everyone has the mod. On a slow connection, the delay is longer. Has no effect in Expanding Fronts, where orders are already fast. |
 | `AutoSaveMinutes` | `0` | Save single-player games every so many minutes of play, as `Autosave 1`, `Autosave 2` and so on. `0` turns it off. |
 | `AutoSaveFiles` | `5` | How many autosaves to keep. The oldest one is replaced. |
 | `SaveBackups` | `5` | When you save over an existing game, keep this many older versions of it in `SWGBModern\save backups`. To get one back, use *Restore a saved game...* on the Fixes tab. `0` turns it off. |

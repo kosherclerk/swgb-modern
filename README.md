@@ -76,7 +76,7 @@ Prefer the original look? Choose the *Faithful* profile to get only the compatib
 - Launcher in English, German, Polish and Ukrainian.
 - Hotkey editor in the launcher.
 - Multiplayer check that finds different game files before they cause an out-of-sync error.
-- Optional faster orders in multiplayer: units react after about 0.1 seconds instead of 0.4.
+- Faster orders in multiplayer: units react after about 0.1 seconds instead of 0.4.
 - Optional 4 GB memory mode.
 - Built-in mod manager, with support for Expanding Fronts.
 

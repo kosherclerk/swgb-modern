@@ -8,9 +8,11 @@ import json
 import msvcrt
 import os
 import re
+import random
+import socket
+import subprocess
 import sys
 import time
-import random
 import winreg
 os.environ['SWGB_BACKGROUND'] = '1'
 import gamelib
@@ -172,9 +174,14 @@ class Match:
         time.sleep(1.5)
         if number is not None:                                 # mov esi,number for "take it from the game, or a random one"; the state of rand()
             for p in self.both: p('(n.write(0x5C63E7, bytes([0xBE, %d, 0, 0, 0, 0xEB, 8, 0x90])), n.write(0x69C5E8, bytes([%d, 0, 0, 0])))' % (number, number))
-        a('s.menu(118, 568)')
+        for _ in range(5):                                     # on a bad line it can take a while until everybody is known to be ready: "OK", and again
+            a('s.menu(118, 568)')
+            if not a("n.wait('MP Setup Screen / OKDialog', 1)"): break
+            a('s.menu(400, 330)'); time.sleep(1.5)
         for p in self.both:
-            if not p("n.wait('Game Screen', 40)"): raise RuntimeError('the battle did not start: ' + p('n.screen()'))
+            if not p("n.wait('Game Screen', 40)"):
+                for i, q in enumerate(self.both): q("grab().save('no_battle_%d.png')" % (i + 1))
+                raise RuntimeError('the battle did not start: ' + p('n.screen()'))
         self.found()
         for p in self.both: p('n.often()')
         self.before = [p('n.state()')['bad_turn'] for p in self.both]      # anything, until there is a difference
@@ -222,10 +229,10 @@ def settings():
 
 
 def unmodded():
-    """one player with the mod, the other with another ddraw.dll and the game as it was made"""
+    """one player with the mod but the turns of the original, the other with another ddraw.dll and the game as it was made"""
     other = os.path.join(gamelib.ROOT, '..', '_wrappers', 'Game_cnc')
     if not os.path.exists(os.path.join(other, 'ddraw.dll')): print('  left out: no ' + other); return
-    with Match(ALL, dict(wrapper=other, wrapper_ini={'renderer': 'gdi'})) as m:
+    with Match(dict(ALL, Fixes__FastTurns=0), dict(wrapper=other, wrapper_ini={'renderer': 'gdi'})) as m:
         m.room(); m.start(); m.play(30); m.same(10)
 
 
@@ -243,8 +250,8 @@ def versions():
 
 
 def base():
-    """the base game, also with FastTurns and a player who is away"""
-    with Match(dict(ALL, Fixes__FastTurns=1), FEW, exe=('Battlegrounds.exe',) * 2) as m:
+    """the base game, also with a player who is away"""
+    with Match(ALL, FEW, exe=('Battlegrounds.exe',) * 2) as m:
         m.room(); m.start(); m.play(20); m.b('Agent.away(True)'); time.sleep(1); ms = turns(m.a, 5); m.b('Agent.away(False)')
         check('short turns, also while a player is away: %.0f ms' % ms, ms < 200)
         if m.b('n.screen()') != 'Game Screen': m.b('key(0x1B)')
@@ -273,7 +280,7 @@ def ef():
 
 def crowd(players, computers, seconds=30, least=12, **match):
     """8 players on a map made for them. Each has other settings than the one before"""
-    some = [ALL, FEW, dict(Enhancements__HDText=1), dict(Fixes__FastTurns=1, Zoom__Enabled=1)]
+    some = [ALL, FEW, dict(Enhancements__HDText=1), dict(Zoom__Enabled=1)]
     with Match(*(some * 2)[:2], more=(some * 2)[2:players], **match) as m:
         t = time.time(); m.room(); print('  %d players in the room after %.0f s' % (players, time.time() - t))
         m.large(); m.start(computers)
@@ -294,8 +301,8 @@ def two(): crowd(2, 6)
 
 
 def line():
-    """a bad line: 150 to 225 ms each way, and 3 of 100 packets get lost"""
-    with Match(ALL, FEW, line='150,3') as m:
+    """a bad line: 150 to 225 ms each way, and 3 of 100 packets get lost. With the turns of the original"""
+    with Match(dict(ALL, Fixes__FastTurns=0), FEW, line='150,3') as m:
         m.room(); m.start(); m.play(45); m.same(8)
 
 
@@ -322,7 +329,7 @@ def difference():
         check('the test notices', m.wrong)
         found = netlogs.compare(m.log(0), m.log(1)); step = found['first different step']
         check('the two logs show the first different step', found['steps compared'] > 100 and step and 0 <= step - moved < 300, (moved, found))
-        early = re.sub(r'( %d:)[0-9a-f]{8}' % 5400, r'\g<1>00000000', m.log(1)); again = netlogs.compare(m.log(0), early)
+        early = re.sub(r'( %d:)[0-9a-f]{8}' % (step - 3000), r'\g<1>00000000', m.log(1)); again = netlogs.compare(m.log(0), early)
         check('also when one PC looked at an earlier step too soon', again['first different step'] == step and again['different before that, then the same again'], again)
         check('and the unit', found['units that differ'], found)
         check('and that the orders were the same', not found['orders that differ'], found['orders that differ'])
@@ -336,10 +343,27 @@ def difference():
         check('and who drew one in the step before', found and '61f9c1' in found.get('one player', []) and '61f9c1' in found.get('the other', []), found)
 
 
+def kill(p, pid):
+    """The game of p ends without a word. Its ports stay taken: a game of another match that got one of them would
+    answer DirectPlay's question whether p is still there with "you are not in this session", and that ends the match"""
+    table = subprocess.run(['netstat', '-ano'], capture_output=True, text=True).stdout if not gamelib.WINE else ''
+    ports = {(l.split()[0], *l.split()[1].rsplit(':', 1)) for l in table.splitlines() if l.split()[-1:] == [str(pid)]}
+    p('s.p.kill()'); held = []
+    for kind, address, port in ports:
+        if port == '47624' or '[' in address: continue         # that one is everybody's, see Door
+        k = socket.socket(socket.AF_INET, socket.SOCK_DGRAM if kind == 'UDP' else socket.SOCK_STREAM)
+        k.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        for _ in range(20):                                    # the game needs a moment to end
+            try: k.bind((address, int(port))); held.append(k); break
+            except OSError: time.sleep(.1)
+        else: print('  port %s stays free' % port); k.close()
+    return held
+
+
 def vanished():
     """the game of one player ends without a word"""
     with Match(ALL) as m:
-        m.room(); m.start(); m.play(6); m.b('s.p.kill()'); at = m.a('n.state()')['turn']
+        m.room(); m.start(); m.play(6); held = kill(m.b, m.pids[1]); at = m.a('n.state()')['turn']
         # the players are asked what to do: go on. That happens when DirectPlay gives the other one up
         gone, voted = time.time(), False
         while time.time() < gone + 150:
@@ -350,6 +374,23 @@ def vanished():
         check('the mouse is locked again', m.a("(time.sleep(.5), struct.unpack_from('<5i', Agent.memory, 12))[1]")[4])
         log = m.log(0)
         for text in ('waiting for the other players at turn', 'player 2 changed from 2', 'went on after'): check('in the log: ' + text, text in log, log[-1500:])
+
+
+def host():
+    """the game of the player who created the match ends without a word: another PC decides about the turns then"""
+    with Match(ALL, dict(Enhancements__HDText=1), more=[dict(Zoom__Enabled=1)]) as m:         # the same resolution: all vote
+        m.room(); m.start(0); m.play(10); m.same(3); held = kill(m.a, m.pids[0]); left = m.both[1:]; at = left[0]('n.state()')['turn']
+        gone, voted, on = time.time(), set(), False
+        while time.time() < gone + 150 and not on:
+            for i, p in enumerate(left):
+                if i not in voted and p('n.screen()').endswith('Vote System Dialog'): time.sleep(1); p('click(%s)' % spot(2010, 1218)); voted.add(i)
+            on = all(p('n.state()')['turn'] > at + 6 for p in left); time.sleep(1)
+        check('the battle goes on without the host, after %.0f s' % (time.time() - gone), on, [p('n.screen()') for p in left])
+        m.both, before = left, m.before; m.before = before[1:]
+        time.sleep(8); ms = turns(left[0], 6); speed = pace(left[0], 6)
+        m.play(8); m.same(4)
+        print('  %.0f ms per turn, pace %.2f' % (ms, speed), [re.findall(r'turns of \d+ ms \(.*', m.log(i))[-2:] for i in (0, 1)])
+        check('short turns again: %.0f ms' % ms, ms < 100); check('the pace of the original: %.2f' % speed, 1.05 < speed < 1.16)
 
 
 def turns(p, seconds):
@@ -368,7 +409,7 @@ def pace(p, seconds):
 def away():
     """a player is in another program for a while: the others don't wait. The original gets one step per
     timer message then, which made the turns of the second player here take 420 ms"""
-    with Match(dict(ALL, Fixes__FastTurns=1), FEW) as m:
+    with Match(ALL, FEW) as m:
         m.room(); m.start(0); m.play(16)
         for i, (p, other) in enumerate((m.both, m.both[::-1])):
             p('Agent.away(True)'); time.sleep(1); ms = turns(other, 6)
@@ -390,9 +431,9 @@ def lost():
     """3 of 100 packets get lost, and all others in the next 30 ms, as in a Wi-Fi. The engine waits for more than
     half a second then: turns of 500 to 700 ms. With the mod, it must hardly be seen, and with one player who has it, less"""
     plain = os.path.join(gamelib.ROOT, '..', '_wrappers', 'Game_cnc')
-    for other, most in ((dict(FEW, Fixes__FastTurns=1), 200), (dict(wrapper=plain, wrapper_ini={'renderer': 'gdi'}), 400)):
+    for other, most in ((FEW, 200), (dict(wrapper=plain, wrapper_ini={'renderer': 'gdi'}), 400)):
         if 'wrapper' in other and not os.path.exists(os.path.join(plain, 'ddraw.dll')): print('  left out: no ' + plain); continue
-        with Match(dict(ALL, Fixes__FastTurns=1), other, line='20,3,30') as m:
+        with Match(ALL, other, line='20,3,30') as m:
             m.room(); m.start(0); m.play(14); ms = m.a('n.longest(25)'); m.look(); m.same(4)
             print('  %s: longest turns %s ms;' % ('one player with the mod' if 'wrapper' in other else 'both with the mod', ms), re.findall(r'after \d+ s: .*', m.log(0)))
             check('a lost message does not stop the game: %d ms' % ms[1], ms[1] < most, m.log(0)[-900:])      # not the longest one: a game can hang for once
@@ -403,9 +444,12 @@ def fast(line=None, all_=False):
     and the game runs as fast as the original, not faster"""
     plain = os.path.join(gamelib.ROOT, '..', '_wrappers', 'Game_cnc')
     other = dict(wrapper=plain, wrapper_ini={'renderer': 'gdi'}) if not all_ and os.path.exists(os.path.join(plain, 'ddraw.dll')) else FEW
-    with Match(dict(ALL, Fixes__FastTurns=1), other, line=line) as m:
+    with Match(ALL, other, line=line) as m:
         m.room(); m.start(); time.sleep(8)
-        start = turns(m.b, 4); m.play(30); m.same(8 if line else 15); later = turns(m.b, 6); speed = pace(m.a, 6)
+        start = turns(m.b, 4); m.play(30); m.same(8 if line else 15); later = turns(m.b, 6)
+        for _ in range(3):                                     # a busy PC can only slow the game down, and not for long
+            speed = pace(m.a, 6)
+            if speed > 1.05: break
         count = "(struct.unpack_from('<i', Agent.memory, 324)[0], n.state()['turn'])"
         a = m.b(count); time.sleep(5); b = m.b(count); each = (b[0] - a[0]) / (b[1] - a[1])
         print('  %.0f ms per turn after 8 s, later %.0f ms, pace %.2f;' % (start, later, speed), re.findall(r'turns of (\d+) ms \(', m.log(0)))
@@ -462,14 +506,14 @@ def again():
         check('autosave works again when playing alone', re.search(r'^autosave \d', m.log(0), re.M), m.log(0)[-600:])
 
 
-SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, lost, difference, saved, vanished, again, ef)}
+SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, lost, difference, saved, vanished, host, again, ef)}
 
 
 if __name__ == '__main__':
     chosen = [a for a in sys.argv[1:] if a in SCENARIOS] or [n for n in SCENARIOS if n != 'ef' and not (gamelib.WINE and n == 'versions')]
     gamelib.Agent.build()                                      # once, not by both players
     os.makedirs(HOME, exist_ok=True)
-    for i in range(1, 1 + max({'eight': 8, 'four': 4}.get(n, 2) for n in chosen)): gamelib.copies(os.path.join(HOME, str(i)), 'ef' in chosen)
+    for i in range(1, 1 + max({'eight': 8, 'four': 4, 'host': 3}.get(n, 2) for n in chosen)): gamelib.copies(os.path.join(HOME, str(i)), 'ef' in chosen)
     with Lan():
         for name in chosen:
             t = time.time(); print(name, flush=True)

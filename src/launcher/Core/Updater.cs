@@ -101,13 +101,13 @@ public static class Updater
         {
             await Download(r, tmp, progress);
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(tmp, File.GetUnixFileMode(self));       // may be run
+            string old = self + ".old";
+            if (File.Exists(old)) File.Delete(old);
+            File.Move(self, old);          // a running exe can be renamed, not overwritten
+            try { File.Move(tmp, self); }
+            catch { File.Move(old, self); throw; }   // never leave the player without a launcher
         }
         catch { try { File.Delete(tmp); } catch { } throw; }
-        string old = self + ".old";
-        if (File.Exists(old)) File.Delete(old);
-        File.Move(self, old);          // a running exe can be renamed, not overwritten
-        try { File.Move(tmp, self); }
-        catch { File.Move(old, self); throw; }   // never leave the player without a launcher
         Process.Start(new ProcessStartInfo(self, "--updated") { UseShellExecute = false });
         quit();
     }
@@ -121,17 +121,7 @@ public static class Updater
             long total = resp.Content.Headers.ContentLength ?? -1;
             await using var src = await resp.Content.ReadAsStreamAsync();
             await using var dst = File.Create(tmp);
-            var buf = new byte[81920];
-            long done = 0;
-            int n;
-            // the client's own time limit ends with the headers: a dead connection would hang here for good
-            async Task<int> Next() { using var quiet = new CancellationTokenSource(TimeSpan.FromSeconds(30)); return await src.ReadAsync(buf, quiet.Token); }
-            while ((n = await Next()) > 0)
-            {
-                await dst.WriteAsync(buf.AsMemory(0, n));
-                done += n;
-                if (total > 0) progress?.Report((double)done / total);
-            }
+            await Core.Download.Copy(src, dst, done => { if (total > 0) progress?.Report((double)done / total); });
         }
         // never start a file that is not exactly the published one
         string got;

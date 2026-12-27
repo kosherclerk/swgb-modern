@@ -12,7 +12,7 @@
 // order. And a game starts with 10 x 90 ms, first looks at it in turn 18, and then goes down
 // by only 250 ms at a time: about 16 s in which everything moves in jerks.
 //
-// [Fixes] FastTurns=1 replaces that calculation. Only the host does it, and the others take
+// [Fixes] FastTurns=1 (the default) replaces that calculation. Only the host does it, and the others take
 // what it sends, so they need no mod.
 //  - Length. The host sees when the messages of the others for a turn arrive (+2040h), and
 //    makes the turns a little longer than that takes: Calc(), End().
@@ -314,7 +314,7 @@ void ApplyTurns(uintptr_t calc, uintptr_t end) {
     ok = ok && (g_step = (StepFn)HookFunction(step, stepIs, sizeof(stepIs), (void*)&Step));
     ok = ok && (g_frame = (FrameFn)HookFunction(frame, frameIs, sizeof(frameIs), (void*)&Frame));
     ok = ok && (g_received = (ReceivedFn)HookFunction(received, receivedIs, sizeof(receivedIs), (void*)&Received));
-    g_fast = ok && CfgBool("Fixes", "FastTurns", false);
+    g_fast = ok && CfgBool("Fixes", "FastTurns", true);
     LOG("shorter turns: %s", !ok ? "failed" : g_fast ? "on" : "only if the host has them on");
 }
 

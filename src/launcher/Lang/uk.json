@@ -454,5 +454,7 @@
  "Wine couldn't change the settings.": "Wine не вдалося змінити налаштування.",
  "Wine's own version. Single player works, but multiplayer needs Microsoft's.": "Власна версія Wine. Одиночна гра працює, але мережева потребує версії Microsoft.",
  "To install Microsoft's DirectPlay, close the game, install the package winetricks and enter this in a terminal. Then start the launcher again.": "Щоб установити DirectPlay від Microsoft, закрийте гру, встановіть пакет winetricks і введіть це в терміналі. Потім знову запустіть лаунчер.",
- "Multiplayer needs Microsoft's DirectPlay, which isn't installed yet. The Fixes tab shows how to install it.": "Мережева гра потребує DirectPlay від Microsoft, який ще не встановлено. На вкладці «Виправлення» показано, як його встановити."
+ "Multiplayer needs Microsoft's DirectPlay, which isn't installed yet. The Fixes tab shows how to install it.": "Мережева гра потребує DirectPlay від Microsoft, який ще не встановлено. На вкладці «Виправлення» показано, як його встановити.",
+ "Canceled.": "Скасовано.",
+ "The download stopped. Check your internet connection and try again.": "Завантаження перервалося. Перевірте підключення до інтернету та спробуйте ще раз."
 }

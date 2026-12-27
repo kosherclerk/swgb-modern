@@ -108,7 +108,7 @@ struct DxgiSwap {
         UINT pf = (!vsync && tearing && !whole) ? DXGI_PRESENT_ALLOW_TEARING : 0;
         HRESULT hr = swap->Present(vsync ? 1 : 0, pf);
         waited = false;
-        if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET) {
+        if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET || hr == DXGI_ERROR_DEVICE_HUNG || hr == DXGI_ERROR_DRIVER_INTERNAL_ERROR) {
             // the removal reason tells a driver reset (TDR, GPU busy elsewhere) from a real fault
             HRESULT why = hr;
             IUnknown* dev = nullptr;

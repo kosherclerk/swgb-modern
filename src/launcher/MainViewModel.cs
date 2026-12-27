@@ -415,7 +415,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         MaxFps = ini.GetInt("Display", "MaxFPS", 0);
         LockCursor = ini.GetBool("Display", "LockCursor", true);
         PauseOnFocusLoss = ini.GetBool("Fixes", "PauseOnFocusLoss", true);
-        FastTurns = ini.GetBool("Fixes", "FastTurns", false);
+        // Off by default until 2.1.0, and saved that way for everyone: on once, then it is the player's choice.
+        FastTurns = ini.GetInt("Launcher", "Defaults", 1) < 2 || ini.GetBool("Fixes", "FastTurns", true);
         CustomWidth = ini.GetInt("Display", "GameWidth", 1920);
         CustomHeight = ini.GetInt("Display", "GameHeight", 1080);
         PanelStyle = Pick(PanelStyles, ini.GetString("Widescreen", "PanelStyle", "stretch"), "stretch");
@@ -508,6 +509,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ini.Set("Display", "LockCursor", LockCursor);
         ini.Set("Fixes", "PauseOnFocusLoss", PauseOnFocusLoss);
         ini.Set("Fixes", "FastTurns", FastTurns);
+        ini.Set("Launcher", "Defaults", 2);
         bool widescreen = ResolutionMode != "classic";
         var (w, h) = EffectiveResolution();
         ini.Set("Display", "GameWidth", widescreen ? w : 0);

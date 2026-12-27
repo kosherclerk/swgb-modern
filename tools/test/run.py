@@ -37,6 +37,7 @@ offline = [('text layer, screens like the game', script('textlayer.sh', 500, 2, 
            ('renderers left out after failures', script('guard.sh')),
            ('sprite reader with damaged data', script('slpfuzz.sh', 10)),
            ("the engine's number conversion", script('ftol.sh')),
+           ('log lines of both DLLs', script('logtest.sh')),
            ('personal data check', [sys.executable, os.path.join(here, '..', 'check_personal.py'), '--test']),
            ('launcher texts in other languages', [sys.executable, os.path.join(here, '..', 'check_lang.py')]), ('documents', [sys.executable, os.path.join(here, '..', 'check_docs.py')]),
            ('mod manager', ['dotnet', 'run', '--project', os.path.join(here, 'mods')]),
@@ -62,7 +63,7 @@ ingame = [('panels of all civilizations, Clone Campaigns', game('panels.py', 'ba
           ("GOG's old version", game('versions.py', 'gog')), ('Steam version (stand-in)', game('versions.py', 'steam')),
           ('4 GB option', game('fourgb.py')), ('4 GB option, base game', game('fourgb.py', 'Battlegrounds.exe')),
           ('driver that crashes at the start', game('safestart.py')), *(('network game: ' + n, game('multiplayer.py', *a)) for n, *a in (
-              ('8 players', 'eight'), ('4 players and 4 computers', 'four'), ('2 players and 6 computers', 'two'), ('a player who vanishes', 'vanished'), ('leaving and playing again', 'again'),
+              ('8 players', 'eight'), ('4 players and 4 computers', 'four'), ('2 players and 6 computers', 'two'), ('a player who vanishes', 'vanished'), ('the host vanishes', 'host'), ('leaving and playing again', 'again'),
               ('saved and loaded', 'saved'), ('base game, Gungans', 'base', 'gungans'), ('short turns', 'fast', 'fastline'), ('short turns, everyone with the mod', 'fastall'), ('a bad line', 'line'), ('lost messages', 'lost'),
               ('a player who is away', 'away'), ('all options against none', 'settings'), ('without the mod', 'unmodded'), ('4 GB and Steam', 'versions'), ('differences are noticed', 'difference'))),
           ('partial updates', game('partial.py', 'd3d11')), ('partial updates in the other renderers', game('partial.py', 'd3d12', 'vulkan', 'd3d10', 'opengl', 'software')),
@@ -191,7 +192,7 @@ class Room:
     free, turn, line = GAMES, threading.Condition(), []
 
     def __init__(self, command):
-        self.games = max({'eight': 8, 'four': 4}.get(c, 2) for c in command) if command[1].endswith('multiplayer.py') else 1
+        self.games = max({'eight': 8, 'four': 4, 'host': 3}.get(c, 2) for c in command) if command[1].endswith('multiplayer.py') else 1
 
     def __enter__(self):
         with Room.turn:

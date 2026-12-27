@@ -46,9 +46,10 @@ def compare(a, b):
     odd = [x for x in both if s[x] != t[x]]; same = max((x for x in both if s[x] == t[x]), default=-1)
     # Worlds that parted stay different. A step alone was looked at too early by one of the PCs.
     first = next((x for x in odd if x > same), None); alone = [x for x in odd if x < same]
-    since = max(min(s, default=0), min(t, default=0))        # orders that both still remember
+    since = max(min(s, default=0), min(t, default=0))        # orders that both still remember,
+    until = min(max(s, default=0), max(t, default=0))        # and that both have come to: they notice the fault at different times
     return {'steps compared': len(both), 'first different step': first, 'last same step': same if same >= 0 else None, 'different before that, then the same again': alone,
-            'orders that differ': {k: (o.get(k), p.get(k)) for k in sorted(o.keys() | p.keys(), key=lambda k: k[1]) if not equal(o.get(k), p.get(k)) and all(q[k][0] > since for q in (o, p) if k in q)},
+            'orders that differ': {k: (o.get(k), p.get(k)) for k in sorted(o.keys() | p.keys(), key=lambda k: k[1]) if not equal(o.get(k), p.get(k)) and all(since < q[k][0] < until for q in (o, p) if k in q)},
             'random numbers differ': parted(a, b),
             'units that differ': {k: (u.get(k), v.get(k)) for k in sorted(u.keys() | v.keys()) if u.get(k) != v.get(k)}}
 

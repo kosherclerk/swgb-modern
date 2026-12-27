@@ -100,7 +100,7 @@ public partial class MainWindow
             _vm.SaveAll();
             _vm.Status = done;
         }
-        catch (OperationCanceledException) { _vm.RefreshGames(before); _vm.Status = "Cancelled."; }
+        catch (OperationCanceledException) { _vm.RefreshGames(before); _vm.Status = T("Canceled."); }
         catch (Exception ex) { _vm.RefreshGames(before); _vm.Status = T("Copying failed."); await Error(T("Could not copy the mod"), ex); }
         finally { _vm.ModBusy = false; _modStop = null; }
     }
@@ -112,7 +112,7 @@ public partial class MainWindow
         if (_vm.SelectedGame?.Mod is not { } mod) return;
         if (await MessageDialog.Show(this, F($"Move {mod.Name} and its saved games to the Recycle Bin?\n\n{mod.Dir}\n\nYour original game won't be affected."), buttons: Buttons.OkCancel) != Answer.Ok) return;
         try { await Task.Run(() => _vm.Mods.Remove(mod)); _vm.Status = F($"{mod.Name} was removed."); }
-        catch (OperationCanceledException) { _vm.Status = "Cancelled."; }
+        catch (OperationCanceledException) { _vm.Status = T("Canceled."); }
         catch (Exception ex) { await Error(T("Could not remove the mod. Make sure it isn't running."), ex); }
         _vm.RefreshGames(_vm.SelectedGame?.Key ?? "");
     }

@@ -62,7 +62,6 @@ public partial class MainWindow : Window
 
     private bool _again, _replaced;       // made for another language; its settings are with the new window
 
-    private CancellationTokenSource? _convCts;
 
     private void ProfileFaithful_Click(object? sender, RoutedEventArgs e) { _vm.ApplyProfile("faithful"); _vm.Status = T("Faithful profile selected. Click Save or Play to apply it."); }
     private void ProfileEnhanced_Click(object? sender, RoutedEventArgs e) { _vm.ApplyProfile("enhanced"); _vm.Status = T("Enhanced profile selected. Click Save or Play to apply it."); }
@@ -194,6 +193,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { _vm.Status = T("Could not load the list of versions."); await Error(T("Could not load the list of versions"), ex); return; }
         if (all.Count == 0) { await MessageDialog.Show(this, T("There are no other versions yet.")); return; }
         if (await new VersionsDialog(all, _vm.Version).ShowDialog<ReleaseInfo?>(this) is not { } pick) return;
+        bool checks = _vm.CheckUpdates;
         if (Updater.SameVersion(pick)) { _vm.Status = F($"{pick.Tag} is already installed."); return; }
         if (!Updater.IsNewer(pick))
         {
@@ -211,7 +211,13 @@ public partial class MainWindow : Window
             _vm.Status = F($"Downloading {pick.Tag}...");
             await Updater.DownloadAndRestartAsync(pick, new Progress<double>(p => _vm.Status = F($"Downloading {pick.Tag}... {p:P0}")), Quit);
         }
-        catch (Exception ex) { _vm.Status = T("Installation failed."); await Error(F($"Could not install {pick.Tag}"), ex); }
+        catch (Exception ex)
+        {
+            _vm.CheckUpdates = checks;       // still the newer version
+            _vm.SaveAll();
+            _vm.Status = T("Installation failed.");
+            await Error(F($"Could not install {pick.Tag}"), ex);
+        }
         finally { _updating = false; }
     }
     private static void Quit() => App.Desktop?.Shutdown();
@@ -260,15 +266,13 @@ public partial class MainWindow : Window
             if (r != Answer.Yes) return;
         }
         _vm.Generating = true;
-        _convCts = new CancellationTokenSource();
         var log = new Progress<string>(t => _vm.Status = t);
         try
         {
-            await Intros.EnsureFfmpegAsync(log, _convCts.Token);
-            await Intros.ConvertAsync(game, log, _convCts.Token);
+            await Intros.EnsureFfmpegAsync(log);
+            await Intros.ConvertAsync(game, log);
             _vm.Status = T("The intro videos were converted.");
         }
-        catch (OperationCanceledException) { _vm.Status = "Cancelled."; }
         catch (Exception ex) { _vm.Status = F($"Intro conversion failed: {ex.Message}"); }
         finally { _vm.Generating = false; }
     }

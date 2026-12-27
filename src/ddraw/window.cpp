@@ -177,7 +177,7 @@ HMONITOR ChosenMonitor() {
     std::string want = CfgStr("Display", "Monitor", "");
     if (!want.empty()) {
         MonitorSearch ctx = {};
-        MultiByteToWideChar(CP_UTF8, 0, want.c_str(), -1, ctx.name, 64);
+        MultiByteToWideChar(CP_UTF8, 0, want.c_str(), -1, ctx.name, 63);     // the last one stays 0
         EnumDisplayMonitors(nullptr, nullptr, MonitorByName, (LPARAM)&ctx);
         if (ctx.found) return ctx.found;
         static bool warned = false;

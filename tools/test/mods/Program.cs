@@ -343,6 +343,10 @@ try
     try { Intros.Unpack(P("Pack", "bad.zip"), ff); } catch (InvalidDataException) { broke = true; }
     Check("a damaged FFmpeg download leaves nothing that looks like FFmpeg", broke && !File.Exists(ff) && Directory.GetFiles(P("Pack", "tool")).Length == 0);
     Intros.Unpack(P("Pack", "good.zip"), ff); Check("... a good one is unpacked", new FileInfo(ff).Length > 500000);
+    var net = new System.IO.Pipelines.Pipe(); var got = new MemoryStream(); long told = 0; bool gaveUp = false;
+    await net.Writer.WriteAsync(new byte[3]);       // then nothing more, but the connection stays
+    try { await Download.Copy(net.Reader.AsStream(), got, d => told = d, TimeSpan.FromMilliseconds(300)).WaitAsync(TimeSpan.FromSeconds(10)); } catch (IOException) { gaveUp = true; }
+    Check("a download that stops is given up", gaveUp && got.Length == 3 && told == 3);
 
     LauncherLog.Folder = P("Log0"); LauncherLog.Write("first"); LauncherLog.MoveTo(P("Log"));
     Check("the log moves with its lines", Read(LauncherLog.FilePath).Contains("first") && !File.Exists(P("Log0", "launcher.log")));

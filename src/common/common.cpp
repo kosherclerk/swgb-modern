@@ -1,7 +1,7 @@
 #include "common.h"
 #include <stdarg.h>
 #include <stdlib.h>
-#include <share.h>
+#include <algorithm>
 
 namespace swgbm {
 
@@ -100,7 +100,7 @@ Shortcut CfgShortcut(const char* section, const char* key, const char* def) {
 }
 
 static CRITICAL_SECTION g_logLock;
-static FILE* g_log = nullptr;
+static HANDLE g_log = nullptr;
 static int g_logState = -1; // -1 unknown, 0 off, 1 on
 
 bool LogEnabled() {
@@ -109,8 +109,7 @@ bool LogEnabled() {
         if (g_logState) {
             InitializeCriticalSection(&g_logLock);
             std::wstring p = LogDir() + L"\\SWGBModern.log";
-            // ddraw.dll starts a fresh log; dsound.dll appends. Shared append-mode
-            // handles keep both DLLs' lines intact.
+            // ddraw.dll starts a fresh log; dsound.dll appends.
             wchar_t self[MAX_PATH] = L"";
             HMODULE hm = nullptr;
             GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
@@ -119,10 +118,13 @@ bool LogEnabled() {
             if (wcsstr(_wcslwr(self), L"ddraw.dll")) {
                 // the log before stays: often the next start is what replaces the interesting one
                 MoveFileExW(p.c_str(), (LogDir() + L"\\SWGBModern.previous.log").c_str(), MOVEFILE_REPLACE_EXISTING);
-                FILE* t = _wfopen(p.c_str(), L"w"); if (t) fclose(t);
+                const HANDLE t = CreateFileW(p.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+                if (t != INVALID_HANDLE_VALUE) CloseHandle(t);
             }
-            g_log = _wfsopen(p.c_str(), L"a", _SH_DENYNO);
-            if (!g_log) g_logState = 0;
+            // With the right to append and nothing else, Windows itself puts each write at the end.
+            // The C library's "a" looks for the end first: both DLLs at once wrote over each other.
+            g_log = CreateFileW(p.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (g_log == INVALID_HANDLE_VALUE) { g_log = nullptr; g_logState = 0; }
         }
     }
     return g_logState == 1;
@@ -131,13 +133,16 @@ bool LogEnabled() {
 void Log(const char* fmt, ...) {
     if (!g_log) return;
     Locked hold(g_logLock);
-    fprintf(g_log, "[%8lu] ", GetTickCount());
+    static char line[1 << 16];         // no allocation: this also reports that the memory is full
+    int n = snprintf(line, sizeof(line), "[%8lu] ", GetTickCount());
     va_list ap;
     va_start(ap, fmt);
-    vfprintf(g_log, fmt, ap);
+    n += std::max(0, vsnprintf(line + n, sizeof(line) - n - 2, fmt, ap));
     va_end(ap);
-    fputc('\n', g_log);
-    fflush(g_log);
+    n = std::min<int>(n, sizeof(line) - 3);
+    line[n++] = '\r'; line[n++] = '\n';
+    DWORD done;
+    WriteFile(g_log, line, n, &done, nullptr);
 }
 
 GameExe DetectExe() {

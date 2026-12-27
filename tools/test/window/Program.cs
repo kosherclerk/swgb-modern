@@ -104,6 +104,13 @@ public static class WindowTest
         vm.Reload(); Settle(); vm.SaveAll();
         Check($"{language}: settings are the same after loading and saving", File.ReadAllText(Path.Combine(game, Installer.IniName)) == first && first.Contains("HDText="));
 
+        var ini = new IniFile(Path.Combine(game, Installer.IniName));
+        ini.Set("Fixes", "FastTurns", "0"); ini.Set("Launcher", "Defaults", "1"); ini.Save(); vm.Reload();       // saved by 2.1.0
+        bool on = vm.FastTurns; vm.SaveAll(); vm.Reload(); on &= vm.FastTurns;
+        vm.FastTurns = false; vm.SaveAll(); vm.Reload();
+        Check($"{language}: faster orders are turned on once, and then stay off if the player wants that", on && !vm.FastTurns);
+        vm.FastTurns = true; vm.SaveAll(); Settle();
+
         tabs.SelectedIndex = 3; Settle();
         var open = tabs.GetVisualDescendants().OfType<ComboBox>().First(b => b.IsEffectivelyVisible);
         open.IsDropDownOpen = true; Picture(w, $"{language} list"); open.IsDropDownOpen = false; Settle();

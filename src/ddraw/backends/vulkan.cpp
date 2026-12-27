@@ -220,7 +220,7 @@ public:
         // pass 1: palette resolve into frame image
         VkRenderPassBeginInfo rb = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
         if (resolve) {
-                    rb.renderPass = rpPal_;
+            rb.renderPass = rpPal_;
             rb.framebuffer = frameFb_;
             rb.renderArea.extent = {(uint32_t)f.width, (uint32_t)f.height};
             vkCmdBeginRenderPass(cmd_, &rb, VK_SUBPASS_CONTENTS_INLINE);
@@ -280,7 +280,11 @@ public:
         pi.pSwapchains = &swapchain_;
         pi.pImageIndices = &imageIndex;
         r = vkQueuePresentKHR(queue_, &pi);
-        if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) { retry_ = r == VK_ERROR_OUT_OF_DATE_KHR; return Recreate(); }
+        if (r == VK_ERROR_OUT_OF_DATE_KHR) { retry_ = true; return Recreate(); }
+        if (r == VK_SUBOPTIMAL_KHR) {   // shown, but a new swapchain may fit better. Some drivers say so for every picture.
+            if (GetTickCount64() - recreated_ < 1000) return true;
+            return Recreate();
+        }
         if (r != VK_SUCCESS) { LOG("Vulkan: present failed %d", r); return false; }
         return true;
     }
@@ -321,6 +325,7 @@ private:
     // A new swapchain for the window as it is now.
     bool Recreate() {
         vkDeviceWaitIdle(dev_);
+        recreated_ = GetTickCount64();
         if (acquired_) {   // its semaphore is signalled, and no one will wait for it any more
             VkSemaphore& s = acquireSem_[(cur_ + 1) % kInFlight];
             vkDestroySemaphore(dev_, s, nullptr);
@@ -717,6 +722,7 @@ private:
     VkDeviceSize palOffset_ = 0;
     int fw_ = 0, fh_ = 0;
     bool vsync_ = true, whole_ = false;
+    ULONGLONG recreated_ = 0;
 };
 
 } // namespace
