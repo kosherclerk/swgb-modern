@@ -77,7 +77,10 @@ for name in names:
         for n in range(2):                           # windowed and back
             key(0x12, True); key(0x0D); key(0x12, False); time.sleep(1.3)
             if n == 0: windowed = grab().data != pic.data
-        back = differ(grab(), pic, 12)
+        shot = grab(); back = differ(shot, pic, 12)
+        if back >= 0.3:                              # another program's window, such as a notification, counts too: look at the picture
+            shot.save(os.path.join(OUT, '%s_back.png' % name)); time.sleep(8)
+            notes.append('8 s later %.2f%%' % differ(grab(), pic, 12))
         notes.append('windowed %s, back %.2f%%' % ('yes' if windowed else 'NO', back)); ok &= windowed and back < 0.3
         s.menu(54, 567)                              # Exit
         for _ in range(60):
