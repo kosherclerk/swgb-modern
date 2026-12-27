@@ -406,87 +406,20 @@ try
     }
     Check("a file without texts has none", new StringTable(new byte[300]).Text(1) == null && new StringTable([]).Text(1) == null);
 
-    // Cabinets packed by Windows itself: a program (with calls, which LZX treats in a special way), text and noise
-    var noise = new byte[200_001]; new Random(5).NextBytes(noise);
-    var packedFiles = new Dictionary<string, byte[]>
-    {
-        ["program.dll"] = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SystemX86), "d3dx9_43.dll") is var directX && File.Exists(directX) ? directX : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SystemX86), "shell32.dll")),
-        ["noise.bin"] = noise, ["text.txt"] = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(0, 60000).Select(i => $"line {i % 977} of {i}\r\n"))), ["small.txt"] = "x"u8.ToArray(),
-    };
-    Directory.CreateDirectory(P("Cab"));
-    foreach (var (n, d) in packedFiles) File.WriteAllBytes(P("Cab", n), d);
-    await Task.WhenAll(new[] { "None", "MSZIP", "LZX:15", "LZX:21" }.Select(async kind =>
-    {
-        var name = kind.Replace(":", "");
-        File.WriteAllText(P("Cab", name + ".ddf"), $".Set CabinetNameTemplate={name}.cab\r\n.Set DiskDirectoryTemplate={P("Cab")}\r\n.Set MaxDiskSize=0\r\n.Set Cabinet=on\r\n.Set Compress={(kind == "None" ? "off" : "on")}\r\n" +
-            $".Set RptFileName=nul\r\n.Set InfFileName=nul\r\n{(kind == "None" ? "" : $".Set CompressionType={kind.Split(':')[0]}\r\n")}{(kind.Contains(':') ? $".Set CompressionMemory={kind.Split(':')[1]}\r\n" : "")}" +
-            string.Join("\r\n", packedFiles.Keys.Select(f => $"\"{P("Cab", f)}\" \"Sub\\{f.ToUpperInvariant()}\"")) + "\r\n");
-        using var make = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("makecab.exe", $"/F \"{P("Cab", name + ".ddf")}\"") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, WorkingDirectory = P("Cab") })!;
-        await make.StandardOutput.ReadToEndAsync(); await make.WaitForExitAsync();
-    }));
-    foreach (var name in new[] { "None", "MSZIP", "LZX15", "LZX21" })
-    {
-        var cab = File.ReadAllBytes(P("Cab", name + ".cab"));
-        byte[] inProgram = [.. new byte[1000], .. "MSCF"u8, 0, 0, 0, 0, .. new byte[500], .. cab, .. new byte[100]];       // self-extracting
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        var taken = Cabinet.Extract(inProgram, packedFiles.Keys);
-        Check($"cabinet {name}: {taken.Count} files, {cab.Length / 1000} KB, {clock.ElapsedMilliseconds} ms", taken.Count == packedFiles.Count && packedFiles.All(f => taken[f.Key].AsSpan().SequenceEqual(f.Value)));
-        Check($"cabinet {name}: one file", Cabinet.Extract(cab, ["small.txt", "missing.txt"]) is { Count: 1 } one && one["small.txt"].Length == 1);
-        var broken = (byte[])cab.Clone(); for (int i = 2000; i < broken.Length; i += 9973) broken[i] ^= 0x5A;
-        bool fine; try { Cabinet.Extract(broken, ["program.dll"]); fine = true; } catch (InvalidDataException) { fine = true; } catch (Exception e) { Console.WriteLine("      " + e); fine = false; }
-        Check($"cabinet {name}: a damaged one ends well", fine);
-    }
-
-    // Downloads for Linux: only the exact file is kept
-    LauncherLog.Home = P("Settings"); LauncherLog.Folder = P("Settings");
-    var listen = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); listen.Start();
-    int asked = 0; var served = noise;
-    _ = Task.Run(async () =>
-    {
-        while (true)
-        {
-            using var c = await listen.AcceptTcpClientAsync(); asked++;
-            var s = c.GetStream(); await s.ReadAsync(new byte[4096]);
-            await s.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Length: {served.Length}\r\nConnection: close\r\n\r\n")); await s.WriteAsync(served);
-        }
-    });
-    var wantedFile = new SetupFile("Noise", $"http://127.0.0.1:{((System.Net.IPEndPoint)listen.LocalEndpoint).Port}/a/noise.bin", noise.Length, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(noise)).ToLowerInvariant());
-    double far = 0;
-    var fetched = await LinuxSetup.Fetch(wantedFile, d => far = d, default);
-    Check("a download", File.ReadAllBytes(fetched).AsSpan().SequenceEqual(noise) && far == 1);
-    await LinuxSetup.Fetch(wantedFile, _ => { }, default); Check("one that is there isn't downloaded again", asked == 1);
-    File.Delete(fetched);
-    foreach (var (what, bytes) in new[] { ("changed", noise.Select((b, i) => i == 7 ? (byte)(b + 1) : b).ToArray()), ("longer", [.. noise, 1]), ("shorter", noise[..^1]) })
-    {
-        served = bytes; bool refused = false;
-        try { await LinuxSetup.Fetch(wantedFile, _ => { }, default); } catch (InvalidDataException) { refused = true; }
-        Check($"a {what} file is refused and removed", refused && Directory.GetFiles(P("Settings", "downloads")).Length == 0);
-    }
-    using (var stop = new CancellationTokenSource())
-    {
-        served = noise; bool canceled = false;
-        try { await LinuxSetup.Fetch(wantedFile, _ => stop.Cancel(), stop.Token); } catch (OperationCanceledException) { canceled = true; }
-        Check("a canceled download leaves nothing", canceled && Directory.GetFiles(P("Settings", "downloads")).Length == 0);
-    }
-    listen.Stop();
-    bool offline = false; try { await LinuxSetup.Fetch(wantedFile, _ => { }, default); } catch (IOException e) when (e.Message.Contains("internet connection")) { offline = true; }
-    Check("no connection: said in plain words", offline);
-
-    // which Linux it is, and its command for Wine; the texts are from /etc/os-release there
-    string? Command(string ids, bool image = false) => Distro.From("PRETTY_NAME=\"Name 1\"\n" + ids.Replace(";", "\n"), image).Command;
-    Check("Ubuntu, Mint and Debian", new[] { "ID=ubuntu;ID_LIKE=debian", "ID=linuxmint;ID_LIKE=\"ubuntu debian\"", "ID=debian" }.All(i => Command(i)?.EndsWith("apt install wine wine32:i386") == true));
-    Check("Arch, Fedora and openSUSE", Command("ID=arch") == "sudo pacman -Syu wine" && Command("ID=manjaro;ID_LIKE=arch") == "sudo pacman -Syu wine" && Command("ID=fedora") == "sudo dnf install wine"
-        && Command("ID=\"opensuse-tumbleweed\";ID_LIKE=\"opensuse suse\"")!.EndsWith("wine-32bit") && Command("ID=\"opensuse-leap\";ID_LIKE=\"suse opensuse\"") == "sudo zypper install wine");
-    Check("no command where it would not work", new[] { "ID=steamos;ID_LIKE=arch", "ID=nixos", "ID=\"rocky\";ID_LIKE=\"rhel centos fedora\"", "ID=void", "" }.All(i => Command(i) == null) && Command("ID=fedora", image: true) == null);
+    // which Linux it is, and its own command for Wine; the texts are from /etc/os-release there
+    Distro Os(string ids, bool image = false) => Distro.From("PRETTY_NAME=\"Name 1\"\n" + ids.Replace(";", "\n"), image);
+    Check("Ubuntu, Mint and Debian", new[] { "ID=ubuntu;ID_LIKE=debian", "ID=linuxmint;ID_LIKE=\"ubuntu debian\"", "ID=debian" }.All(i => Os(i).Command(true, false) == "sudo apt update && sudo apt install wine"));
+    Check("... with the 32-bit part only where the 64-bit one needs it", (Os("ID=debian") with { Needs32 = true }).Command(true, true) == "sudo dpkg --add-architecture i386 && sudo apt update && sudo apt install wine wine32:i386 winetricks cabextract"
+        && (Os("ID=debian") with { Needs32 = true }).Command(false, true) == "sudo apt update && sudo apt install winetricks cabextract"
+        && Distro.Recommends32("Package: wine64\nRecommends: wine (= 10.0), wine32 (= 10.0)\nSuggests: x") && !Distro.Recommends32("Package: wine64\nRecommends: wine (= 12.0)\nSuggests: wine32 (= 12.0)") && !Distro.Recommends32(""));
+    Check("... and without winetricks if it isn't in the sources", (Os("ID=debian") with { NoWinetricks = true }).Command(true, true) == "sudo apt update && sudo apt install wine" && (Os("ID=debian") with { NoWinetricks = true }).Command(false, true) == null);
+    Check("Arch, Fedora and openSUSE", Os("ID=arch").Command(true, false) == "sudo pacman -Syu wine" && Os("ID=manjaro;ID_LIKE=arch").Command(true, true) == "sudo pacman -Syu wine winetricks" && Os("ID=fedora").Command(true, false) == "sudo dnf install wine"
+        && Os("ID=\"opensuse-tumbleweed\";ID_LIKE=\"opensuse suse\"").Command(true, false) == "sudo zypper install wine" && (Os("ID=\"opensuse-leap\";ID_LIKE=\"suse opensuse\"") with { Needs32 = true }).Command(true, false) == "sudo zypper install wine wine-32bit"
+        && (Os("ID=arch") with { Needs32 = true }).Command(true, false) == "sudo pacman -Syu wine" && (Os("ID=fedora") with { Needs32 = true }).Command(false, true) == "sudo dnf install winetricks");
+    Check("a system that is changed as a whole", Os("ID=bazzite;ID_LIKE=\"fedora\"", image: true) is var atomic && atomic.Command(true, true) == "rpm-ostree install wine winetricks" && atomic.Script(true, true) == null);
+    Check("the click never asks questions", Os("ID=ubuntu").Script(true, true) == "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y wine winetricks cabextract" && Os("ID=arch").Script(true, false) == "pacman -S --needed --noconfirm wine");
+    Check("no command where it would not work", new[] { "ID=steamos;ID_LIKE=arch", "ID=nixos", "ID=\"rocky\";ID_LIKE=\"rhel centos fedora\"", "ID=void", "" }.All(i => Os(i).Command(true, true) == null && Os(i).Script(true, true) == null));
     Check("the name of the Linux", Distro.From("NAME='A'\nPRETTY_NAME=\"A 24.04 LTS\"", false).Name == "A 24.04 LTS" && Distro.From("", false).Name == "Linux");
-
-    // the newest Proton, as GitHub describes it: the file for this processor, only from that project and with a checksum
-    string Release(string tag, string at = "https://github.com/a/b/releases/download/x/", string digest = "sha256:ab") => "{\"tag_name\":\"" + tag + "\",\"assets\":[" + string.Join(",",
-        new[] { "GE-Proton11-20-aarch64.sha512sum", "GE-Proton11-20-aarch64.tar.gz", "GE-Proton11-20-x86_64.sha512sum", "GE-Proton11-20-x86_64.tar.gz" }.Select(n => $$"""{"name":"{{n}}","size":5,"digest":"{{digest}}","browser_download_url":"{{at}}{{n}}"}""")) + "]}";
-    bool Refused(string release) { try { Proton.Asset("P", "a/b", release, Proton.IsProton); return false; } catch (KeyNotFoundException) { return true; } }
-    var newest = Proton.Asset("P", "a/b", Release("GE-Proton11-20"), Proton.IsProton);
-    Check("the newest Proton", newest is { Version: "GE-Proton11-20", File: { FileName: "GE-Proton11-20-x86_64.tar.gz", Size: 5, Sha256: "ab" } } && Proton.IsProton("GE-Proton9-27.tar.gz"));
-    Check("... not from elsewhere, without a checksum or with a path as its name", Refused(Release("v", at: "https://example.com/")) && Refused(Release("v", digest: "")) && Refused(Release("../v")) && Refused(Release("..")) && Refused(Release("")));
 
     // what is only used on Linux, as far as it can be tried here
     string[] reg = ["WINE REGISTRY Version 2", @"[Software\\EF: X\\Configurator\\Sub] 1", "\"Window Mode\"=dword:00000007", @"[Software\\EF: X\\Configurator] 1734", "#time=1", "\"Name\"=\"text\"", "\"Window Mode\"=dword:0000001f", "", "[Other]", "\"Fps\"=dword:00000001"];

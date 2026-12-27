@@ -1,6 +1,6 @@
 # The game on Linux
 
-The launcher runs directly on Linux. The game itself is a Windows program, so it needs Wine. The launcher helps you set it up.
+The launcher runs directly on Linux. The game itself is a Windows program, so it needs Wine. Everything comes from the package manager of your distribution.
 
 ## Start
 
@@ -8,49 +8,51 @@ The launcher runs directly on Linux. The game itself is a Windows program, so it
 2. Make it executable. In most file managers, that is under Properties > Permissions. In a terminal: `chmod +x SWGBModern-linux-x64`
 3. Start it, choose your game folder and click **PLAY**.
 
-If Wine is missing, the launcher asks how you want to get it:
-
-| | Automatic (recommended) | With the packages of your Linux |
-|---|---|---|
-| **What you get** | [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom), a community build of the Wine that Steam uses | The Wine of your distribution |
-| **What you do** | Click *Download and play* | Enter [one command](#commands-for-wine) in a terminal |
-| **Administrator password** | No | Yes |
-| **Download** | About 800 MB | Usually less |
-| **Updates** | When you click *Look for a newer version* | Together with your system |
+If Wine is missing, the launcher shows you the command for your distribution. Click *Install and play* to let the launcher run it, and your system asks for your password. You can also enter the command in a terminal and then click *Check again*.
 
 If you have Wine already, the launcher uses it. It tries out whether your Wine can run the game, so the version doesn't matter.
 
-You can change your choice later: click *Set up...* in the *Linux* section on the Play tab.
+## Commands
 
-## Commands for Wine
+| Your Linux | Wine | For multiplayer |
+|---|---|---|
+| Arch Linux, Manjaro, EndeavourOS, CachyOS | `sudo pacman -Syu wine` | `sudo pacman -Syu winetricks` |
+| Fedora | `sudo dnf install wine` | `sudo dnf install winetricks` |
+| Debian, Ubuntu, Linux Mint, Pop!_OS, Zorin OS | `sudo apt install wine`, and see [below](#the-32-bit-part) | `sudo apt install winetricks cabextract` |
+| openSUSE | `sudo zypper install wine`, and see [below](#the-32-bit-part) | `sudo zypper install winetricks cabextract` |
+| Bazzite, Fedora Silverblue and Kinoite | `rpm-ostree install wine`, then restart | `rpm-ostree install winetricks`, then restart |
 
-You only need these if you don't use the automatic setup. The game is a 32-bit program, and some distributions have that part of Wine in a separate package.
+On other distributions, install the packages for Wine and winetricks as your distribution recommends.
 
-| Your Linux | Command |
-|---|---|
-| Ubuntu, Linux Mint, Pop!_OS, Zorin OS, Debian | `sudo dpkg --add-architecture i386 && sudo apt update && sudo apt install wine wine32:i386` |
-| Fedora | `sudo dnf install wine` |
-| Arch Linux, Manjaro, EndeavourOS, CachyOS | `sudo pacman -Syu wine` |
-| openSUSE Tumbleweed | `sudo zypper install wine wine-32bit` |
-| openSUSE Leap | `sudo zypper install wine` |
-
-Then click *Check again* in the launcher.
-
-**Steam Deck (SteamOS), Bazzite, Fedora Silverblue and Kinoite:** use the automatic setup. The system part of these can't be changed with a simple command.
-
-**Other distributions:** use the automatic setup, or install the package for Wine with its 32-bit part. Automatic setup needs Python 3.10 or newer, and most distributions have it.
+**SteamOS (Steam Deck):** the launcher can't install Wine there, because the system is read-only and loses extra packages with each update. The [Steam version](#steam-version) of the game doesn't need it.
 
 **Wine as a Flatpak** doesn't work with the launcher.
 
+### The 32-bit part
+
+The game is a 32-bit program. In many distributions, the normal 64-bit Wine can run it: Arch, Fedora 43 and newer, Ubuntu 26.04, and Debian after version 13. You don't need anything else there.
+
+Debian 13 and Ubuntu 24.04 build their 64-bit Wine without that part. It is in a package of its own:
+
+```
+sudo dpkg --add-architecture i386 && sudo apt update && sudo apt install wine wine32:i386
+```
+
+On openSUSE, that package is `wine-32bit`. You only need it if the launcher says that your Wine can't run 32-bit programs.
+
+The launcher finds out which one your distribution needs and shows the right command.
+
 ## Multiplayer
 
-The game needs Microsoft's DirectPlay for network games. The launcher offers it in the same window (109 MB). Microsoft no longer has this file, so it comes from the Internet Archive.
+Network games need Microsoft's DirectPlay. The launcher installs it with `winetricks` from your distribution. Winetricks gets the file (about 110 MB) from an archive, because Microsoft no longer offers it, and checks that it is the original.
 
-Without DirectPlay, you can still play alone.
+On Debian, winetricks is in the part of the package sources called `contrib`, which is off by default. [Debian's documentation](https://wiki.debian.org/SourcesList) explains how to turn it on.
+
+Without DirectPlay, you can still play alone. You can add it later with *Set up...* on the Play tab.
 
 ## Steam version
 
-Steam has to start this version, and it brings its own Proton, so you don't need to set up Wine. The launcher can't add DirectPlay there, so this page can't help you with multiplayer in the Steam version.
+Steam has to start this version. It brings its own Proton, so you don't need to install Wine. The launcher can't add DirectPlay there, so this page can't help you with multiplayer in the Steam version.
 
 1. In Steam, right-click the game and choose Properties.
 2. Under Launch Options, enter `"/path/to/SWGBModern-linux-x64" %command%`. When you click Play in the launcher, it shows this line with the right path and copies it for you.
@@ -62,16 +64,14 @@ They need FFmpeg from your distribution. The package is called `ffmpeg` nearly e
 
 ## If something doesn't work
 
-- **The game no longer starts.** Click *Reset Wine...* on the Play tab. Your saved games stay.
-- **It stopped working after a Proton update.** Click *Set up...* and go back to the version before.
-- **It doesn't work well with your Wine.** Click *Set up...*, then *Use Proton instead...*.
+- **The game no longer starts.** Click *Reset Wine...* on the Play tab. Your saved games stay. DirectPlay has to be set up again.
 - **Problems on Wayland.** Start the launcher with `WAYLAND_DISPLAY= ./SWGBModern-linux-x64` to use X11.
-- **You want to know more.** The log folder has `wine.log` for the game and `wine setup.log` for the setup. The button is on the Fixes tab.
+- **You want to know more.** Click *Open logs folder* on the Fixes tab. `wine.log` is about the game and `wine setup.log` about the setup.
 
 ## What has been tested
 
 - The game with Wine 11 on one PC, on Wayland and X11, with Expanding Fronts too.
 - Network games with two copies on that PC, not between two PCs.
-- **Not yet tested:** the game with Proton, with older versions of Wine, and on other distributions.
+- **Not yet tested:** installing with the launcher, older versions of Wine, and other distributions.
 
 [How it works](HowItWorks.md#linux) has the technical details.

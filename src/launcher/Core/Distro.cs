@@ -1,37 +1,88 @@
+using System.Diagnostics;
 using System.IO;
 
 namespace SWGBModern.Core;
 
-/// <summary>Which Linux this is, and how Wine is installed there. Command is null where nothing can be installed with one.</summary>
-public sealed record Distro(string Name, string? Command)
+public enum Packages { Unknown, Apt, Dnf, Pacman, Zypper, RpmOstree }
+
+/// <summary>
+/// Which Linux this is, and how its own package manager installs Wine. docs/Linux.md says the same.
+/// Needs32: its 64-bit Wine can't run 32-bit programs, so that part is needed too. NoWinetricks: not in the enabled sources.
+/// </summary>
+public sealed record Distro(string Name, Packages Manager, bool Needs32 = false, bool NoWinetricks = false)
 {
-    // The game is a 32-bit program. Debian, Ubuntu and openSUSE Tumbleweed have that part of Wine in a
-    // package of its own; Arch and Fedora build Wine so that it is always there. docs/Linux.md says the same.
-    private const string Debian = "sudo dpkg --add-architecture i386 && sudo apt update && sudo apt install wine wine32:i386",
-        Arch = "sudo pacman -Syu wine", Fedora = "sudo dnf install wine", Suse = "sudo zypper install wine", Tumbleweed = "sudo zypper install wine wine-32bit";
+    public static Distro This()
+    {
+        var d = From(Read("/etc/os-release") ?? Read("/usr/lib/os-release") ?? "", File.Exists("/run/ostree-booted"));
+        if (d.Manager != Packages.Apt) return d;
+        // Debian 13 and Ubuntu 24.04 build Wine without the 32-bit part, later ones with it. Their package says which it is.
+        return d with { Needs32 = Recommends32(Ask("wine64")), NoWinetricks = Ask("winetricks") == "" };
+    }
 
-    public static Distro This() => From(Read("/etc/os-release") ?? Read("/usr/lib/os-release") ?? "", File.Exists("/run/ostree-booted"));
-
-    /// <summary>osRelease: the text of /etc/os-release. image: the system can only be changed as a whole (Silverblue, Bazzite).</summary>
+    /// <summary>osRelease: the text of /etc/os-release. image: the system is changed as a whole (Silverblue, Bazzite).</summary>
     public static Distro From(string osRelease, bool image)
     {
         var values = osRelease.Split('\n').Select(l => l.Trim().Split('=', 2)).Where(p => p.Length == 2).GroupBy(p => p[0]).ToDictionary(g => g.Key, g => g.Last()[1].Trim('"', '\''));
         string Value(string key) => values.GetValueOrDefault(key, "");
         var name = new[] { Value("PRETTY_NAME"), Value("NAME") }.FirstOrDefault(n => n != "") ?? "Linux";
         // its own name first, then the ones it is made from
-        var ids = (Value("ID") + " " + Value("ID_LIKE")).ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (image || ids.FirstOrDefault() is "steamos" or "nixos" or "bazzite") return new(name, null);
-        foreach (var id in ids)
+        foreach (var id in (Value("ID") + " " + Value("ID_LIKE")).ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries))
             switch (id)
             {
-                case "debian" or "ubuntu": return new(name, Debian);
-                case "arch": return new(name, Arch);
-                case "fedora": return new(name, Fedora);
-                case "opensuse-tumbleweed": return new(name, Tumbleweed);
-                case "suse" or "opensuse" or "opensuse-leap": return new(name, Suse);
-                case "rhel" or "centos": return new(name, null);       // Wine is not in their own packages, but "fedora" follows in ID_LIKE
+                case "debian" or "ubuntu": return new(name, Packages.Apt);
+                case "arch": return new(name, Packages.Pacman);
+                case "fedora": return new(name, image ? Packages.RpmOstree : Packages.Dnf);
+                case "suse" or "opensuse": return new(name, image ? Packages.Unknown : Packages.Zypper);
+                case "steamos" or "rhel" or "centos": return new(name, Packages.Unknown);       // a read-only system; Wine isn't in their own packages
             }
-        return new(name, null);
+        return new(name, Packages.Unknown);
+    }
+
+    /// <summary>package: what "apt-cache show wine64" prints.</summary>
+    public static bool Recommends32(string package) => package.Split('\n').Any(l => (l.StartsWith("Recommends:") || l.StartsWith("Depends:")) && l.Contains("wine32"));
+
+    /// <summary>The line for a terminal, or null. wine: Wine itself is missing or can't run the game.</summary>
+    public string? Command(bool wine, bool winetricks) => List(wine, winetricks) is not { } list ? null : Manager switch
+    {
+        Packages.Apt => (Part32(wine) ? "sudo dpkg --add-architecture i386 && " : "") + "sudo apt update && sudo apt install " + list,
+        Packages.Dnf => "sudo dnf install " + list,
+        Packages.Pacman => "sudo pacman -Syu " + list,
+        Packages.Zypper => "sudo zypper install " + list,
+        _ => "rpm-ostree install " + list,
+    };
+
+    /// <summary>The same for LinuxSetup.Install, which can't answer questions. Null where the PC has to be restarted afterwards.</summary>
+    public string? Script(bool wine, bool winetricks) => List(wine, winetricks) is not { } list ? null : Manager switch
+    {
+        Packages.Apt => (Part32(wine) ? "dpkg --add-architecture i386 && " : "") + "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y " + list,
+        Packages.Dnf => "dnf install -y " + list,
+        Packages.Pacman => "pacman -S --needed --noconfirm " + list,     // without -y: Arch doesn't support updating only some packages
+        Packages.Zypper => "zypper --non-interactive install " + list,
+        _ => null,
+    };
+
+    private bool Part32(bool wine) => wine && Needs32 && Manager == Packages.Apt;
+
+    private string? List(bool wine, bool winetricks)
+    {
+        if (Manager == Packages.Unknown) return null;
+        var list = new List<string>();
+        if (wine) list.Add("wine");
+        if (wine && Needs32 && Manager is Packages.Apt or Packages.Zypper) list.Add(Manager == Packages.Apt ? "wine32:i386" : "wine-32bit");
+        if (winetricks && !NoWinetricks) { list.Add("winetricks"); if (Manager is Packages.Apt or Packages.Zypper) list.Add("cabextract"); }      // the others install that with it
+        return list.Count == 0 ? null : string.Join(' ', list);
+    }
+
+    private static string Ask(string package)
+    {
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo("apt-cache", ["show", "--no-all-versions", package]) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true })!;
+            var text = p.StandardOutput.ReadToEndAsync();
+            if (!p.WaitForExit(5000)) { p.Kill(true); return ""; }
+            return text.Result.Trim();
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or AggregateException) { return ""; }
     }
 
     private static string? Read(string file)

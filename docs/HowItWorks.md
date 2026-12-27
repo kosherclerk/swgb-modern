@@ -94,13 +94,13 @@ The Hotkeys window changes the same files as the game's own Options > Hotkeys sc
 
 On Linux, the launcher and the game use Wayland, or X11 if there is no Wayland. To use X11 on a Wayland desktop, start the launcher with `WAYLAND_DISPLAY= ./SWGBModern-linux-x64`. The launcher starts the game with Wine. [The game on Linux](Linux.md) explains how to set it up. This section is about what happens inside.
 
-- **Which Wine.** The launcher takes the one named in `WINE`, then Proton if you have chosen it, then the `wine` of your system. It doesn't ask for a certain version. Instead, it starts a small 32-bit program once to see whether that Wine can run the game.
-- **Proton** is started with [umu](https://github.com/Open-Wine-Components/umu-launcher), as in Lutris and Heroic. umu runs it in Valve's container, which has its own libraries. The launcher uses the `umu-run` of your system if there is one. Otherwise it downloads umu too.
-- **Versions.** Setup asks GitHub for the newest version. After that, Proton only changes when you click *Look for a newer version*, and the one before is kept. Every download is compared with the checksum that GitHub lists for it.
-- **DirectPlay** is the only fixed file: Microsoft's DirectX package from February 2010, which never changes. This game can't create a network game with Wine's own DirectPlay. Winetricks uses the same file.
-- The game uses Wayland with Proton, and with your own Wine if that is version 11 or newer and includes its Wayland driver. If the game closes before its window opens, the launcher tries again on X11.
+- **Which Wine.** The launcher uses the `wine` of your system, or the one named in `WINE`. It doesn't ask for a certain version. Instead, it starts a small 32-bit program once to see whether that Wine can run the game.
+- **Where it comes from.** Only from the package manager of your distribution. The launcher contains no Wine and downloads none. When you click *Install and play*, it installs the packages shown in the command through `pkexec`. The system asks for your password and the launcher never sees it.
+- **The 32-bit part.** The game is a 32-bit program. In many distributions, the normal 64-bit Wine can run those by itself. Others build it without that part and have a package of its own for it. On Debian and Ubuntu, the launcher looks at what the package `wine64` recommends to find out.
+- **DirectPlay.** This game can't create a network game with Wine's own DirectPlay. The launcher runs `winetricks directplay` in the game's Wine folder, which installs Microsoft's.
+- The game uses Wayland with Wine 11 or newer, if Wine includes its Wayland driver. Otherwise it uses X11. If the game closes before its window opens, the launcher tries again on X11.
 - On Wayland, the desktop decides which monitor the game opens on. If you choose a monitor other than the primary one, the game uses X11.
-- The game gets a Wine folder of its own in `~/.local/share/SWGBModern`: `wine`, or `wine-proton` with Proton. Your other Wine folders are not touched. Set `WINEPREFIX` to use another folder.
+- The game gets a Wine folder of its own, `~/.local/share/SWGBModern/wine`. Your other Wine folders are not touched. Set `WINEPREFIX` to use another folder.
 - Wine has its own `ddraw` and `dsound`. The launcher makes sure that the ones in the game folder are used.
 - The base game looks in the registry for its CD, and asks for one if there is no entry. GOG's installer makes that entry. If it is missing, the mod adds it to the Wine folder, so a copied game folder works too.
 - Names and chat are typed into a Windows control on top of the game. On Wayland the game's picture covers it, so the mod draws the line into the picture.

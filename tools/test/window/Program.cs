@@ -135,19 +135,21 @@ public static class WindowTest
         {
             tabs.SelectedIndex = 0; Settle();
             var part = (StackPanel)tabs.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "LINUX").Parent!;
-            ((TextBlock)part.Children[1]).Text = Lang.T("The game runs with {0}.").Replace("{0}", "GE-Proton11-20") + " " + Lang.T("Ready for single player and multiplayer.");
+            ((TextBlock)part.Children[1]).Text = Lang.T("The game runs with {0}.").Replace("{0}", "Wine 11.23") + " " + Lang.T("Ready for single player and multiplayer.");
             part.IsVisible = true; tabs.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.IsEffectivelyVisible).ScrollToHome(); Picture(w, $"{language} 1 linux"); part.IsVisible = false; Settle();
         }
 
-        // the setup on Linux: without Wine, with one that fails, on a Linux without a command, and when everything works
-        Proton.Newest = _ => Task.FromResult(new ProtonRelease("GE-Proton11-20", new("GE-Proton11-20", "https://github.com/x/GE-Proton11-20-x86_64.tar.gz", 599302131, ""), new("umu 1.4.4", "https://github.com/x/umu-launcher-1.4.4-zipapp.tar", 430080, "")));
-        var linux = new LinuxState(new("Ubuntu 24.04.3 LTS", Distro.From("ID=ubuntu", false).Command), true, false, false, true, false, true, null, "Wine 9.0");
-        Dialog(w, new LinuxDialog(starting: true, now: linux), $"{language} linux");
-        Dialog(w, new LinuxDialog(starting: true, now: linux with { NoWine = false, WineFails = true, System = new("Arch Linux", Distro.From("ID=arch", false).Command) }), $"{language} linux fails");
-        Dialog(w, new LinuxDialog(starting: true, now: linux with { System = new("SteamOS", null) }), $"{language} linux steamos");
-        Dialog(w, new LinuxDialog(starting: true, now: linux with { ProtonPossible = false }), $"{language} linux no proton");
-        Dialog(w, new LinuxDialog(starting: false, now: linux with { NoWine = false, SystemWine = true }), $"{language} linux wine");
-        Dialog(w, new LinuxDialog(starting: false, now: linux with { NoWine = false, SystemWine = true, Proton = true, NoDirectPlay = false, Previous = "GE-Proton11-19", Uses = "GE-Proton11-20" }), $"{language} linux proton");
+        // the setup on Linux: without Wine, with one that fails, where the launcher can't install, and when only DirectPlay or nothing is missing
+        var linux = new LinuxState(Distro.From("ID=arch\nPRETTY_NAME=\"Arch Linux\"", false), true, false, true, false, true, "Wine 9.0");
+        var ubuntu = Distro.From("ID=ubuntu\nPRETTY_NAME=\"Ubuntu 24.04.3 LTS\"", false) with { Needs32 = true };
+        Dialog(w, new LinuxDialog(starting: true, linux), $"{language} linux");
+        Dialog(w, new LinuxDialog(starting: true, linux with { NoWine = false, WineFails = true, System = ubuntu }), $"{language} linux fails");
+        Dialog(w, new LinuxDialog(starting: true, linux with { System = Distro.From("ID=bazzite\nID_LIKE=fedora\nPRETTY_NAME=\"Bazzite 44\"", true) }), $"{language} linux image");
+        Dialog(w, new LinuxDialog(starting: true, linux with { System = Distro.From("ID=steamos\nPRETTY_NAME=SteamOS", false) }), $"{language} linux unknown");
+        Dialog(w, new LinuxDialog(starting: false, linux with { NoWine = false, System = ubuntu }), $"{language} linux play");
+        Dialog(w, new LinuxDialog(starting: true, linux with { NoWine = false, System = ubuntu with { Name = "Debian 13", NoWinetricks = true } }), $"{language} linux contrib");
+        Dialog(w, new LinuxDialog(starting: false, linux with { NoWine = false, System = Distro.From("ID=void\nPRETTY_NAME=\"Void Linux\"", false) }), $"{language} linux unknown play");
+        Dialog(w, new LinuxDialog(starting: false, linux with { NoWine = false, NoDirectPlay = false }), $"{language} linux ready");
         Dialog(w, new VersionsDialog([new("v2.0.8", new Version(2, 0, 8), "## New\n- **One** thing\n- Another", "x", "x", new DateTime(2026, 12, 20)), new("v2.0.7", new Version(2, 0, 7), "Older", "x", "x")], vm.Version), $"{language} versions");
         Dialog(w, new ModDialog(vm.ModPrograms, GameVariant.CloneCampaigns, "Files: 3, 12 MB, from\n    /somewhere", "A mod", vm.Mods), $"{language} mod");
 

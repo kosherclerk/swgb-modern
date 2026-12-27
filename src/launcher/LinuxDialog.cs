@@ -3,8 +3,6 @@ using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
-using Avalonia.Threading;
-using System.IO;
 using SWGBModern.Core;
 
 namespace SWGBModern;
@@ -12,13 +10,7 @@ namespace SWGBModern;
 // Linux: what the game needs besides the mod.
 public partial class MainWindow
 {
-    private async void LinuxSetup_Click(object? sender, RoutedEventArgs e)
-    {
-        var dlg = new LinuxDialog(starting: false);
-        await dlg.ShowDialog(this);
-        if (dlg.Another) await new LinuxDialog(starting: false, change: true).ShowDialog(this);
-        _vm.LinuxChanged();
-    }
+    private async void LinuxSetup_Click(object? sender, RoutedEventArgs e) { await new LinuxDialog(starting: false).ShowDialog(this); _vm.LinuxChanged(); }
 
     private async void LinuxReset_Click(object? sender, RoutedEventArgs e)
     {
@@ -32,194 +24,132 @@ public partial class MainWindow
 }
 
 /// <summary>What the setup window needs to know. Its own record, so that the window can be drawn on any PC.</summary>
-public sealed record LinuxState(Distro System, bool NoWine, bool WineFails, bool Proton, bool ProtonPossible, bool SystemWine, bool NoDirectPlay, string? Previous, string Uses)
+public sealed record LinuxState(Distro System, bool NoWine, bool WineFails, bool NoDirectPlay, bool Winetricks, bool CanAsk, string Uses)
 {
-    /// <summary>"Wine 11.23", "GE-Proton11-20".</summary>
-    public static string Program => Wine.UsesProton ? Core.Proton.Version : "Wine " + Wine.VersionText().Replace("wine-", "");
-    public static LinuxState Now() => new(Distro.This(), LinuxSetup.NeedsWine, LinuxSetup.WineFails, Wine.UsesProton, Core.Proton.Possible,
-        Wine.Find("wine") != null, LinuxSetup.NeedsDirectPlay, Path.GetFileName(Core.Proton.Previous), Program);
+    /// <summary>"Wine 11.23"</summary>
+    public static string Program => "Wine " + Wine.VersionText().Replace("wine-", "");
+    public static LinuxState Now() => new(Distro.This(), LinuxSetup.NeedsWine, LinuxSetup.WineFails, LinuxSetup.NeedsDirectPlay, LinuxSetup.HasWinetricks, Wine.Find("pkexec") != null, Program);
 }
 
 /// <summary>
-/// Sets up what the game needs on Linux: Wine, downloaded or from the player's Linux, and DirectPlay. Says what is
-/// downloaded and from where, and starts nothing by itself. change: the player wants another Wine than the one in use.
+/// Sets up what the game needs on Linux: Wine and DirectPlay, both with the packages of the player's own Linux.
+/// Shows the command, and runs it only when the player clicks the button and gives the system the password.
 /// </summary>
 public sealed class LinuxDialog : LauncherDialog
 {
     private readonly CancellationTokenSource _stop = new();
-    private readonly LinuxState _now;
     private readonly bool _starting;
     private readonly TextBlock _state = Line("", "Accent", 14);
-    private readonly ProgressBar _bar = new() { Maximum = 1, Height = 14, Margin = new Thickness(0, 8, 0, 0), IsVisible = false };
-    private readonly StackPanel _choices = new();
-    private RadioButton? _automatic;
-    private CheckBox? _play;
-    private Button _go = null!;
-    private ProtonRelease? _found;
-    private bool _busy, _update;
+    private readonly ProgressBar _bar = new() { IsIndeterminate = true, Height = 14, Margin = new Thickness(0, 8, 0, 0), IsVisible = false };
+    private readonly TextBlock _how = Line("", "Muted", 12);
+    private readonly SelectableTextBlock _line = new() { FontFamily = new FontFamily("Consolas,DejaVu Sans Mono,Liberation Mono,monospace"), TextWrapping = TextWrapping.Wrap, Width = 470, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+    private readonly StackPanel _command = new() { Orientation = Avalonia.Layout.Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+    private readonly CheckBox _play;
+    private readonly TextBlock _title = Line("", bold: true);
+    private readonly Button _go, _again, _skip;
+    private LinuxState _now;
+    private bool _busy;
 
     /// <summary>The game can be started.</summary>
     public bool Ready { get; private set; }
 
-    /// <summary>The player asked for another Wine: open the window again for that.</summary>
-    public bool Another { get; private set; }
+    private bool MissesWine => _now.NoWine || _now.WineFails;
+    private bool Play => _now.NoDirectPlay && _play.IsChecked == true;
+    private bool Winetricks => Play && !_now.Winetricks;
+    private string? Script => _now.CanAsk ? _now.System.Script(MissesWine, Winetricks) : null;
 
-    private bool Choosing => _now.NoWine || _now.WineFails || _change;
-    private readonly bool _change;
-    private bool Automatic => _automatic?.IsChecked == true || _update;
-
-    public LinuxDialog(bool starting, bool change = false, LinuxState? now = null) : base(T("Set up the game on Linux"), 620)
+    public LinuxDialog(bool starting, LinuxState? now = null) : base(T("Set up the game on Linux"), 620)
     {
-        _now = now ?? LinuxState.Now(); _starting = starting; _change = change;
-        if (change) _now = _now with { NoDirectPlay = true };       // the other Wine has a folder of its own, perhaps without it
+        _now = now ?? LinuxState.Now(); _starting = starting;
+        if (_now.WineFails) _now = _now with { System = _now.System with { Needs32 = true } };
         var p = new StackPanel { Margin = new Thickness(18) };
-        p.Children.Add(Line(_now.NoWine ? T("The game runs on Linux with a program called Wine, which isn't installed. How do you want to get it?")
-            : _now.WineFails ? T("Your Wine can't run 32-bit programs, and this game is one. How do you want to fix that?")
-            : _change ? T("Which Wine should the game use?")
-            : _now.NoDirectPlay ? F($"The game runs with {_now.Uses}. Only multiplayer needs one more file.")
-            : F($"The game runs with {_now.Uses}. You can play alone and with others."), bold: true));
-        p.Children.Add(_choices);
-        if (Choosing) Choices();
-        if (_now.NoDirectPlay)
-        {
-            var f = LinuxSetup.DirectXFile;
-            _play = new CheckBox { IsChecked = true, Margin = new Thickness(0, 14, 0, 0), Content = Texts($"{f.Name} ({f.Megabytes})",
-                T("Needed for multiplayer. Without it, only single player works. This is Microsoft's own file, kept by the Internet Archive because Microsoft no longer offers it."), F($"File: {f.FileName}, from {f.From}")) };
-            _play.IsCheckedChanged += (_, _) => Enable();
-            _choices.Children.Add(_play);
-        }
+        p.Children.Add(_title);
+
+        var body = new StackPanel();
+        body.Children.Add(Line(T("Multiplayer: Microsoft's DirectPlay")));
+        body.Children.Add(Line(T("The program winetricks from your Linux gets it from an archive of Microsoft's files (about 110 MB). Without it, only single player works."), "Muted"));
+        _play = new CheckBox { Content = body, IsChecked = true, Margin = new Thickness(0, 14, 0, 0) };
+        _play.IsCheckedChanged += (_, _) => Refill();
+        p.Children.Add(_play);
+
+        Button copy = null!; copy = Button(T("Copy"), async () => { if (Clipboard is { } c) { await c.SetTextAsync(_line.Text); copy.Content = T("Copied"); } });
+        _command.Children.Add(_line); _command.Children.Add(copy);
+        p.Children.Add(_how); p.Children.Add(_command);
         _state.IsVisible = false;
         p.Children.Add(_state); p.Children.Add(_bar);
 
-        _go = Button("", Go, main: true);
-        var skip = Button(starting && !_now.NoWine && !_now.WineFails ? T("Play without it") : Choosing || _now.NoDirectPlay ? T("Not now") : T("Close"), () =>
-        {
-            Ready = !_busy && !_now.NoWine && !_now.WineFails;
-            Close();
-        });
-        p.Children.Add(Row(_go, skip));
-        if (!starting && !Choosing) p.Children.Insert(p.Children.Count - 1, Others());
-        Enable();
-        if (Choosing && _now.ProtonPossible) Look();
+        _go = Button("", () => Go(true), main: true);
+        _again = Button(T("Check again"), () => Go(false));
+        _skip = Button("", () => { Ready = !_busy && !MissesWine; Close(); });
+        p.Children.Add(Row(_go, _again, _skip));
+        Refill();
         Closing += (_, e) =>
         {
-            if (!_busy) { _stop.Cancel(); return; }
-            _stop.Cancel(); e.Cancel = true; _state.Text = T("Canceling...");      // closes when the work has stopped
+            if (!_busy) return;
+            _stop.Cancel(); e.Cancel = true; Say(T("Canceling..."));      // closes when the work has stopped
         };
         Content = p;
     }
 
-    private static StackPanel Texts(string first, params string[] more)
+    private void Say(string what) { _state.IsVisible = what != ""; _state.Text = what; }
+
+    private void Refill()
     {
-        var body = new StackPanel(); body.Children.Add(Line(first));
-        foreach (var t in more) body.Children.Add(Line(t, "Muted"));
-        return body;
+        _title.Text = _now.NoWine ? T("The game needs Wine on Linux, and it isn't installed.")
+            : _now.WineFails ? T("Your Wine can't run 32-bit programs, and this game is one.")
+            : _now.NoDirectPlay ? F($"The game runs with {_now.Uses}. Only multiplayer needs one more part.")
+            : F($"The game runs with {_now.Uses}. You can play alone and with others.");
+        bool blocked = Winetricks && (_now.System.NoWinetricks || _now.System.Manager == Packages.Unknown);
+        var command = _now.System.Command(MissesWine, Winetricks);
+        _how.Text = command == null
+            ? MissesWine ? Unknown("Wine")
+                : blocked && _now.System.Manager == Packages.Unknown ? Unknown("winetricks")
+                : blocked ? F($"The package sources of {_now.System.Name} don't offer winetricks. On Debian, it is in the part called \"contrib\", which has to be turned on first.") : ""
+            : Script != null ? F($"The launcher installs this with the package manager of {_now.System.Name}. Your system asks for your password. You can also enter the command in a terminal yourself:")
+            : _now.System.Manager == Packages.RpmOstree ? T("Enter this command in a terminal. Then restart the PC and start the launcher again:")
+            : T("Enter this command in a terminal. Then click \"Check again\":");
+        _how.IsVisible = _how.Text != "";
+        _command.IsVisible = command != null; _line.Text = command ?? "";
+        _play.IsVisible = _now.NoDirectPlay; _play.IsEnabled = !_busy;
+        // what is missing can be installed from here, or only winetricks has to run
+        _go.IsVisible = Script != null || command == null && !MissesWine && Play && !blocked;
+        _go.Content = _starting ? T("Install and play") : T("Install");
+        _again.IsVisible = command != null || MissesWine || blocked;
+        _skip.Content = !MissesWine && _starting ? T("Play without it") : MissesWine || _now.NoDirectPlay ? T("Not now") : T("Close");
+        _go.IsEnabled = _again.IsEnabled = !_busy;
     }
 
-    private readonly TextBlock _files = Line("", "Muted");
-    private void Choices()
-    {
-        if (_now.ProtonPossible)
-        {
-            var body = Texts(T("Automatic (recommended)"), T("The launcher downloads GE-Proton, a community build of the Wine that Steam uses, and everything it needs. This doesn't depend on your Linux version, and you don't need a terminal or an administrator password."));
-            _files.Text = T("Looking for the newest version..."); body.Children.Add(_files);
-            _automatic = new RadioButton { GroupName = "Wine", IsChecked = true, Content = body, Margin = new Thickness(0, 12, 0, 0) };
-            _choices.Children.Add(_automatic);
-        }
-        var own = Texts(F($"With the packages of your Linux: {_now.System.Name}"));
-        if (_now.System.Command is { } command)
-        {
-            own.Children.Add(Line(T("Open a terminal, enter this line and confirm with your password. Then click \"Check again\"."), "Muted"));
-            var line = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-            line.Children.Add(new SelectableTextBlock { Text = command, FontFamily = new FontFamily("Consolas,DejaVu Sans Mono,Liberation Mono,monospace"), TextWrapping = TextWrapping.Wrap, Width = 420, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
-            Button copy = null!; copy = Button(T("Copy"), async () => { if (Clipboard is { } c) { await c.SetTextAsync(command); copy.Content = T("Copied"); } });
-            line.Children.Add(copy); own.Children.Add(line);
-        }
-        else own.Children.Add(Line(T("The launcher knows no command for this Linux. If you install Wine in another way, click \"Check again\" afterwards. Wine as a Flatpak doesn't work here."), "Muted"));
-        if (_now.ProtonPossible)
-        {
-            var radio = new RadioButton { GroupName = "Wine", Content = own, Margin = new Thickness(0, 12, 0, 0) };
-            _choices.Children.Add(radio);
-            _automatic!.IsCheckedChanged += (_, _) => Enable();
-        }
-        else { own.Margin = new Thickness(0, 12, 0, 0); _choices.Children.Add(own); }
-    }
+    private string Unknown(string program) => F($"The launcher doesn't know how {_now.System.Name} installs {program}. Install it as your Linux recommends, then click \"Check again\".");
 
-    /// <summary>What else the player can do when everything works.</summary>
-    private WrapPanel Others()
+    private async void Go(bool install)
     {
-        var row = new WrapPanel { Margin = new Thickness(0, 14, 0, 0), LineSpacing = 8 };
-        if (_now.Proton)
-        {
-            row.Children.Add(Button(T("Look for a newer version"), () => { _update = true; Look(); }));
-            if (_now.Previous is { } before) row.Children.Add(Button(F($"Go back to {before}"), () => { Proton.GoBack(); Close(); }));
-            if (_now.SystemWine) row.Children.Add(Button(T("Use the installed Wine"), () => { Proton.Stop(); Close(); }));
-        }
-        else if (_now.ProtonPossible) row.Children.Add(Button(T("Use Proton instead..."), () => { Another = true; Close(); }));
-        return row;
-    }
-
-    /// <summary>Finds the newest version and shows what would be downloaded.</summary>
-    private async void Look()
-    {
-        if (_update) Say(T("Looking for the newest version..."));
+        _busy = true; Refill();
+        void Step(string what) { Say(what); _bar.IsVisible = true; }
         try
         {
-            _found = await Proton.Newest(_stop.Token);
-            var files = new[] { _found.Umu, _found.File }.OfType<SetupFile>().Select(f => F($"{f.FileName} ({f.Megabytes}), from {f.From}"));
-            _files.Text = string.Join("\n", files.Append(T("Valve's runtime (about 200 MB), from steampowered.com")));
-            if (_update)
+            if (install && Script is { } script)
             {
-                if (_found.Version == Proton.Version) { _found = null; Say(T("You already have the newest version.")); }
-                else Say(F($"{_found.Version} is available ({_found.File.Megabytes}, from {_found.File.From}). The version you have now is kept, so you can go back."));
+                Step(T("Installing. Your system may ask for your password..."));
+                if (!await LinuxSetup.Install(script)) throw new OperationCanceledException();
             }
-        }
-        catch (OperationCanceledException) { return; }
-        catch (Exception e) { LauncherLog.Write("setup: " + e.Message); if (_update) Say(e.Message); else _files.Text = e.Message; }
-        Enable();
-    }
-
-    private void Say(string what) { _state.IsVisible = true; _state.Text = what; }
-
-    private void Enable()
-    {
-        bool own = Choosing && !Automatic;
-        _go.Content = own ? T("Check again") : _starting ? T("Download and play") : T("Download");
-        _go.IsVisible = Choosing || _now.NoDirectPlay || _update && _found != null;
-        _go.IsEnabled = !_busy && (own || (Choosing || _update ? _found != null : _play?.IsChecked == true));
-        _choices.IsEnabled = !_busy;
-    }
-
-    private async void Go()
-    {
-        _busy = true; Enable();
-        _bar.IsVisible = true; _bar.IsIndeterminate = false;
-        void Step(string what, bool unknown = false) { Say(what); _bar.Value = 0; _bar.IsIndeterminate = unknown; }
-        void Far(double part) => Dispatcher.UIThread.Post(() => _bar.Value = part);
-        try
-        {
-            if (Automatic && _found is { } release)
+            if (!LinuxSetup.NeedsWine)
             {
-                Step(F($"Downloading {release.Version}..."));
-                await Proton.Get(release, Far, () => Step(F($"Unpacking {release.Version}..."), true), _stop.Token);
-                Step(T("Setting up Proton. It also gets Valve's runtime now, so this can take a few minutes..."), true);
+                Step(T("Setting up Wine for the game. This is only needed once..."));
+                await Task.Run(() => LinuxSetup.Works(_stop.Token));
+                if (!LinuxSetup.WineFails && _play.IsChecked == true && LinuxSetup.NeedsDirectPlay && LinuxSetup.HasWinetricks)
+                {
+                    Step(T("Setting up DirectPlay. This can take a few minutes..."));
+                    await LinuxSetup.InstallDirectPlay(_stop.Token);
+                }
             }
-            else
-            {
-                if (_change && !Automatic) Proton.Stop();
-                if (LinuxSetup.NeedsWine) throw new IOException(T("Wine still wasn't found."));
-                Step(T("Setting up Wine for the game. This is only needed once..."), true);
-            }
-            if (!await Task.Run(() => LinuxSetup.Works(_stop.Token))) throw new IOException(T("This Wine still can't run 32-bit programs. Its 32-bit part is missing, which can be a package of its own."));
-            if (_play?.IsChecked == true && LinuxSetup.NeedsDirectPlay) { Step(T("Downloading DirectPlay...")); await LinuxSetup.GetDirectPlay(Far, _stop.Token); }
-            Ready = true; _busy = false; Close();
+            Refresh();
+            if (!MissesWine && !Play) { Ready = true; _busy = false; Close(); return; }
+            Stop(_now.NoWine ? T("Wine still wasn't found.") : _now.WineFails ? T("This Wine still can't run 32-bit programs. Your Linux may have a package of its own for that, which is in the command now.") : T("winetricks still wasn't found."));
         }
-        catch (OperationCanceledException) { _busy = false; Close(); }
-        catch (Exception ex)
-        {
-            LauncherLog.Write("setup: " + ex);
-            _busy = false; _bar.IsVisible = false; _bar.IsIndeterminate = false; Say(ex.Message);
-            Enable();
-        }
+        catch (OperationCanceledException) { if (_stop.IsCancellationRequested) { _busy = false; Close(); } else { Refresh(); Stop(""); } }
+        catch (Exception ex) { LauncherLog.Write("setup: " + ex); Refresh(); Stop(ex.Message); }
+
+        void Refresh() { _now = LinuxState.Now(); if (_now.WineFails) _now = _now with { System = _now.System with { Needs32 = true } }; }
+        void Stop(string what) { _busy = false; _bar.IsVisible = false; Say(what); Refill(); }
     }
 }
