@@ -70,32 +70,10 @@ public static class SystemInfo
         return (GetSystemMetrics(0), GetSystemMetrics(1), 60);
     }
 
-    /// <summary>All distinct resolutions the primary monitor supports, largest first.</summary>
-    public static List<(int W, int H)> MonitorModes()
-    {
-        var set = new HashSet<(int, int)>();
-        var dm = new DEVMODE { dmSize = (short)Marshal.SizeOf<DEVMODE>() };
-        if (!OperatingSystem.IsWindows())
-        {
-            int at = Math.Max(0, Monitors().FindIndex(m => m.Device == TargetDevice));
-            foreach (var m in X11.Monitors().ElementAtOrDefault(at)?.Modes ?? []) if (m.W >= 1280 && m.H >= 720) set.Add(m);
-        }
-        else for (int i = 0; EnumDisplaySettingsW(TargetDevice, i, ref dm); i++)
-            if (dm.dmPelsWidth >= 1280 && dm.dmPelsHeight >= 720) set.Add((dm.dmPelsWidth, dm.dmPelsHeight));
-        var (cw, ch, _) = PrimaryMonitor();
-        set.Add((cw, ch));
-        return set.OrderByDescending(m => m.Item1 * m.Item2).ThenByDescending(m => m.Item1).ToList();
-    }
-
+    /// <summary>A size of the game: how much larger everything is than one to one, and the resolution the game runs at for that.</summary>
     public sealed record ScaleOption(double Scale, int W, int H, bool Integer, bool ClosestToOriginal)
     {
-        public override string ToString()
-        {
-            string s = Scale == Math.Floor(Scale) ? $"{Scale:0}x" : $"{Scale:0.##}x";
-            string kind = Integer ? T("pixel-perfect") : T("fractional, use the Sharp filter");
-            string ui = $"{W}x{H}";
-            return $"{s} ({ui}, {kind}{(ClosestToOriginal ? T(", closest to original size") : "")})";
-        }
+        public string Percent => ((int)Math.Round(Scale * 100)).ToString();
     }
 
     /// <summary>
@@ -118,22 +96,6 @@ public static class SystemInfo
         var best = list.OrderBy(o => Math.Abs(o.H - 1024)).ThenByDescending(o => o.Integer).First();
         return list.Select(o => o == best ? o with { ClosestToOriginal = true } : o).ToList();
     }
-
-    /// <summary>
-    /// Game resolution for a given UI scale: the monitor divided by an integer
-    /// factor, so every game pixel maps to an exact NxN block (crisp UI).
-    /// The engine's widescreen layout needs at least 1280x720.
-    /// </summary>
-    public static (int W, int H, int Scale) ResolutionForScale(int scale)
-    {
-        var (mw, mh, _) = PrimaryMonitor();
-        if (scale <= 0) scale = AutoScale(mw, mh);
-        while (scale > 1 && (mw / scale < 1280 || mh / scale < 720)) scale--;
-        int w = mw / scale & ~1, h = mh / scale & ~1;
-        return (Math.Max(1280, w), Math.Max(720, h), scale);
-    }
-
-    public static int AutoScale(int mw, int mh) => Math.Max(1, mh / 1000);
 
     /// <summary>
     /// DirectPlay is an optional Windows feature that every version of the game links to.

@@ -201,7 +201,9 @@ static bool OnXWayland() {
 }
 
 void Presenter::LoadOptions(PresentOptions& opt, int& maxFps) {
-    opt.filter = ParseFilter(CfgStr("Display", "Filter", "nearest"));
+    const std::string filter = CfgStr("Display", "Filter", "auto");
+    opt.filter = ParseFilter(filter);
+    autoFilter_ = filter == "auto";
     opt.vsync = CfgBool("Display", "VSync", true);
     opt.whole = false;
     scaleMode_ = (LONG)ParseScale(CfgStr("Display", "ScaleMode", "aspect"));
@@ -500,6 +502,11 @@ void Presenter::Run() {
             lastCw = cw; lastCh = ch;
             const Viewport vp = ViewportFor(frame, cw, ch);
             opt.regions.clear();
+            if (autoFilter_) {        // exact at whole-number sizes; at others nearest would make some pixels wider than their neighbours
+                const bool crops = Zoom::Crops(frame.width, frame.height);
+                const int gw = crops ? Zoom::DisplayW() : frame.width, gh = crops ? Zoom::DisplayH() : frame.height;
+                opt.filter = vp.w % gw == 0 && vp.h % gh == 0 ? Filter::Nearest : Filter::Sharp;
+            }
             // zoom: the game frame is larger than what is shown; the battlefield
             // and the panel are drawn as two regions, a page as one (see zoom.h)
             if (Zoom::Crops(frame.width, frame.height)) Zoom::Regions(vp, frame.width, frame.height, opt.filter, opt.regions);

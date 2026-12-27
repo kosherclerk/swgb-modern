@@ -8,7 +8,8 @@ Changes to the filter, scaling, window mode, VSync and frame rate limit apply as
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Defaults` | `2` | Used by the launcher only. It remembers that new default settings were applied once, so that your own choice stays. |
+| `Defaults` | `3` | Used by the launcher only. It remembers that new default settings were applied once, so that your own choice stays. |
+| `Size` | not set | Used by the launcher only. The *Size of the game* chosen on the Display tab: a percentage, `auto`, `custom` or `classic`. The game itself reads `GameWidth` and `GameHeight`. |
 
 ## [General]
 
@@ -35,7 +36,7 @@ Fixes for crashes and for multiplayer games that go out of sync stay on.
 | `GameWidth` | `0` | Width of the widescreen game resolution. `0` uses the original 4:3 modes. |
 | `GameHeight` | `0` | Height of the widescreen game resolution |
 | `ScaleMode` | `aspect` | `aspect` keeps the aspect ratio, `integer` only uses whole-number scales, `stretch` fills the screen |
-| `Filter` | `nearest` | `nearest`, `sharp` or `bilinear`. Experimental: `bicubic`, `lanczos`. |
+| `Filter` | `auto` | `auto`, `nearest`, `sharp` or `bilinear`. Experimental: `bicubic`, `lanczos`. `auto` uses `nearest` when the picture is enlarged by a whole number, such as 2x, and `sharp` otherwise. |
 | `VSync` | `1` | Sync frames to the monitor to prevent tearing |
 | `MaxFPS` | `0` | Frame rate limit. `0` uses the monitor's refresh rate when VSync is on. |
 | `LockCursor` | `1` | Keep the mouse inside the game while playing. It is released in menus, when paused and when you switch to another program. |
@@ -102,13 +103,13 @@ Fixes for crashes and for multiplayer games that go out of sync stay on.
 | `KeyReset` | `ctrl+backspace` | Key that returns to 100% |
 | `StepPct` | `10` | Zoom step per wheel notch or key press, in percent |
 
-**A large interface with a detailed battlefield.** On a 4K monitor, set `GameWidth` and `GameHeight` to 1920 × 1080 and set `MaxOut` and `Start` to `50`. The interface is twice as large as at 3840 × 2160, but the battlefield shows just as much detail. In the launcher, this is *Scale only the interface and show more of the map* on the Display tab.
+**A large interface with a detailed battlefield.** On a 4K monitor, set `GameWidth` and `GameHeight` to 1920 × 1080 and set `MaxOut` and `Start` to `50`. The interface is twice as large as at 3840 × 2160, but the battlefield shows just as much detail. In the launcher, choose *Smaller, to see more of the map* under *Units on the map* on the Display tab.
 
 Zoom only works while you play. When you open a menu or a window such as the objectives, the view goes to 100% and the wheel and keys do nothing. Your zoom comes back when you close it. While you type a chat message, the view stays as it is. Save Game and the scenario editor look the same as without zoom.
 
 ### The same camera for all players
 
-A player with a larger resolution normally sees more of the map. If you set `Camera=1366x768`, nobody with the mod sees more of the map than a player with a 1366 × 768 screen. In the launcher, this is *Camera for multiplayer* on the Display tab.
+A player with a larger resolution normally sees more of the map. If you set `Camera=1366x768`, nobody with the mod sees more of the map than a player with a 1366 × 768 screen. In the launcher, this is *Everyone sees at most* on the Display tab.
 
 - The player who creates the game decides for everyone who has the mod. If that player has set nothing, your own setting still limits your own view.
 - Everyone sees the same amount of the map, not the same rectangle. On a wide monitor, the view is wider and less tall.

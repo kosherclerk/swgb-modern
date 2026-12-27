@@ -64,10 +64,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (EqualityComparer<T>.Default.Equals(field, value)) return false;
         field = value;
         On(n);
-        if (n is nameof(ResolutionMode)) On(nameof(EnhWidescreen));
         if (n is nameof(GameFps)) { On(nameof(EnhSmooth)); On(nameof(EnhFast)); }
-        if (n is nameof(ResolutionMode) or nameof(GameFps) or nameof(HdText) or nameof(SmoothFog)) On(nameof(ProfileText));
-        if (n is nameof(ResolutionMode) or nameof(SelectedScale) or nameof(CustomWidth) or nameof(CustomHeight)) On(nameof(ResolutionSummary));
+        if (n is nameof(GameFps) or nameof(HdText) or nameof(SmoothFog)) On(nameof(ProfileText));
+        if (n is nameof(Units) or nameof(ZoomOut) or nameof(Filter) or nameof(ScaleMode) or nameof(Mode) or nameof(HdText)) On(nameof(SizeSummary));
+        if (n is nameof(CustomWidth) or nameof(CustomHeight) or nameof(Units)) { On(nameof(CanDetail)); On(nameof(CanSnap)); On(nameof(SizeSummary)); }
         return true;
     }
 
@@ -84,26 +84,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public List<Choice> Modes { get; } = [new("borderless", T("Borderless fullscreen")), new("windowed", T("Windowed"))];
     public List<Choice> ScaleModes { get; } =
     [
-        new("aspect", T("Fit, keep aspect ratio")), new("integer", T("Whole-number scales only (pixel-perfect)")), new("stretch", T("Stretch to fill")),
+        new("aspect", T("As large as possible, not distorted")), new("integer", T("Only 1x, 2x, 3x... (may leave a black border)")), new("stretch", T("Stretched to the whole screen")),
     ];
     public List<Choice> Filters { get; } =
     [
-        new("nearest", T("Nearest (pixel-perfect)")), new("sharp", T("Sharp (for fractional scales)")), new("bilinear", T("Bilinear (soft)")),
+        new("auto", T("Automatic (recommended)")), new("nearest", T("Nearest (hard pixels)")), new("sharp", T("Sharp (even pixels at every size)")), new("bilinear", T("Bilinear (soft)")),
         new("bicubic", T("Bicubic (smooth, experimental)")), new("lanczos", T("Lanczos (smooth and crisp, experimental)")),
     ];
-    public List<Choice> ResolutionModes { get; } =
-    [
-        new("auto", T("Widescreen (recommended)")), new("custom", T("Widescreen, custom resolution")), new("classic", T("Original 4:3 resolutions")),
-    ];
-    public ObservableCollection<Choice> NativeModes { get; } = [];
-    private void RebuildNativeModes()
-    {
-        List<Choice> now = [.. SystemInfo.MonitorModes().Select(m => new Choice($"{m.W}x{m.H}", $"{m.W} x {m.H}")), new("custom", "Other...")];
-        // Only what is different, in the same order: emptied, the list would lose its choice, and
-        // not get it back when the next monitor has the same size.
-        for (int i = NativeModes.Count - 1; i >= 0; i--) if (!now.Contains(NativeModes[i])) NativeModes.RemoveAt(i);
-        for (int i = 0; i < now.Count; i++) if (i >= NativeModes.Count || NativeModes[i] != now[i]) NativeModes.Insert(i, now[i]);
-    }
     public List<Choice> Monitors { get; } = SystemInfo.Monitors()
         .Select(m => new Choice(m.Primary ? "" : m.Device, m.Primary ? F($"Primary - Monitor {m.Number}: {m.W} x {m.H} @ {m.Hz} Hz") : F($"Monitor {m.Number}: {m.W} x {m.H} @ {m.Hz} Hz"))).ToList();
     public bool MultiMonitor => Monitors.Count > 1;
@@ -114,33 +101,23 @@ public sealed class MainViewModel : INotifyPropertyChanged
         set
         {
             if (!Set(ref _monitor, value ?? "")) return;
+            bool best = Size == Recommended;
             SystemInfo.TargetDevice = string.IsNullOrEmpty(_monitor) ? null : _monitor;
-            RebuildNativeModes();
-            var (mw, mh, _) = SystemInfo.PrimaryMonitor();
-            NativeRes = $"{mw}x{mh}";
-            RebuildScales();
-            On(nameof(ResolutionSummary));
+            RebuildSizes(best ? "auto" : Size);
         }
     }
-    public ObservableCollection<Choice> ZoomInChoices { get; } = [new("100", T("100% (no zoom in)")), new("125", T("Up to 125%")), new("150", T("Up to 150%")), new("200", T("Up to 200%"))];
-    public string ZoomIn { get; set { if (Set(ref field, value ?? field)) On(nameof(ZoomEnabled)); } } = "100";
+    public ObservableCollection<Choice> ZoomInChoices { get; } = [new("100", T("Off")), new("125", T("Up to 125%")), new("150", T("Up to 150%")), new("200", T("Up to 200%"))];
+    public string ZoomIn { get; set { if (Set(ref field, value ?? field)) { On(nameof(ZoomEnabled)); On(nameof(CanSnap)); } } } = "100";
     /// <summary>Multiplayer: everybody sees as much of the map as a player with this screen (src/ddraw/camera.cpp).</summary>
-    public ObservableCollection<Choice> Cameras { get; } = [new("", T("Off: each player's own")), new("1024x768", F($"As with {"1024x768"}")), new("1280x1024", F($"As with {"1280x1024"}")),
-        new("1366x768", F($"As with {"1366x768"}")), new("1600x900", F($"As with {"1600x900"}")), new("1920x1080", F($"As with {"1920x1080"}")), new("2560x1440", F($"As with {"2560x1440"}"))];
+    public ObservableCollection<Choice> Cameras { get; } = [new("", T("No limit")), .. new[] { "1024x768", "1280x1024", "1366x768", "1600x900", "1920x1080", "2560x1440" }.Select(CameraChoice)];
+    private static Choice CameraChoice(string size) => new(size, F($"What a {size} screen shows"));
     public string Camera { get; set => Set(ref field, value ?? field); } = "";
     public bool ZoomSnap { get; set => Set(ref field, value); } = true;
-    // The interface is as large as the scale says, the battlefield is drawn at the
-    // monitor's own resolution: the mod's zoom, starting zoomed out by the scale.
-    public bool NativeMap { get; set => Set(ref field, value); }
-    private int StartZoom()
-    {
-        var (nw, _) = Native(); var (w, _) = EffectiveResolution();
-        return NativeMap && IsScaledResolution && w < nw ? Math.Max(40, (int)Math.Round(100.0 * w / nw)) : 100;
-    }
     // zoom is on when it can go either way from 100%
     public bool ZoomEnabled => ZoomOut != "100" || ZoomIn != "100";
-    public ObservableCollection<SystemInfo.ScaleOption> ScaleChoices { get; } = [];
-    public List<Choice> PanelStyles { get; } = [new("stretch", T("Wide info panel")), new("center", T("Original size, centered"))];
+    public bool CanZoom => EnhWidescreen && !PictureOnly;
+    public bool CanSnap => CanZoom && (ZoomEnabled || StartZoom() < 100);
+    public List<Choice> PanelStyles { get; } = [new("stretch", T("Full width")), new("center", T("Original size, centered"))];
     public List<Choice> Resamplers { get; } = [new("sinc", T("Best (sinc)")), new("cubic", T("Medium (cubic)")), new("linear", T("Low (linear)"))];
     public ObservableCollection<GameExecutable> Games { get; } = [];
 
@@ -168,7 +145,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         On(nameof(SelectedInstall));
         Status = F($"Selected the game in {dir}.");
     }
-    public GameExecutable? SelectedGame { get; set { if (Set(ref field, value)) { On(nameof(IsExpandingFronts)); On(nameof(PictureOnly)); On(nameof(UseEverything)); On(nameof(ProfileText)); On(nameof(IsMod)); On(nameof(CanUse4Gb)); if (value?.Mod is { } m) _modProgram = m.Runs; On(nameof(ModProgram)); _ = ShowRulesCode(); } } }
+    public GameExecutable? SelectedGame { get; set { if (Set(ref field, value)) { On(nameof(IsExpandingFronts)); On(nameof(PictureOnly)); On(nameof(UseEverything)); On(nameof(ProfileText)); PictureOnlyChanged(); On(nameof(IsMod)); On(nameof(CanUse4Gb)); if (value?.Mod is { } m) _modProgram = m.Runs; On(nameof(ModProgram)); _ = ShowRulesCode(); } } }
     public bool CanUse4Gb => SelectedGame is not { } g || !Installer.IsSteam(g.ExePath);
     public bool IsMod => SelectedGame?.Mod != null;
     /// <summary>The selected version uses the mod only for the picture and plays as it did without it. The other settings are kept but don't count.</summary>
@@ -179,9 +156,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (SelectedGame is not { } g || value == PictureOnly) return;
             if (value) Prefs.PictureOnly.Add(g.Key); else Prefs.PictureOnly.Remove(g.Key);
-            On(); On(nameof(UseEverything)); On(nameof(ProfileText));
+            On(); On(nameof(UseEverything)); On(nameof(ProfileText)); PictureOnlyChanged();
         }
     }
+    private void PictureOnlyChanged() { foreach (var n in new[] { nameof(CanDetail), nameof(CanZoom), nameof(CanSnap) }) On(n); }
     public bool UseEverything { get => !PictureOnly; set => PictureOnly = !value; }
     /// <summary>Where the selected version runs: the game's folder or the mod's own copy.</summary>
     /// <summary>The launcher's log goes to the game's logs folder, but not into a game without the mod.</summary>
@@ -192,7 +170,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         var (w, h) = EffectiveResolution();
         var s = $"game: {SelectedGame?.Name}, {SelectedGame?.ExePath}\r\ninstallations: {string.Join("; ", Installs)}\r\nstate: {(IsInstalled ? "installed" : "not installed")}, 4 GB {LargeAddressAware}\r\n" +
-                $"game size: {w}x{h} ({ResolutionMode}), monitors: {string.Join("; ", SystemInfo.Monitors().Select(m => $"{m.W}x{m.H} at {m.Hz} Hz{(m.Primary ? " (primary)" : "")}"))}\r\nlanguage: {Lang.Current}, system {System.Globalization.CultureInfo.InstalledUICulture.Name}";
+                $"game size: {w}x{h} (size {Size}, units {Units}), monitors: {string.Join("; ", SystemInfo.Monitors().Select(m => $"{m.W}x{m.H} at {m.Hz} Hz{(m.Primary ? " (primary)" : "")}"))}\r\nlanguage: {Lang.Current}, system {System.Globalization.CultureInfo.InstalledUICulture.Name}";
         return IsExpandingFronts && ActiveDir is { } dir ? s + "\r\nExpanding Fronts: " + new EfSettings(dir).Describe() : s;
     }
 
@@ -284,60 +262,107 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string Renderer { get; set => Set(ref field, value ?? field); } = "auto";
     public string Mode { get; set => Set(ref field, value ?? field); } = "borderless";
     public string ScaleMode { get; set => Set(ref field, value ?? field); } = "aspect";
-    public string Filter { get; set => Set(ref field, value ?? field); } = "nearest";
+    public string Filter { get; set => Set(ref field, value ?? field); } = "auto";
     public bool VSync { get; set => Set(ref field, value); } = true;
     public bool PauseOnFocusLoss { get; set => Set(ref field, value); } = true;
     public bool FastTurns { get; set => Set(ref field, value); }
     public bool LockCursor { get; set => Set(ref field, value); } = true;
     public int MaxFps { get; set => Set(ref field, value); }
-    public string ResolutionMode { get; set { Set(ref field, value ?? field); On(nameof(IsCustomResolution)); On(nameof(IsScaledResolution)); } } = "auto";
-    public bool IsCustomResolution => ResolutionMode == "custom";
-    public bool IsScaledResolution => ResolutionMode == "auto";
-    public string NativeRes { get; set { if (Set(ref field, value ?? field)) { On(nameof(IsCustomNative)); RebuildScales(); } } } = "";
-    public bool IsCustomNative => NativeRes == "custom";
-    private int _nativeW = 3840, _nativeH = 2160;
-    public int NativeW { get => _nativeW; set { if (Set(ref _nativeW, value)) RebuildScales(); } }
-    public int NativeH { get => _nativeH; set { if (Set(ref _nativeH, value)) RebuildScales(); } }
-    private SystemInfo.ScaleOption? _scale;
-    public SystemInfo.ScaleOption? SelectedScale { get => _scale; set { Set(ref _scale, value); On(nameof(ResolutionSummary)); } }
 
-    private (int W, int H) Native()
+    // ---------------------------------------------------------------- size
+    // One choice for how large the game is: a percentage of one to one, as in the display settings of Windows,
+    // "custom" (the numbers beside it) or "classic" (the original 4:3 resolutions).
+    public ObservableCollection<Choice> Sizes { get; } = [];
+    private List<SystemInfo.ScaleOption> _scales = [];
+    private string _size = "", _wide = "auto";
+    public string Size
     {
-        if (NativeRes != "custom" && NativeRes.Split('x') is [var a, var b] && int.TryParse(a, out var w) && int.TryParse(b, out var h)) return (w, h);
-        return (Math.Max(1280, NativeW), Math.Max(720, NativeH));
+        get => _size;
+        set
+        {
+            if (value == null || value == _size) return;
+            _size = value;
+            if (value != "classic") _wide = value;
+            SizeChanged();
+        }
+    }
+    private void SizeChanged()
+    {
+        foreach (var n in new[] { nameof(Size), nameof(IsCustomSize), nameof(EnhWidescreen), nameof(CanDetail), nameof(CanZoom), nameof(CanSnap), nameof(ProfileText), nameof(SizeSummary) }) On(n);
+    }
+    public bool IsCustomSize => Size == "custom";
+    private SystemInfo.ScaleOption? Scale => _scales.FirstOrDefault(o => o.Percent == Size);
+    private string Recommended => _scales.FirstOrDefault(o => o.ClosestToOriginal)?.Percent ?? "";
+
+    /// <summary>The sizes for the chosen monitor. want: a value of the list or "auto", the recommended one.</summary>
+    private void RebuildSizes(string want)
+    {
+        var (mw, mh, _) = SystemInfo.PrimaryMonitor();
+        _scales = SystemInfo.ScaleOptions(mw, mh);
+        List<Choice> now = [.. _scales.Select((o, i) => new Choice(o.Percent, $"{o.Percent}% ({o.W}x{o.H}{(o.ClosestToOriginal ? ", " + T("recommended") : i == 0 ? ", " + T("smallest, shows the most of the map") : i == _scales.Count - 1 ? ", " + T("largest") : "")})")),
+            new("custom", T("Another resolution...")), new("classic", T("Original 4:3 picture"))];
+        // Only what is different, in the same order: emptied, the list would lose its choice
+        for (int i = Sizes.Count - 1; i >= 0; i--) if (!now.Contains(Sizes[i])) Sizes.RemoveAt(i);
+        for (int i = 0; i < now.Count; i++) if (i >= Sizes.Count || Sizes[i] != now[i]) Sizes.Insert(i, now[i]);
+        _size = now.Any(c => c.Value == want) ? want : Recommended;
+        if (_size != "classic") _wide = _size;
+        SizeChanged();
     }
 
-    private void RebuildScales()
+    /// <summary>What a settings file says. Each installation has its own; up to 2.1.0 there was one for all of them, in the launcher's settings.</summary>
+    private void LoadSize(IniFile ini)
     {
-        double want = SelectedScale?.Scale ?? Prefs.Scale;
-        var (w, h) = Native();
-        ScaleChoices.Clear();
-        foreach (var o in SystemInfo.ScaleOptions(w, h)) ScaleChoices.Add(o);
-        SelectedScale = ScaleChoices.FirstOrDefault(o => o.Scale == want) ?? ScaleChoices.FirstOrDefault(o => o.ClosestToOriginal) ?? ScaleChoices.FirstOrDefault();
+        var saved = ini.GetString("Launcher", "Size", "").Trim().ToLowerInvariant();
+        if (saved == "")
+        {
+            var (mw, mh, _) = SystemInfo.PrimaryMonitor();
+            // For another size than the monitor's ("Native resolution" then): the game's resolution stays as it was.
+            bool other = Prefs.NativeW > 0 && (Prefs.NativeW != mw || Prefs.NativeH != mh) && CustomWidth > 0;
+            saved = Prefs.ResolutionMode != "auto" ? Prefs.ResolutionMode : other ? "custom" : Prefs.Scale > 0 ? ((int)Math.Round(Prefs.Scale * 100)).ToString() : "auto";
+        }
+        RebuildSizes(saved);
+        if (CustomWidth <= 0 || CustomHeight <= 0) (CustomWidth, CustomHeight) = _scales.First(o => o.ClosestToOriginal) is var o ? (o.W, o.H) : default;
     }
+
+    // The interface is as large as the size says, the battlefield is drawn at the
+    // monitor's own resolution: the mod's zoom, starting zoomed out by the scale.
+    public List<Choice> UnitChoices { get; } = [new("same", T("As large as the interface")), new("detail", T("Smaller, to see more of the map"))];
+    public string Units { get; set => Set(ref field, value ?? field); } = "same";
+    /// <summary>How large the game is drawn, in percent of the screen's own pixels (100: nothing to gain from smaller units).</summary>
+    private double Enlarged => EnhWidescreen && EffectiveResolution().W is var w && SystemInfo.PrimaryMonitor().Width is var screen && w < screen ? 100.0 * screen / w : 100;
+    public bool CanDetail => !PictureOnly && Enlarged > 100;
+    private int StartZoom() => Units == "detail" && Enlarged > 100 ? Math.Max(40, (int)Math.Round(10000 / Enlarged)) : 100;
     public int CustomWidth { get; set => Set(ref field, value); } = 1920;
     public int CustomHeight { get; set => Set(ref field, value); } = 1080;
     public string PanelStyle { get; set => Set(ref field, value ?? field); } = "stretch";
-    public ObservableCollection<Choice> ZoomChoices { get; } = [new("100", T("100% (no zoom out)")), new("85", T("Up to 85%")), new("70", T("Up to 70%")), new("60", T("Up to 60% (uses the most CPU)"))];
-    public string ZoomOut { get; set { if (Set(ref field, value ?? field)) On(nameof(ZoomEnabled)); } } = "100";
+    public ObservableCollection<Choice> ZoomChoices { get; } = [new("100", T("Off")), new("85", T("Up to 85%")), new("70", T("Up to 70%")), new("60", T("Up to 60% (uses the most CPU)"))];
+    public string ZoomOut { get; set { if (Set(ref field, value ?? field)) { On(nameof(ZoomEnabled)); On(nameof(CanSnap)); } } } = "100";
 
+    /// <summary>The resolution the game runs at in widescreen.</summary>
     public (int W, int H) EffectiveResolution()
     {
-        if (ResolutionMode == "custom") return (Math.Max(1280, CustomWidth), Math.Max(720, CustomHeight));
-        if (SelectedScale is { } o) return (o.W, o.H);
-        var r = SystemInfo.ResolutionForScale(0);
-        return (r.W, r.H);
+        if (IsCustomSize) return (Math.Max(1280, CustomWidth), Math.Max(720, CustomHeight));
+        var o = Scale ?? _scales.First(o => o.ClosestToOriginal);
+        return (o.W, o.H);
     }
 
-    public string ResolutionSummary
+    /// <summary>What the choices above it mean for the player, in one or two sentences.</summary>
+    public string SizeSummary
     {
         get
         {
-            var (mw, mh, _) = SystemInfo.PrimaryMonitor();
-            if (ResolutionMode == "classic") return F($"The game runs at its original resolutions (up to 1280x1024), scaled to your {mw}x{mh} screen.");
+            if (!EnhWidescreen) return T("The game runs at its original resolutions, up to 1280x1024, and is enlarged for your screen.");
             var (w, h) = EffectiveResolution();
-            string scale = mw % w == 0 && mh % h == 0 && mw / w == mh / h ? F($"scaled exactly {mw / w}x") : T("scaled by a fractional amount (use the Sharp filter)");
-            return F($"The game runs at {w}x{h}, {scale} to your {mw}x{mh} screen. A lower game resolution makes the interface larger.");
+            int start = StartZoom(), far = Math.Min(start, int.Parse(ZoomOut));
+            string Seen(double percent) => $"{(int)Math.Round(w * 100 / percent)}x{(int)Math.Round(h * 100 / percent)}";
+            var s = start < 100 ? F($"The interface is as large as on a {$"{w}x{h}"} screen. The units are smaller, so you see as much of the map as on a {Seen(Math.Max(40, 10000 / Enlarged))} screen.")
+                                : F($"Everything is as large as on a {$"{w}x{h}"} screen, and you see as much of the map as there.");
+            if (start < 100 && !HdText) s += " " + T("Turn on HD text on the Components tab to keep messages easy to read.");
+            if (start < 100 && ZoomOut != "100" && far == start) s += " " + T("You can't zoom out further than that, because the units are already smaller than your choice under Zoom out.");
+            if (far < start) s += " " + F($"Zoomed out all the way, it is as much as on a {Seen(far)} screen.");
+            var (mw, mh, _) = SystemInfo.PrimaryMonitor();
+            if (Filter == "nearest" && ScaleMode != "integer" && Mode != "windowed" && (mw % w != 0 || mh % h != 0)) s += " " + T("Pixels look uneven at this size with the Nearest filter. The Automatic filter avoids that.");
+            return s;
         }
     }
 
@@ -365,8 +390,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     // optional (see the Components tab and the Faithful / Enhanced profiles).
     public bool EnhWidescreen
     {
-        get => ResolutionMode != "classic";
-        set { ResolutionMode = value ? (ResolutionMode == "classic" ? "auto" : ResolutionMode) : "classic"; On(); }
+        get => Size != "classic";
+        set { if (value != EnhWidescreen) RebuildSizes(value ? _wide : "classic"); }
     }
     public bool EnhSmooth { get => GameFps > 20; set { GameFps = value ? 60 : 20; MinimapMs = value ? 100 : 333; On(); } }
     public bool EnhFast { get => GameFps > 60; set { GameFps = value ? 165 : 60; On(); } }
@@ -381,7 +406,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         bool enhanced = name == "enhanced";
         EnhWidescreen = enhanced;
         EnhSmooth = enhanced;
-        Filter = "nearest";
+        Filter = "auto";
         HdText = enhanced;
         SmoothFog = enhanced;
         PanelStyle = "stretch";
@@ -407,16 +432,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         foreach (var i in GameLocator.FindAll(GameLocator.FromArguments(Environment.GetCommandLineArgs().Skip(1)) ?? Prefs.GameDir, Prefs.KnownDirs)) Installs.Add(i);
         GameDir = Installs.FirstOrDefault()?.Dir;
-        RebuildNativeModes();
-        ResolutionMode = Prefs.ResolutionMode;
-        var (cw, ch, _) = SystemInfo.PrimaryMonitor();
-        if (Prefs.NativeW > 0 && Prefs.NativeH > 0)
-        {
-            var key = $"{Prefs.NativeW}x{Prefs.NativeH}";
-            if (NativeModes.Any(m => m.Value == key)) NativeRes = key;
-            else { _nativeW = Prefs.NativeW; _nativeH = Prefs.NativeH; NativeRes = "custom"; }
-        }
-        else NativeRes = $"{cw}x{ch}";
+        if (Sizes.Count == 0) LoadSize(new IniFile(IniPath));       // no game found
     }
 
     private string IniPath => Path.Combine(GameDir ?? "", Installer.IniName);
@@ -434,7 +450,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Renderer = Pick(Renderers, ini.GetString("Display", "Renderer", "auto"), "auto");
         Mode = Pick(Modes, ini.GetString("Display", "Mode", "borderless"), "borderless");
         ScaleMode = Pick(ScaleModes, ini.GetString("Display", "ScaleMode", "aspect"), "aspect");
-        Filter = Pick(Filters, ini.GetString("Display", "Filter", "nearest"), "nearest");
+        Filter = Pick(Filters, ini.GetString("Display", "Filter", "auto"), "auto");
+        // The default until 2.1.0, saved for everyone. Automatic is the same at whole-number sizes.
+        if (ini.GetInt("Launcher", "Defaults", 1) < 3 && Filter == "nearest") Filter = "auto";
         VSync = ini.GetBool("Display", "VSync", true);
         MaxFps = ini.GetInt("Display", "MaxFPS", 0);
         LockCursor = ini.GetBool("Display", "LockCursor", true);
@@ -447,13 +465,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var zoom = ZoomSettings.Load(ini);
         ZoomOut = PickZoom(ZoomChoices, zoom.Out);
         ZoomIn = PickZoom(ZoomInChoices, zoom.In);
-        NativeMap = zoom.Start < 100;
+        Units = zoom.Start < 100 ? "detail" : "same";
         var camera = ini.GetString("Zoom", "Camera", "").Trim().ToLowerInvariant();
-        if (System.Text.RegularExpressions.Regex.IsMatch(camera, @"^\d{4}x\d{3,4}$") && Cameras.All(c => c.Value != camera)) Cameras.Add(new Choice(camera, F($"As with {camera}")));      // set by hand
+        if (System.Text.RegularExpressions.Regex.IsMatch(camera, @"^\d{4}x\d{3,4}$") && Cameras.All(c => c.Value != camera)) Cameras.Add(CameraChoice(camera));      // set by hand
         Camera = Pick(Cameras, camera, "");
         ZoomSnap = ini.GetBool("Zoom", "SnapAt100", true);
         var mon = ini.GetString("Display", "Monitor", "");
         Monitor = Monitors.Any(m => m.Value == mon) ? mon : "";
+        LoadSize(ini);
         GameFps = ini.GetInt("Fixes", "GameFPS", 60);
         MinimapMs = ini.GetInt("Fixes", "MinimapRefreshMs", 100);
         var every = ini.GetString("Fixes", "AutoSaveMinutes", "0");
@@ -505,11 +524,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         var ini = IniFile.FromText(IniPath, Installer.Payload(Installer.IniName) is { } def ? System.Text.Encoding.UTF8.GetString(def) : "");
         Load(ini);
-        ResolutionMode = "auto";
-        Prefs.Scale = 0; SelectedScale = null;
-        var (w, h, _) = SystemInfo.PrimaryMonitor();
-        NativeRes = $"{w}x{h}";
-        RebuildScales();
+        RebuildSizes("auto");
         LargeAddressAware = false; CloseOnPlay = false; CheckUpdates = true;
     }
 
@@ -518,10 +533,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         Prefs.GameDir = GameDir;
         Prefs.LastGame = SelectedGame?.Key ?? Prefs.LastGame;
-        Prefs.ResolutionMode = ResolutionMode;
-        var (nw, nh) = Native();
-        Prefs.NativeW = nw; Prefs.NativeH = nh;
-        Prefs.Scale = SelectedScale?.Scale ?? 0;
+        // for an installation without settings, and for older versions of the launcher
+        Prefs.ResolutionMode = Size is "classic" or "custom" ? Size : "auto";
+        Prefs.NativeW = Prefs.NativeH = 0;
+        Prefs.Scale = Size == Recommended ? 0 : Scale?.Scale ?? 0;
         Prefs.Save();
         if (GameDir == null || closing && !File.Exists(IniPath) && !IsInstalled) return;
         var ini = new IniFile(IniPath);
@@ -536,8 +551,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ini.Set("Display", "LockCursor", LockCursor);
         ini.Set("Fixes", "PauseOnFocusLoss", PauseOnFocusLoss);
         ini.Set("Fixes", "FastTurns", FastTurns);
-        ini.Set("Launcher", "Defaults", 2);
-        bool widescreen = ResolutionMode != "classic";
+        ini.Set("Launcher", "Defaults", 3);
+        ini.Set("Launcher", "Size", Size == Recommended ? "auto" : Size);
+        bool widescreen = EnhWidescreen;
         var (w, h) = EffectiveResolution();
         ini.Set("Display", "GameWidth", widescreen ? w : 0);
         ini.Set("Display", "GameHeight", widescreen ? h : 0);
@@ -566,7 +582,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ini.Set("Video", "PlayIntro", PlayIntro);
         ini.Set("Debug", "CrashDumps", CrashDumps);
         ini.Save();
-        LauncherLog.Write($"settings saved: {Renderer} {Mode} {ScaleMode} {Filter} vsync {VSync}, {w}x{h} {ResolutionMode} on {nw}x{nh}, {GameFps} fps, HD text {HdText}, smooth fog {SmoothFog}, zoom {ZoomOut}-{ZoomIn}, camera {(Camera == "" ? "free" : Camera)}, picture only {PictureOnly}, " +
+        LauncherLog.Write($"settings saved: {Renderer} {Mode} {ScaleMode} {Filter} vsync {VSync}, {w}x{h} size {Size} units {Units}, {GameFps} fps, HD text {HdText}, smooth fog {SmoothFog}, zoom {ZoomOut}-{ZoomIn}, camera {(Camera == "" ? "free" : Camera)}, picture only {PictureOnly}, " +
                           $"audio {AudioEnabled}, intro {PlayIntro}, log {Log || Diagnostics}, 4 GB {LargeAddressAware}");
     }
 }

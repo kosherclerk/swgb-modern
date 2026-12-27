@@ -47,6 +47,7 @@ private:
     bool TakeOverlay();
     Overlay* AddInput(Overlay* texts, bool textsChanged, const Viewport& vp, const Frame& f, bool& changed);
     void LoadOptions(PresentOptions& opt, int& maxFps);
+    bool autoFilter_ = true;             // Filter=auto: chosen for each frame from its size (render thread only)
     volatile LONG scaleMode_ = 0;        // ScaleMode, reloaded live
     std::string rendererName_;
 

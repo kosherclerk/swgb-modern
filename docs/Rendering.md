@@ -38,7 +38,8 @@ The order matters. Filters blend neighboring pixels, and blending palette indice
 
 | Filter | Result |
 |---|---|
-| Nearest | The default. Sharp square pixels, exact at whole-number scales. |
+| Automatic | The default. Nearest when the picture is enlarged by a whole number, Sharp otherwise. |
+| Nearest | Sharp square pixels, exact at whole-number scales. |
 | Sharp | Like Nearest, but with blended pixel edges to look even at fractional scales. |
 | Bilinear | Soft. |
 | Bicubic, Lanczos | Smooth, but crisper than Bilinear. Experimental. |

@@ -56,7 +56,7 @@ ingame = [('panels of all civilizations, Clone Campaigns', game('panels.py', 'ba
           ('window, closing in the intro, odd settings', game('window.py')),
           ('menus without freezes', game('menus.py')), ('menus without freezes, base game', game('menus.py', 'Battlegrounds.exe')),
           ('first start without a wait', game('start.py')), ('first start without a wait, base game', game('start.py', 'Battlegrounds.exe')),
-          ('only the picture', game('picture.py')),
+          ('only the picture', game('picture.py')), ('automatic filter', game('autofilter.py')),
           ('autosave', game('autosave.py')), ('autosave, 20 fps', game('autosave.py', '20')), ('autosave, base game', game('autosave.py', 'Battlegrounds.exe')),
           ('saved game backups', game('savebackup.py')), ('saved game backups, base game', game('savebackup.py', 'Battlegrounds.exe')),
           ('names and chat while typing', game('inputline.py')), ('names and chat while typing, base game', game('inputline.py', 'Battlegrounds.exe')),
@@ -85,7 +85,7 @@ NEEDS = [(r'ddraw/inputline', 'inputline'), (r'src/launcher/Core/(Installer|CdMu
          (r'ddraw/text(layer|overlay)', 'hdtext zoom zoomview savezoom dialog tooltip techtree'), (r'ddraw/effects', 'fog camera'),
          (r'ddraw/zoom', 'zoom zoomkeys efzoom zoomstart zoomview hint savezoom dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'panels techtree tooltip savebackup savezoom'),
          (r'ddraw/patches', 'firstattack panels inputline camera rate fog zoom zoomview hint savezoom dialog tooltip techtree screens mouse autosave start menus multiplayer'), (r'ddraw/netlog', 'multiplayer autosave mouse'), (r'ddraw/(mapground|netturn|netlost)', 'multiplayer'), (r'test/(peer|netstate)\.py', 'multiplayer'),
-         (r'ddraw/(presenter|backends/)|shaders', 'vkcheck partial renderers safestart inputline'), (r'ddraw/window', 'keys zoomkeys mouse screens behind window dialog inputline savezoom'),
+         (r'ddraw/(presenter|backends/)|shaders', 'vkcheck autofilter partial renderers safestart inputline'), (r'ddraw/window', 'keys zoomkeys mouse screens behind window dialog inputline savezoom'),
          (r'ddraw/(audiofix|netfix)|src/dsound/', 'sanitize menus versions multiplayer'), (r'ddraw/video', 'window'),
          (r'ddraw/(capture|diag|crash)', 'sanitize renderers'), (r'ddraw/dllmain', 'versions menus start autosave sanitize')]
 

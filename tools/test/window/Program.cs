@@ -74,6 +74,44 @@ public static class WindowTest
         return _bad;
     }
 
+    /// <summary>The size of the game: what the choices mean for the game's settings, and that settings of 2.1.0 mean the same as before.</summary>
+    private static void SizeTest(MainViewModel vm, string language)
+    {
+        var path = Path.Combine(vm.GameDir!, Installer.IniName);
+        var (mw, mh, _) = SystemInfo.PrimaryMonitor();
+        var kept = vm.Size;
+        string Saved() { vm.SaveAll(); vm.Reload(); var i = new IniFile(path); return $"{i.GetString("Display", "GameWidth", "")}x{i.GetString("Display", "GameHeight", "")} {i.GetString("Zoom", "Start", "")}"; }
+        void Old(string mode, double scale, int nw, int nh, int w, int h, int start, string filter = "nearest")
+        {
+            vm.SaveAll(); vm.Prefs.ResolutionMode = mode; vm.Prefs.Scale = scale; vm.Prefs.NativeW = nw; vm.Prefs.NativeH = nh;
+            File.WriteAllLines(path, File.ReadAllLines(path).Where(l => !l.StartsWith("Size=")));
+            var i = new IniFile(path); i.Set("Launcher", "Defaults", 2); i.Set("Display", "GameWidth", w); i.Set("Display", "GameHeight", h); i.Set("Display", "Filter", filter);
+            i.Set("Zoom", "Enabled", start < 100); i.Set("Zoom", "Start", start); i.Set("Zoom", "MaxOut", start); i.Set("Zoom", "ChosenMaxOut", 100); i.Save();
+            vm.Reload();
+        }
+        bool good = true; string bad = "";
+        void Is(string what, string is_, string wanted) { if (is_ != wanted) { good = false; bad += $"; {what}: {is_}, not {wanted}"; } }
+
+        foreach (var c in vm.Sizes.ToList())
+        {
+            vm.Size = c.Value; vm.Units = "same";
+            var (w, h) = vm.EffectiveResolution();
+            Is(c.Label, Saved(), c.Value == "classic" ? "0x0 100" : $"{w}x{h} 100"); Is(c.Label, vm.Size, c.Value);
+            vm.Units = "detail"; Saved(); Is(c.Label + " detail", vm.Units, c.Value != "classic" && w < mw ? "detail" : "same");
+            if (vm.Units == "detail" && c.Value != "custom") Is(c.Label + " says", vm.SizeSummary.Contains($"{mw}x{mh}") + "", (mw / w < 2.5) + "");      // further out than 40% is not possible
+        }
+        vm.Units = "same"; vm.Size = "custom"; vm.CustomWidth = 1600; vm.CustomHeight = 900; Is("custom", Saved(), "1600x900 100");
+        vm.EnhWidescreen = false; Is("widescreen off", vm.Size, "classic"); vm.EnhWidescreen = true; Is("and on again", vm.Size, "custom");
+        Old("auto", 1, mw, mh, mw, mh, 100); Is("2.1.0 at 1x", Saved(), $"{mw}x{mh} 100"); Is("its filter", vm.Filter, "auto");
+        Old("auto", 0, mw, mh, 1920, 1080, 100); Is("2.1.0, nothing chosen", vm.Size, kept);
+        Old("classic", 0, mw, mh, 0, 0, 100); Is("2.1.0, original", Saved(), "0x0 100");
+        Old("custom", 0, mw, mh, 1440, 800, 100, "bicubic"); Is("2.1.0, custom", Saved(), "1440x800 100"); Is("its filter", vm.Filter, "bicubic");
+        Old("auto", 2, 2720, 1600, 1360, 800, 100); Is("2.1.0, for another screen", Saved(), "1360x800 100");
+        vm.Filter = "nearest"; Saved(); Is("nearest, chosen now", vm.Filter, "nearest");
+        vm.ResetSettings(); Is("reset", vm.Size + vm.Filter + vm.Units, kept + "autosame"); Saved();
+        Check($"{language}: the size of the game{bad}", good);
+    }
+
     private static void One(string game, string language)
     {
         new LauncherPrefs { GameDir = game, Profile = "enhanced", CheckUpdates = false, Language = language, EfOwnResolution = true, LastGame = "ExpandingFronts" }.Save();
@@ -89,11 +127,14 @@ public static class WindowTest
             Picture(w, $"{language} {i + 1}");
             foreach (var box in tabs.GetVisualDescendants().OfType<ComboBox>().Where(b => b.IsEffectivelyVisible))
                 if (box.SelectedItem == null) Check($"{language}, tab {i + 1}: a list without a choice, {string.Join(", ", box.Items.Take(3))}", false);
-            if (tabs.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault(b => b.IsEffectivelyVisible && b.ItemsSource == vm.NativeModes) is { } sizes)
+            if (tabs.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault(b => b.IsEffectivelyVisible && b.ItemsSource == vm.Sizes) is { } sizes)
             {
                 vm.Monitor = "one that is not there"; Settle(); vm.Monitor = "another one, of the same size"; Settle();
-                Check($"{language}: another monitor of the same size keeps the resolution, {sizes.SelectedItem}", sizes.SelectedItem != null);
-                vm.Monitor = ""; Settle();
+                Check($"{language}: another monitor of the same size keeps the size, {sizes.SelectedItem}", sizes.SelectedItem != null);
+                // another monitor has other texts in the list, so the chosen one is taken out and put in again
+                vm.Sizes[vm.Sizes.ToList().FindIndex(c => c.Value == vm.Size)] = new Choice("33", "33%"); Settle(); vm.Monitor = ""; Settle();
+                Check($"{language}: a monitor with other sizes, {sizes.SelectedItem}", sizes.SelectedItem is Choice c && c.Value == vm.Size && vm.Sizes.All(s => s.Value != "33"));
+                SizeTest(vm, language);
             }
             foreach (var t in tabs.GetVisualDescendants().OfType<TextBlock>()) if (t.Text is { Length: > 3 } s) texts.Add(s);
             var scroll = tab.GetVisualDescendants().Concat(tabs.GetVisualDescendants()).OfType<ScrollViewer>().First();
@@ -123,6 +164,8 @@ public static class WindowTest
 
         tabs.SelectedIndex = 3; Settle();
         var open = tabs.GetVisualDescendants().OfType<ComboBox>().First(b => b.IsEffectivelyVisible);
+        open = tabs.GetVisualDescendants().OfType<ComboBox>().First(b => b.IsEffectivelyVisible && b.ItemsSource == vm.Sizes);
+        tabs.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.IsEffectivelyVisible).ScrollToHome(); Settle();
         open.IsDropDownOpen = true; Picture(w, $"{language} list"); open.IsDropDownOpen = false; Settle();
 
         var selected = vm.SelectedGame!;

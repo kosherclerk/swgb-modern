@@ -3,7 +3,7 @@
 ## The game doesn't start, or closes right away
 
 1. **Try again.** If your graphics driver crashes the game twice in a row, the mod switches to a different renderer on the third launch.
-2. **Pick another renderer** under *Graphics API* on the Display tab. *Software* doesn't use the graphics card, so if it works, the driver is the likely culprit.
+2. **Pick another renderer** under *Renderer* at the end of the Display tab. *Software* doesn't use the graphics card, so if it works, the driver is the likely culprit.
 3. **Check for another `ddraw.dll`.** cnc-ddraw, dgVoodoo2 and similar tools use the same file name. *Install / Repair* puts the mod's files back and keeps a backup of whatever was there.
 4. **Playing Expanding Fronts?** Its *Window Mode* option must be off. The launcher warns you about this and can turn it off for you (*EF settings...*).
 5. **Does Windows offer to install DirectPlay?** Install it. The game needs this optional Windows feature. The launcher checks for it when you click Play and can install it for you.
@@ -18,8 +18,8 @@ Windows protects `Program Files`. Run the launcher once as administrator, or mov
 
 | Problem | Fix |
 |---|---|
-| Pixels look uneven | You're using a fractional scale. Use the *Sharp* filter, or pick a scale marked *pixel-perfect*. |
-| Everything is too small | Pick a higher scale on the Display tab. To keep a wide view of the map, also turn on *Scale only the interface*. |
+| Pixels look uneven | Set *Filter* on the Display tab to *Automatic (recommended)*. |
+| Everything is too small | Pick a higher percentage under *Size of the game* on the Display tab. To keep a wide view of the map, also set *Units on the map* to *Smaller, to see more of the map*. |
 | Black bars beside the menus | This is normal. The menus are 4:3 and are only scaled up. |
 | Text looks wrong or leaves traces behind | Turn off *HD text* to see if that's the cause, then please report it (see below). |
 | Movement isn't smooth | Set the game frame rate to 60 on the Fixes tab and turn on VSync on the Display tab. |
@@ -36,7 +36,7 @@ Windows protects `Program Files`. Run the launcher once as administrator, or mov
 - **A game goes out of sync.** The most common reason is that the players' files are different. Click *Multiplayer check...* on the Play tab and compare codes with the other player. It tells you which files don't match.
 - **It goes out of sync although the files are the same.** Make sure that everyone has the newest version of the mod. It fixes two faults of the game itself, one with Gungans and one in Expanding Fronts. A player without the mod can still cause them.
 - **Units react too slowly to orders.** The player who creates the game needs the mod, with *Faster orders in multiplayer* turned on. It is on the Fixes tab and on by default.
-- **Other players see more of the map.** Their resolution is larger. Choose a size under *Camera for multiplayer* on the Display tab, and everyone with the mod gets [the same view](Settings.md#the-same-camera-for-all-players).
+- **Other players see more of the map.** Their resolution is larger. Choose a screen under *Everyone sees at most* on the Display tab, and everyone with the mod gets [the same view](Settings.md#the-same-camera-for-all-players).
 - The mod doesn't change the multiplayer simulation, so it also works when other players don't use it.
 - If you report a network problem, turn on *Write a log file* on every PC first, and send the logs of all players. The log shows when players left, when the game waited for others and whether the PCs stayed in sync. It doesn't contain player names. If you want to look yourself, search for `OUT OF SYNC`. [Building and testing](Development.md#network-games) describes a script that compares the logs of two players.
 

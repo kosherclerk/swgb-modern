@@ -145,7 +145,7 @@
             <CheckBox Content="Play the intro videos" IsChecked="{Binding PlayIntro}"/>
 
             <TextBlock Classes="section" Text="ENHANCEMENTS (change the original look)"/>
-            <CheckBox Content="Widescreen (choose the resolution on the Display tab)" IsChecked="{Binding EnhWidescreen}"/>
+            <CheckBox Content="Widescreen (choose the size on the Display tab)" IsChecked="{Binding EnhWidescreen}"/>
             <TextBlock Classes="hint" Margin="22,0,0,6" Text="In multiplayer, a wider screen lets you see more of the battlefield than players using the original resolutions."/>
             <CheckBox Content="60 fps (the original runs at 20 fps; game speed stays the same)" IsChecked="{Binding EnhSmooth}"/>
             <CheckBox Content="Smoother scrolling on 120 Hz and faster monitors (uses more CPU)" IsChecked="{Binding EnhFast}" IsEnabled="{Binding EnhSmooth}" Margin="22,4,0,2"/>
@@ -155,95 +155,89 @@
         </ScrollViewer>
       </TabItem>
 
-      <!-- DISPLAY -->
+      <!-- DISPLAY: what a player asks first comes first; what nobody has to know is at the end -->
       <TabItem Header="Display">
         <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8,4">
           <StackPanel>
-            <TextBlock Classes="section" Text="RENDERER"/>
-            <Grid>
-              <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
-              <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-              <TextBlock Classes="label" Text="Graphics API"/>
-              <ComboBox Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding Renderers}" SelectedValue="{Binding Renderer}" SelectedValueBinding="{Binding Value}"/>
-              <TextBlock Grid.Row="1" Classes="label" Text="Window"/>
-              <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding Modes}" SelectedValue="{Binding Mode}" SelectedValueBinding="{Binding Value}"/>
-              <TextBlock Grid.Row="2" Classes="label" Text="Monitor" IsVisible="{Binding MultiMonitor}"/>
-              <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding Monitors}" SelectedValue="{Binding Monitor}" SelectedValueBinding="{Binding Value}"
-                        IsVisible="{Binding MultiMonitor}"/>
-            </Grid>
-            <TextBlock Classes="hint" Text="All renderers produce the same image, so leave this on Automatic unless you have problems. If a renderer crashes the game twice in a row, the mod avoids it for a week or until you pick another one here. Renderer and resolution changes take effect the next time you start the game. Other changes apply when you click Save. Press Alt+Enter in game to switch between borderless and windowed."/>
-
-            <TextBlock Classes="section" Text="RESOLUTION AND UI SCALE"/>
-            <Grid>
-              <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
-              <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-              <TextBlock Classes="label" Text="Resolution"/>
-              <ComboBox Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding ResolutionModes}" SelectedValue="{Binding ResolutionMode}" SelectedValueBinding="{Binding Value}" MinWidth="320"/>
-              <TextBlock Grid.Row="1" Classes="label" Text="Native resolution" IsVisible="{Binding IsScaledResolution}"/>
-              <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" IsVisible="{Binding IsScaledResolution}">
-                <ComboBox MinWidth="180" ItemsSource="{Binding NativeModes}" SelectedValue="{Binding NativeRes}" SelectedValueBinding="{Binding Value}"/>
-                <StackPanel Orientation="Horizontal" Margin="10,3,0,3" IsVisible="{Binding IsCustomNative}">
-                  <TextBox Width="70" Text="{Binding NativeW, UpdateSourceTrigger=LostFocus}"/>
-                  <TextBlock Text=" x " VerticalAlignment="Center"/>
-                  <TextBox Width="70" Text="{Binding NativeH, UpdateSourceTrigger=LostFocus}"/>
-                </StackPanel>
-              </StackPanel>
-              <TextBlock Grid.Row="2" Classes="label" Text="Scale" IsVisible="{Binding IsScaledResolution}"/>
-              <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left" MinWidth="460" ItemsSource="{Binding ScaleChoices}" SelectedItem="{Binding SelectedScale}"
-                        IsVisible="{Binding IsScaledResolution}"/>
-              <TextBlock Grid.Row="2" Classes="label" Text="Size" IsVisible="{Binding IsCustomResolution}"/>
-              <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,3" IsVisible="{Binding IsCustomResolution}">
-                <TextBox Width="80" Text="{Binding CustomWidth, UpdateSourceTrigger=PropertyChanged}"/>
-                <TextBlock Text=" x " VerticalAlignment="Center"/>
-                <TextBox Width="80" Text="{Binding CustomHeight, UpdateSourceTrigger=PropertyChanged}"/>
-              </StackPanel>
-              <TextBlock Grid.Row="4" Classes="label" Text="Command panel"/>
-              <ComboBox Grid.Row="4" Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding PanelStyles}" SelectedValue="{Binding PanelStyle}" SelectedValueBinding="{Binding Value}"/>
-            </Grid>
-            <TextBlock Classes="hint" Text="{Binding ResolutionSummary}"/>
-            <StackPanel IsVisible="{Binding IsScaledResolution}">
-              <CheckBox Content="Scale only the interface and show more of the map" IsChecked="{Binding NativeMap}"/>
-              <TextBlock Classes="hint" Text="Keeps the command panel large but draws the units smaller, so you see more of the map. For 1440p and 4K monitors with a scale above 1x. You can zoom in with the mouse wheel. Turn on HD text to keep messages readable. Uses about as much CPU as playing at the native resolution."/>
-            </StackPanel>
-            <TextBlock Classes="section" Text="ZOOM"/>
-            <Grid>
-              <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
-              <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-              <TextBlock Classes="label" Text="Zoom out"/>
-              <ComboBox Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding ZoomChoices}" SelectedValue="{Binding ZoomOut}" SelectedValueBinding="{Binding Value}"/>
-              <TextBlock Grid.Row="1" Classes="label" Text="Zoom in"/>
-              <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding ZoomInChoices}" SelectedValue="{Binding ZoomIn}" SelectedValueBinding="{Binding Value}"/>
-              <CheckBox Grid.Row="2" Grid.Column="1" Content="Stop at 100% and at the starting zoom when zooming past them" IsChecked="{Binding ZoomSnap}"/>
-            </Grid>
-            <TextBlock Classes="hint" TextWrapping="Wrap" Text="Zoom the battlefield with the mouse wheel, or with Ctrl+Plus and Ctrl+Minus. Ctrl+Backspace goes back to 100%. Requires widescreen. While a menu or window is open, zooming is off and the view is at 100%. Zooming out shows more of the map but uses more CPU."/>
-
-            <TextBlock Classes="section" Text="CAMERA FOR MULTIPLAYER"/>
-            <Grid>
-              <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
-              <TextBlock Classes="label" Text="Visible part of the map"/>
-              <ComboBox Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding Cameras}" SelectedValue="{Binding Camera}" SelectedValueBinding="{Binding Value}"/>
-            </Grid>
-            <TextBlock Classes="hint" TextWrapping="Wrap" Text="Normally a player with a larger resolution sees more of the map. With a size chosen here, nobody in a multiplayer game sees more than a player with that screen, on any monitor. The player who creates the game decides for everyone who has SWGB Modern. A chat message tells all players about it, and a second one names those without SWGB Modern. Also works in Expanding Fronts. Single player games are not affected."/>
-
-            <TextBlock Classes="section" Text="SCALING"/>
+            <TextBlock Classes="section" Text="SCREEN"/>
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
               <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-              <TextBlock Classes="label" Text="Fit"/>
-              <ComboBox Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding ScaleModes}" SelectedValue="{Binding ScaleMode}" SelectedValueBinding="{Binding Value}"/>
-              <TextBlock Grid.Row="1" Classes="label" Text="Upscaling filter"/>
-              <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" ItemsSource="{Binding Filters}" SelectedValue="{Binding Filter}" SelectedValueBinding="{Binding Value}" MinWidth="320"/>
+              <TextBlock Grid.Row="0" Classes="label" Text="Monitor" IsVisible="{Binding MultiMonitor}"/>
+              <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Left" MinWidth="340" AutomationProperties.Name="Monitor" ItemsSource="{Binding Monitors}" SelectedValue="{Binding Monitor}" SelectedValueBinding="{Binding Value}" IsVisible="{Binding MultiMonitor}"/>
+              <TextBlock Grid.Row="1" Classes="label" Text="Window"/>
+              <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" MinWidth="340" AutomationProperties.Name="Window" ItemsSource="{Binding Modes}" SelectedValue="{Binding Mode}" SelectedValueBinding="{Binding Value}"/>
             </Grid>
-            <TextBlock Classes="hint" Text="Nearest is pixel-perfect at whole-number scales. Sharp looks similar but handles fractional scales better. Bilinear is soft. Bicubic and Lanczos are smooth but crisper than Bilinear. The Software renderer can't use these two and uses Sharp instead."/>
+            <TextBlock Classes="hint" Text="Alt+Enter switches between the two while you play."/>
 
-            <TextBlock Classes="section" Text="TIMING"/>
-            <CheckBox Content="VSync (prevents tearing and limits the frame rate to your monitor's refresh rate)" IsChecked="{Binding VSync}"/>
-            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-              <TextBlock Classes="label" Text="Frame rate limit (0 = monitor)" Width="240"/>
-              <TextBox Width="70" Text="{Binding MaxFps, UpdateSourceTrigger=PropertyChanged}"/>
+            <TextBlock Classes="section" Text="SIZE"/>
+            <TextBlock Classes="hint" Foreground="{StaticResource Accent}" IsVisible="{Binding PictureOnly}" Text="Not used at the moment: you chose 'Only the picture' on the Play tab, so the game keeps its own size and zoom."/>
+            <StackPanel IsEnabled="{Binding UseEverything}">
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+              <TextBlock Grid.Row="0" Classes="label" Text="Size of the game"/>
+              <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Left" MinWidth="340" AutomationProperties.Name="Size of the game" ItemsSource="{Binding Sizes}" SelectedValue="{Binding Size}" SelectedValueBinding="{Binding Value}"/>
+              <TextBlock Grid.Row="1" Classes="label" Text="Resolution" IsVisible="{Binding IsCustomSize}"/>
+              <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,3" IsVisible="{Binding IsCustomSize}">
+                <TextBox Width="80" AutomationProperties.Name="Width" Text="{Binding CustomWidth, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock Text=" x " VerticalAlignment="Center"/>
+                <TextBox Width="80" AutomationProperties.Name="Height" Text="{Binding CustomHeight, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock Classes="hint" VerticalAlignment="Center" Margin="12,0,0,0" Text="at least 1280 x 720"/>
+              </StackPanel>
+              <TextBlock Grid.Row="2" Classes="label" Text="Units on the map" IsVisible="{Binding CanDetail}"/>
+              <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left" MinWidth="340" AutomationProperties.Name="Units on the map" ItemsSource="{Binding UnitChoices}" SelectedValue="{Binding Units}" SelectedValueBinding="{Binding Value}" IsVisible="{Binding CanDetail}"/>
+              <TextBlock Grid.Row="3" Classes="label" Text="Command panel" IsVisible="{Binding EnhWidescreen}"/>
+              <ComboBox Grid.Row="3" Grid.Column="1" HorizontalAlignment="Left" MinWidth="340" AutomationProperties.Name="Command panel" ItemsSource="{Binding PanelStyles}" SelectedValue="{Binding PanelStyle}" SelectedValueBinding="{Binding Value}" IsVisible="{Binding EnhWidescreen}"/>
+            </Grid>
+              <TextBlock Text="{Binding SizeSummary}" IsVisible="{Binding UseEverything}" TextWrapping="Wrap" Margin="0,6,0,0"/>
             </StackPanel>
-            <CheckBox Content="Keep the mouse inside the game while playing (not in menus or when paused)" IsChecked="{Binding LockCursor}" Margin="0,8,0,0"/>
+            <TextBlock Classes="hint" Text="If the game is running, a new size is used the next time you start it."/>
+
+            <TextBlock Classes="section" Text="ZOOM WITH THE MOUSE WHEEL"/>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+              <TextBlock Grid.Row="0" Classes="label" Text="Zoom out"/>
+              <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Left" MinWidth="340" AutomationProperties.Name="Zoom out" ItemsSource="{Binding ZoomChoices}" SelectedValue="{Binding ZoomOut}" SelectedValueBinding="{Binding Value}" IsEnabled="{Binding CanZoom}"/>
+              <TextBlock Grid.Row="1" Classes="label" Text="Zoom in"/>
+              <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" MinWidth="340" AutomationProperties.Name="Zoom in" ItemsSource="{Binding ZoomInChoices}" SelectedValue="{Binding ZoomIn}" SelectedValueBinding="{Binding Value}" IsEnabled="{Binding CanZoom}"/>
+              <CheckBox Grid.Row="2" Grid.Column="1" Content="Stop at the normal size when zooming past it" IsChecked="{Binding ZoomSnap}" IsEnabled="{Binding CanSnap}"/>
+            </Grid>
+            <TextBlock Classes="hint" Text="Ctrl+Plus and Ctrl+Minus zoom too, and Ctrl+Backspace goes back to the normal size. Zooming out uses more CPU. The original 4:3 picture can't be zoomed."/>
+
+            <TextBlock Classes="section" Text="FAIR VIEW IN MULTIPLAYER"/>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition/></Grid.RowDefinitions>
+              <TextBlock Grid.Row="0" Classes="label" Text="Everyone sees at most"/>
+              <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Left" MinWidth="340" AutomationProperties.Name="Everyone sees at most" ItemsSource="{Binding Cameras}" SelectedValue="{Binding Camera}" SelectedValueBinding="{Binding Value}"/>
+            </Grid>
+            <TextBlock Classes="hint" Text="A larger screen shows more of the map, which is an advantage. With a limit, nobody sees more than a player with the chosen screen. The player who creates the game decides for everyone. Players without SWGB Modern can't be limited, but a chat message names them. Single player is not affected."/>
+
+            <TextBlock Classes="section" Text="MOUSE AND ALT+TAB"/>
+            <CheckBox Content="Keep the mouse inside the game while playing (not in menus or when paused)" IsChecked="{Binding LockCursor}"/>
             <CheckBox Content="Open the game menu when you Alt+Tab (pauses single-player games)" IsChecked="{Binding PauseOnFocusLoss}"/>
+
+            <TextBlock Classes="section" Text="ADVANCED"/>
+            <TextBlock Classes="hint" Margin="0,0,0,4" Text="You can leave all of this as it is. If the game crashes or its picture is wrong, try another renderer. It is used the next time you start the game."/>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+              <TextBlock Grid.Row="0" Classes="label" Text="Renderer"/>
+              <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Left" MinWidth="340" AutomationProperties.Name="Renderer" ItemsSource="{Binding Renderers}" SelectedValue="{Binding Renderer}" SelectedValueBinding="{Binding Value}"/>
+              <TextBlock Grid.Row="1" Classes="label" Text="Filter"/>
+              <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" MinWidth="340" AutomationProperties.Name="Filter" ItemsSource="{Binding Filters}" SelectedValue="{Binding Filter}" SelectedValueBinding="{Binding Value}"/>
+              <TextBlock Grid.Row="2" Classes="label" Text="Fill the screen"/>
+              <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left" MinWidth="340" AutomationProperties.Name="Fill the screen" ItemsSource="{Binding ScaleModes}" SelectedValue="{Binding ScaleMode}" SelectedValueBinding="{Binding Value}"/>
+              <CheckBox Grid.Row="3" Grid.Column="1" Content="VSync (prevents tearing)" IsChecked="{Binding VSync}"/>
+              <TextBlock Grid.Row="4" Classes="label" Text="Frame rate limit"/>
+              <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal">
+                <TextBox Width="70" AutomationProperties.Name="Frame rate limit" Text="{Binding MaxFps, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock Classes="hint" VerticalAlignment="Center" Margin="12,0,0,0" Text="0 = as fast as your monitor"/>
+              </StackPanel>
+            </Grid>
+            <TextBlock Classes="hint" Text="The filter decides how the game's pixels are enlarged. Automatic keeps them sharp and equally large. Bilinear is soft, Bicubic and Lanczos are smooth but crisper."/>
           </StackPanel>
         </ScrollViewer>
       </TabItem>
