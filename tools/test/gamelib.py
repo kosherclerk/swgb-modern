@@ -416,7 +416,8 @@ class EfRegistry:
     KEY = r'Software\LucasArts Entertainment Company LLC\Star Wars Galactic Battlegrounds: Expanding Fronts'
     KEPT = os.path.join(OUT, 'ef_settings.json')
     # the game's size is this mod's; nothing that clashes with it
-    TEST = {'Resolution Patch Enabled': 0, 'Window Mode': 0, 'Alternative Text Rendering': 0, 'Enable FPS': 1}
+    TEST = {'Resolution Patch Enabled': 0, 'Window Mode': 0, 'Alternative Text Rendering': 0, 'Enable FPS': 1,
+            'Auto Screen Size': 0, 'Screen Size X': 1366, 'Screen Size Y': 768}      # EF's own size, where a test uses it
     if BESIDE: TEST.update({'Ask At Startup': 0, 'Launch Version': 1})       # no window that asks which game
 
     @classmethod

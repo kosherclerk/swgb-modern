@@ -8,14 +8,14 @@ Changes to the filter, scaling, window mode, VSync and frame rate limit apply as
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Defaults` | `3` | Used by the launcher only. It remembers that new default settings were applied once, so that your own choice stays. |
+| `Defaults` | `3` | Used by the launcher only. When a new version changes a default, the launcher applies it once and remembers that here. After that, your own choice stays. |
 | `Size` | not set | Used by the launcher only. The *Size of the game* chosen on the Display tab: a percentage, `auto`, `custom` or `classic`. The game itself reads `GameWidth` and `GameHeight`. |
 
 ## [General]
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Use` | `everything` | `everything` uses all settings below. With `picture`, the mod only draws the game on your screen, and the game plays as it does without the mod. In the launcher, this is *What the mod changes* on the Play tab. |
+| `Use` | `everything` | `everything` uses all settings below. With `picture`, the mod only draws the game on your screen. Everything else works as it does without the mod. In the launcher, this is *What the mod changes* on the Play tab. |
 
 `picture` treats these settings as off, without changing them in the file:
 
@@ -33,8 +33,8 @@ Fixes for crashes and for multiplayer games that go out of sync stay on.
 | `Renderer` | `auto` | Graphics API: `auto`, `d3d11`, `d3d12`, `d3d10`, `vulkan`, `opengl` or `software` |
 | `Mode` | `borderless` | `borderless` or `windowed`. Alt+Enter toggles it in game. |
 | `Monitor` | empty | Monitor to use, such as `\\.\DISPLAY2`. Leave empty for the primary monitor. |
-| `GameWidth` | `0` | Width of the widescreen game resolution. `0` uses the original 4:3 modes. |
-| `GameHeight` | `0` | Height of the widescreen game resolution |
+| `GameWidth` | `0` | Width of the widescreen game resolution, at least 1280. `0` uses the original 4:3 modes. |
+| `GameHeight` | `0` | Height of the widescreen game resolution, at least 720 |
 | `ScaleMode` | `aspect` | `aspect` keeps the aspect ratio, `integer` only uses whole-number scales, `stretch` fills the screen |
 | `Filter` | `auto` | `auto`, `nearest`, `sharp` or `bilinear`. Experimental: `bicubic`, `lanczos`. `auto` uses `nearest` when the picture is enlarged by a whole number, such as 2x, and `sharp` otherwise. |
 | `VSync` | `1` | Sync frames to the monitor to prevent tearing |
@@ -60,12 +60,12 @@ Fixes for crashes and for multiplayer games that go out of sync stay on.
 | `SmoothScroll` | `1` | Scroll smoothly every frame instead of jumping half a tile at a time |
 | `ScrollSpeedPct` | `80` | Scroll speed with `SmoothScroll`, as a percentage of the in-game setting |
 | `PauseOnFocusLoss` | `1` | Open the game menu when you switch to another program. This pauses single-player games. |
-| `FastTurns` | `1` | Faster orders in multiplayer. Units react about 0.1 seconds after an order instead of 0.4, and the jerky first seconds of a match are over sooner. The game speed stays the same. Only the player who creates the game needs it, but it works best when everyone has the mod. On a slow connection, the delay is longer. Has no effect in Expanding Fronts, where orders are already fast. |
+| `FastTurns` | `1` | [Faster orders in multiplayer](Multiplayer.md#shorter-turns). Units react about 0.1 seconds after an order instead of 0.4. The game speed stays the same. Only the player who creates the game needs this, but it works best if everyone has the mod. No effect in Expanding Fronts, where orders are already fast. |
 | `AutoSaveMinutes` | `0` | Save single-player games every so many minutes of play, as `Autosave 1`, `Autosave 2` and so on. `0` turns it off. |
 | `AutoSaveFiles` | `5` | How many autosaves to keep. The oldest one is replaced. |
 | `SaveBackups` | `5` | When you save over an existing game, keep this many older versions of it in `SWGBModern\save backups`. To get one back, use *Restore a saved game...* on the Fixes tab. `0` turns it off. |
 | `FastNetworkCheck` | `1` | Remove the 2–3 second freeze when returning to the main menu |
-| `FastBattleStart` | `1` | Start a battle as soon as you click *Start Game*. The original game plays a tune first, and the screen stands still for 6–9 seconds. |
+| `FastBattleStart` | `1` | Start a battle as soon as you click *Start Game*. The original plays a tune first and freezes for 6–9 seconds. |
 | `IdleCPU` | `1` | Stop the game from using 100% of a CPU core while idle |
 | `IdleWaitMs` | `2` | Longest time the game sleeps when idle, from 1 to 16 ms. Used by `IdleCPU`. |
 | `IsolateVolume` | `1` | Keep the in-game sliders from changing the Windows volume |
@@ -96,28 +96,29 @@ Fixes for crashes and for multiplayer games that go out of sync stay on.
 | `MaxOut` | `70` | How far you can zoom out, from 40 to 100 percent. Lower values show more of the map but use more CPU. |
 | `MaxIn` | `125` | How far you can zoom in, from 100 to 200 percent |
 | `Start` | `100` | Zoom at the start of a battle, in percent, between `MaxOut` and `MaxIn` |
-| `Camera` | empty | Multiplayer: the size of the screen whose view of the map everyone gets, such as `1366x768`. Empty means no limit. Works with `Enabled=0` too. See [below](#the-same-camera-for-all-players). |
+| `Camera` | empty | Multiplayer: nobody sees more of the map than a player with this screen size, such as `1366x768`. Empty means no limit. Also works with `Enabled=0`. See [below](#the-same-camera-for-all-players). |
 | `ChosenMaxOut` | not set | Used by the launcher only. While `Start` is below 100, it remembers the zoom-out limit you chose. |
 | `SnapAt100` | `1` | Stop at 100% and at `Start` when zooming past them |
 | `KeyIn`, `KeyOut` | `ctrl+plus`, `ctrl+minus` | Keys that zoom in and out one step. The keys on the number pad work too. Leave one empty to turn it off. |
 | `KeyReset` | `ctrl+backspace` | Key that returns to 100% |
 | `StepPct` | `10` | Zoom step per wheel notch or key press, in percent |
 
-**A large interface with a detailed battlefield.** On a 4K monitor, set `GameWidth` and `GameHeight` to 1920 × 1080 and set `MaxOut` and `Start` to `50`. The interface is twice as large as at 3840 × 2160, but the battlefield shows just as much detail. In the launcher, choose *Smaller, to see more of the map* under *Units on the map* on the Display tab.
+**Large interface, wide view of the map.** On a 4K monitor, set `GameWidth` and `GameHeight` to 1920 × 1080 and set `MaxOut` and `Start` to `50`. The interface is then twice as large as at 3840 × 2160, but you see just as much of the map. In the launcher, choose *Smaller, to see more of the map* under *Units on the map* on the Display tab.
 
-Zoom only works while you play. When you open a menu or a window such as the objectives, the view goes to 100% and the wheel and keys do nothing. Your zoom comes back when you close it. While you type a chat message, the view stays as it is. Save Game and the scenario editor look the same as without zoom.
+**Menus.** You can only zoom while you play. When you open a menu or a window such as the objectives, the zoom goes to 100%. It returns when you close the window. While you type a chat message, the zoom keys do nothing.
 
 ### The same camera for all players
 
-A player with a larger resolution normally sees more of the map. If you set `Camera=1366x768`, nobody with the mod sees more of the map than a player with a 1366 × 768 screen. In the launcher, this is *Everyone sees at most* on the Display tab.
+Normally, a player with a larger resolution sees more of the map. With `Camera=1366x768`, nobody who has the mod sees more than a player with a 1366 × 768 screen. In the launcher, this is *Everyone sees at most* on the Display tab.
 
-- The player who creates the game decides for everyone who has the mod. If that player has set nothing, your own setting still limits your own view.
-- Everyone sees the same amount of the map, not the same rectangle. On a wide monitor, the view is wider and less tall.
-- You can still zoom in, if zoom is turned on, but not further out than the limit.
-- While a menu is open, the area around the allowed part of the map is black.
-- A few seconds after the start, a chat message tells all players about the camera. About ten seconds later, a second one says whether everyone has it, and names the players who don't have the mod. The mod can't limit their view.
-- If your game's resolution is smaller than the chosen size, you may see less than the others. To avoid that, let the player with the smallest resolution decide, or choose the same size in your own settings before the game.
-- Single-player games are not affected.
+- **Who decides?** The player who creates the game. If that player hasn't set a limit, your own setting limits only your own view.
+- **Do all players see the same rectangle?** No, but the same amount of the map. On a wide monitor, the view is wider and lower.
+- **Can I still zoom?** Yes, if zoom is turned on. You can zoom in, but not further out than the limit.
+- **How do I know that it works?** A few seconds after the start, a chat message tells all players about the limit. About ten seconds later, a second message says whether it works for everyone, or names the players who don't have the mod. Their view can't be limited.
+- **My resolution is smaller than the limit.** Then you may see less than the others. Ask the host to choose your screen size, or set the same limit in your own settings before the game starts.
+- **Why are there black areas when I open a menu?** Menus are shown at 100%, where you could see more of the map than allowed. The mod hides that part.
+
+Single-player games are not affected. [How multiplayer works](Multiplayer.md#the-same-camera-for-all) explains the technical side.
 
 ## [Video]
 

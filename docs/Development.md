@@ -5,7 +5,7 @@
 You need:
 
 - [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) with the i686 target
-- The .NET 11 SDK. The scripts also find one in `~/.dotnet`, where it installs without administrator rights.
+- The .NET 11 SDK. The scripts also look for it in `~/.dotnet`, where you can install it without administrator rights.
 - Python 3.15
 - Git Bash
 - The Vulkan SDK (optional, for compiling the SPIR-V shaders)
@@ -20,7 +20,7 @@ You need:
 
 ```bash
 py -3.15 tools/test/run.py quick   # under a minute, doesn't need the game
-py -3.15 tools/test/run.py all     # about 20 minutes, takes over your mouse and screen
+py -3.15 tools/test/run.py all     # about 35 minutes, takes over your mouse and screen for a part of it
 py -3.15 tools/test/run.py changed # quick, plus the game tests for the files you changed
 py -3.15 tools/test/run.py fog     # only the tests with this word in their name
 py -3.15 tools/test/run.py failed  # only the tests that failed last time
@@ -30,27 +30,45 @@ py -3.15 tools/test/run.py all --screen # only those
 py -3.15 tools/test/run.py all --version=steam     # the game tests as another version: steam, gog-old or steam-real
 ```
 
-**`quick`** runs the DLLs against a small stand-in for the game whose correct output is known. It covers maps, fog, scrolling, panels and overlapping text. It also feeds corrupted data to the sprite reader, compares the mod's faster number conversion with the engine's own, tests the mod manager on a fake game folder and checks that failing renderers get disabled.
+**`quick`** doesn't need the game. It runs the DLLs with a small test program whose correct output is known. It checks:
 
-**`all`** also runs the real game. It expects a copy in `../Game`, or in the folder set in `SWGB_GAME`, and restores its files afterwards. For GOG's old version it needs that version's `win32.dll` in `../swgb-versions/gog-old/Game`. The Steam version is tested with a stand-in, so Steam isn't needed. `--version` runs the other game tests with these versions too. `steam-real` uses Steam's own programs from `../swgb-versions/steam/Game`, needs Steam to be running and takes about 20 minutes. It also tests Expanding Fronts and fails if there is no copy of it in `../_test_ef/Game`. Your EF settings are restored afterwards. It covers:
+- maps, fog, scrolling, panels and overlapping text
+- damaged image data
+- the mod's faster number conversion, compared with the engine's own
+- the mod manager, on a fake game folder
+- that failing renderers get disabled
+- the documents and the launcher's translations
+
+**`all`** also runs the real game. It needs these folders:
+
+| Folder | What it is for |
+|---|---|
+| `../Game`, or the folder in `SWGB_GAME` | A copy of Clone Campaigns. The tests restore its files afterwards. |
+| `../_test_ef/Game` | A copy of Expanding Fronts. Without it, `all` fails. Your EF settings are restored afterwards. |
+| `../swgb-versions/gog-old/Game` | Only for `--version=gog-old`: the `win32.dll` of GOG's old version |
+| `../swgb-versions/steam/Game` | Only for `--version=steam-real`: Steam's own programs. Steam must be running. Takes about 20 minutes. |
+
+`--version=steam` doesn't need Steam. It uses an imitation that starts in the same way.
+
+`all` covers:
 
 - smooth scrolling, zoom and smooth fog
 - HD text in the Databank, the technology tree, the score display and the Objectives window
 - pixel-by-pixel comparison of all six renderers, and their CPU usage in the menus
 - partial screen updates compared with full redraws
 - windowed mode, desktop resolution changes and quitting during the intro
-- the 4 GB option, with all memory below 2 GB taken away so that the game really has to use the rest
+- the 4 GB option. The test blocks all free memory below 2 GB, so the game has to use the memory above it.
 - network games between two copies of the game
 - invalid settings, arrow keys, mouse lock and clean shutdown
 
 ### Network games
 
 ```bash
-py -3.15 tools/test/multiplayer.py               # every scenario except Expanding Fronts, with up to 8 players; about 28 minutes
+py -3.15 tools/test/multiplayer.py               # all scenarios except Expanding Fronts, about 28 minutes
 py -3.15 tools/test/multiplayer.py line vanished # only these
 ```
 
-Two to eight hidden copies of the game play each other on one PC through DirectPlay. They run in `../_test_net`, and their connections never leave the computer. All players give orders. Meanwhile, the test reads the checksums that the engine calculates of the world in each game, and compares them.
+Two to eight hidden copies of the game play against each other on one PC. They run in `../_test_net`, and their connections never leave the computer. All players give orders. Meanwhile, the test reads the engine's [checksums](GameEngine.md#out-of-sync) from each game and compares them.
 
 | Scenario | What it tests |
 |---|---|
@@ -59,7 +77,9 @@ Two to eight hidden copies of the game play each other on one PC through DirectP
 | `unmodded` | A player with the mod against one without it. Needs cnc-ddraw in `../_wrappers/Game_cnc`. |
 | `versions` | The 4 GB copy against the Steam version (stand-in) |
 | `base`, `ef` | The base game and Expanding Fronts |
-| `gungans` | A map on which the original game's fault with Gungans puts the players out of sync |
+| `gungans` | A map on which [the Gungan bug](Multiplayer.md#gungans) puts the players out of sync |
+| `rule` | [The same camera for all](Multiplayer.md#the-same-camera-for-all), with three different screen sizes |
+| `lost` | A message gets lost. The game must not stop for long. |
 | `away` | A player switches to another program for a while. The others must not have to wait. |
 | `saved` | Saving a network game, leaving, loading it and playing on |
 | `line` | A slow connection that loses packets |
@@ -68,7 +88,7 @@ Two to eight hidden copies of the game play each other on one PC through DirectP
 | `vanished` | One player's game is ended suddenly |
 | `again` | The game menu, leaving, a second match, then a single-player mission |
 
-These tests can't replace a game between real PCs, because routers, firewalls, Wi-Fi and the internet aren't covered.
+These tests can't replace a match between real PCs. They don't cover routers, firewalls, Wi-Fi and the internet.
 
 If a real game went out of sync, compare the logs of two players:
 
@@ -83,11 +103,13 @@ py -3.15 tools/test/netbench.py                  # Expanding Fronts and FastTurn
 py -3.15 tools/test/netbench.py original fast lan # only these
 ```
 
-`netbench.py` measures how fast network games are. It compares the original game, the mod and Expanding Fronts (without the mod, or with it as `ef+mod`) on six connections: a good one and five with a delay, four of which also lose packets, on two of them several in a row. It measures:
+`netbench.py` measures how fast network games are. It compares the original game, the mod and Expanding Fronts (`ef` is without the mod, `ef+mod` with it).
+
+It imitates six connections: a perfect one, a slow one, and four that are slow and also lose packets. It measures:
 
 - the time from a click until the unit moves on both PCs
 - the average and the longest turn
-- the game speed and the slow start of a match
+- the game speed, and how long the slow start of a match takes
 - how much data is sent
 
 To see every packet, set `SWGBM_PACKETS` to an empty folder before you start a match. `netpackets.py <folder>` then lists what each game sent, by kind of message.
@@ -105,11 +127,11 @@ This builds both DLLs with AddressSanitizer and UndefinedBehaviorSanitizer. It t
 | Script | Purpose |
 |---|---|
 | `tools/test/look.py` | Takes screenshots of common scenes |
-| `tools/test/play.ps1` | Clicks PLAY in the launcher for one or more test copies of the game. Uses settings of its own. |
+| `tools/test/play.ps1` | Clicks PLAY in the launcher for one or more test copies of the game. It uses separate settings. |
 | `tools/check_docs.py` | Checks the links in the documents, the table of settings, and the names of buttons and options from the launcher. Part of `quick`. |
-| `tools/test/window` | Draws every tab and dialog of the launcher without a screen, in every language, and saves pictures. On Linux it also tests how the launcher uses Wine, with a stand-in for it. Part of `quick`. |
+| `tools/test/window` | Draws every tab and dialog of the launcher in every language and saves the pictures. Doesn't need a screen. On Linux, it also tests how the launcher uses Wine. Part of `quick`. |
 | `tools/test/linux.sh <file>` | Starts the finished launcher on Linux, on Wayland and on X11 |
-| `tools/test/wine.sh <python> <game> wayland` | Runs the game tests on Linux. Windows' Python drives the game inside Wine, on Wayland or `x11`. The game folder must be a copy. |
+| `tools/test/wine.sh <python> <game> wayland` | Runs the game tests on Linux, on Wayland or `x11`. It needs the Windows version of Python, which runs in Wine. The game folder must be a copy. |
 | `tools/test/winekit.sh <file>` | Packs the tests and the built DLLs for `wine.sh` on another PC |
 | `tools/test/perf.py` | Measures CPU usage |
 | `tools/test/compare.py <folder>` | Benchmarks the mod against another `ddraw.dll`, such as cnc-ddraw. See [Performance](Performance.md). |
@@ -121,7 +143,7 @@ This builds both DLLs with AddressSanitizer and UndefinedBehaviorSanitizer. It t
 
 ## Checks on GitHub
 
-- **Checks** runs for every push to `main` and every pull request, on Windows Server 2025 and 2022. It builds everything, runs `quick` and `sanitize.sh`, and opens every tab of the launcher (`tools/test/launcher.ps1`). Screenshots of the tabs are attached to the run. On Ubuntu it runs the launcher's Linux tests, on Wayland and on X11.
+- **Checks** runs for every push to `main` and every pull request, on Windows Server 2025 and 2022. It builds everything, runs `quick` and `sanitize.sh`, and opens every tab of the launcher (`tools/test/launcher.ps1`). Screenshots of the tabs are attached to the run. On Ubuntu, it runs the launcher's Linux tests on Wayland and on X11.
 - **Weekly** does the same with 15 minutes of random calls and a new seed each time. If it fails, the log shows the seed that repeats the problem. It also checks the launcher's packages for known security problems.
 - **CodeQL** looks for security mistakes in the code and the workflows.
 - **Release** runs when a version tag is pushed. It builds and tests that version, signs a record of where the file was built, and prepares a draft release. Drafts are published by hand.

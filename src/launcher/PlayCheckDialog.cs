@@ -65,7 +65,7 @@ public sealed class PlayCheckDialog : LauncherDialog
         };
         if (noDirectPlay) p.Children.Add(Line(OperatingSystem.IsWindows() ? T("DirectPlay isn't installed on this PC. LAN and IP games need it. You can enable it on the Fixes tab.")
             : T("Multiplayer needs Microsoft's DirectPlay, which isn't installed yet. The Fixes tab shows how to install it."), "Accent"));
-        p.Children.Add(Line(T("With more than two players, compare each player's code with yours. The code contains no personal information. Players without SWGB Modern can join, but they can't use this check. In Expanding Fronts, everyone should have the newest version of SWGB Modern, because it fixes a fault that can put the game out of sync."), "Muted", 10));
+        p.Children.Add(Line(T("With more than two players, compare each player's code with yours. The code contains no personal information. Players without SWGB Modern can join, but they can't use this check. In Expanding Fronts, everyone should have the newest version of SWGB Modern, because it fixes a bug that can put the game out of sync."), "Muted", 10));
         var close = Row(Button(T("Close"), Close));
         p.Children.Add(close);
         Content = p;

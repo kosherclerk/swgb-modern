@@ -84,7 +84,7 @@ public static class Wine
             if (stop.IsCancellationRequested) { p.Kill(true); stop.ThrowIfCancellationRequested(); }
             if (t.Elapsed < TimeSpan.FromMinutes(5)) continue;
             p.Kill(true);
-            throw new InvalidOperationException(T("Wine didn't finish setting up. Try again, or start another Windows program with Wine to see whether it works."));
+            throw new InvalidOperationException(T("Wine couldn't be set up. Try again, or start another Windows program with Wine to see if that works."));
         }
         LauncherLog.Write($"wineboot ended with code {p.ExitCode}, prefix made: {PrefixMade}");
     }

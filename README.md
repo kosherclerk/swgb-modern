@@ -55,7 +55,7 @@ The mod only adds files and never changes the game's own. If you already use ano
 - **Zoom** from 200% down to 60%, with the mouse wheel or the keyboard. The interface stays the same size.
 - **Large interface on 1440p and 4K.** Scale up only the panel and keep the wide view of the map.
 - **Smooth scrolling** at 60 fps, or up to 165 fps on faster monitors.
-- **Five upscaling filters**, from pixel-perfect to smooth.
+- **Five upscaling filters**, from pixel-perfect to smooth. The mod picks the best one for your screen.
 - **Six renderers:** Direct3D 10.1, 11 and 12, Vulkan, OpenGL and software. If one doesn't work on your PC, the mod switches to another.
 
 <img src="docs/img/detail.jpg" alt="Left: original text and checkerboard fog. Right: HD text and smooth fog" width="800">
@@ -68,7 +68,7 @@ The mod only adds files and never changes the game's own. If you already use ano
 
 Prefer the original look? Choose the *Faithful* profile to get only the compatibility fixes, or *Enhanced* to turn on the visual improvements. You can change each option separately.
 
-Want the game or Expanding Fronts exactly as it plays without the mod? Choose *Only the picture* on the Play tab. The mod then only draws the game on your screen. You can choose this for each version.
+Want to keep the game or Expanding Fronts exactly as it is, but with a better picture? Choose *Only the picture* on the Play tab. The mod then only draws the game on your screen. You can choose this separately for each version.
 
 ### Sound and quality of life
 - New audio engine with better sound quality. It follows your default Windows audio device.
@@ -86,7 +86,7 @@ Want the game or Expanding Fronts exactly as it plays without the mod? Choose *O
 ### Stability
 - If a graphics driver keeps crashing the game, the mod switches to a different renderer.
 - Changes to the game are made in memory only. Players with and without the mod can play together.
-- Fixes for two faults that could put network games out of sync, one with Gungans and one in Expanding Fronts.
+- Fixes for two bugs that could put network games out of sync, one with Gungans and one in Expanding Fronts.
 - Crash dumps stay on your PC. Nothing is uploaded.
 
 ## Performance
@@ -136,9 +136,11 @@ See [Troubleshooting](docs/Troubleshooting.md) for more.
 | [Performance](docs/Performance.md) | Benchmarks and how to run them |
 | [Expanding Fronts](docs/ExpandingFronts.md) | Using the mod with Expanding Fronts |
 | [Linux](docs/Linux.md) | Setup, with the commands for each Linux |
-| [How it works](docs/HowItWorks.md) | Engine patches, HD text, multiplayer and safety |
+| [How the mod works](docs/HowItWorks.md) | Every feature and how it is made |
+| [How multiplayer works](docs/Multiplayer.md) | Faster orders, lost messages, the same camera for all, and out-of-sync games |
+| [How the original game works](docs/GameEngine.md) | What we found out about the engine: screens, timing, multiplayer and bugs |
 | [Rendering](docs/Rendering.md) | How a frame gets from the game to your screen |
-| [Color pipeline](docs/ColorPipeline.md) | Reverse engineering notes on the game's graphics |
+| [Color pipeline](docs/ColorPipeline.md) | The game's image formats, palettes and drawing functions |
 | [Building and testing](docs/Development.md) | For developers |
 | [Contributing](CONTRIBUTING.md) | How to help with the project |
 | [Security policy](SECURITY.md) | How to report a security problem privately |

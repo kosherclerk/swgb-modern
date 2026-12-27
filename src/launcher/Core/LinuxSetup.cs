@@ -80,7 +80,7 @@ public static class LinuxSetup
         await File.WriteAllTextAsync(LogFile, await said + await wrong);
         LauncherLog.Write($"the package manager ended with code {p.ExitCode}");
         if (p.ExitCode == 126) return false;        // pkexec: dismissed
-        if (p.ExitCode != 0) throw new IOException(T("The packages couldn't be installed. Try the command in a terminal, it shows the reason. It is also in \"wine setup.log\" in the logs folder."));
+        if (p.ExitCode != 0) throw new IOException(T("The packages couldn't be installed. To see the reason, enter the command in a terminal or open \"wine setup.log\" in the logs folder."));
         return true;
     }
 
@@ -109,7 +109,7 @@ public static class LinuxSetup
         try { await p.WaitForExitAsync(stop); }
         catch (OperationCanceledException) { p.Kill(true); throw; }
         LauncherLog.Write($"winetricks ended with code {p.ExitCode}, DirectPlay: {!NeedsDirectPlay}");
-        if (NeedsDirectPlay) throw new IOException(T("DirectPlay couldn't be installed. Check your internet connection and try again. \"wine setup.log\" in the logs folder says more."));
+        if (NeedsDirectPlay) throw new IOException(T("DirectPlay couldn't be installed. Check your internet connection and try again. You can find details in \"wine setup.log\" in the logs folder."));
     }
 
     /// <summary>A new, empty Wine folder for the game. The old one stays beside it until the next time.</summary>

@@ -677,15 +677,23 @@ void ApplyPages(const ExeLayout& L) {
     LOG("full-screen pages with zoom: %s", g_panelSetup ? "at the display's size" : "not found");
 }
 
-// The picture of the bottom panel in a battle. From 1280x1024 on its number is 51140 + the
-// player's civilization, and the resource hook widens it. From 1600x1200 on (large screens
-// and zoom) the engine takes 51150 + the civilization's set of art instead: pictures that
-// the original does not have, and numbers that Expanding Fronts uses for civilizations 11 to
-// 15 of the first kind. So the first kind is taken at every size.
-void ApplyPanelSet(const ExeLayout& L) {
-    static const uint8_t code[] = {0x3D, 0x40, 0x06, 0x00, 0x00, 0x7C, 0x27};    // cmp eax,640h; jl to the 1280 kind
-    static const uint8_t jmp = 0xEB;
-    if (!PatchCheck(L.panelSet, code, sizeof(code)) || !PatchBytes((void*)(L.panelSet + 5), &jmp, 1)) LOG("panel pictures: not found");
+// The picture of the bottom panel in a battle. The engine has a set for each of its sizes and
+// compares both sides of the screen with them:
+//   from 1600x1200   51150 + the civilization's set of art: pictures that the original does not
+//                    have, and numbers that Expanding Fronts uses for civilizations 11 to 15 of
+//                    the next kind
+//   from 1280x1024   51140 + the player's civilization, 1280x250
+//   below that       the smaller panels of 1024x768 and 800x600
+// The resource hook widens the second kind, and the layout is made for it. So it is taken at every
+// widescreen size, also below 1024 lines (1366x768, 1600x900), where the engine would take a
+// small panel: that one stayed small, with bare background beside it.
+void ApplyPanelSet(const ExeLayout& L, int W) {
+    static const uint8_t large[] = {0x3D, 0x40, 0x06, 0x00, 0x00, 0x7C, 0x27};                  // cmp eax,640h; jl to the 1280 kind
+    static const uint8_t height[] = {0x81, 0x7E, 0x18, 0x00, 0x04, 0x00, 0x00, 0x7C};     // cmp [esi+18h],400h; jl to the smaller ones
+    static const uint8_t jmp = 0xEB, nop[] = {0x90, 0x90};
+    const uintptr_t tall = L.panelSet + 0x35;
+    if (!PatchCheck(L.panelSet, large, sizeof(large)) || !PatchBytes((void*)(L.panelSet + 5), &jmp, 1)) LOG("panel pictures: not found");
+    else if (W >= 1280 && (!PatchCheck(tall, height, sizeof(height)) || !PatchBytes((void*)(tall + 7), nop, sizeof(nop)))) LOG("panel pictures: height not found");
 }
 
 // Widescreen, zoom and what depends on the size of the game's picture.
@@ -724,7 +732,7 @@ void ApplyScreenSize(const ExeLayout& L) {
     Detour(L.enterGameRes, {0x8B, 0x41, 0x24, 0x8B, 0x11}, e, "widescreen: enter game resolution");
     int ok = 0;
     for (auto& site : L.sites) ok += PatchImm(site.at, site.oldv, site.kind == 'W' ? W : H);
-    ApplyPanelSet(L);
+    ApplyPanelSet(L, Zoom::DisplayW());
     ApplyTechTree(L, H);
     ApplyPages(L);
     LOG("widescreen: %d/%d immediate sites patched for %dx%d", ok, (int)L.sites.size(), W, H);
@@ -891,7 +899,7 @@ void ApplyExpandingFronts(const ExeLayout& L) {
     ApplyAutoSave(L);
     NetLog::Apply(L.game, L.rand);
     MapGround::Apply(L.game, L.groundRule, L.mapMaker, L.seen);   // EF has its own netturn.cpp: turns from 34 ms, and it goes on in the background
-    Camera::Apply(L.chatSend, L.chatShow);
+    Camera::Apply(L.chatSend, L.chatShow, true);
     Effects::InstallEngineHooks(L.blitter, L.blitState);
     if (!own) { ApplyScreenSize(L); return; }
     Zoom::Wait();

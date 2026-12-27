@@ -10,7 +10,7 @@ Look at [Troubleshooting](docs/Troubleshooting.md) first. If that doesn't help, 
 
 For anything larger than a small fix, open an issue first, so you don't spend time on something that doesn't fit the project.
 
-[Building and testing](docs/Development.md) explains how to set everything up. [How it works](docs/HowItWorks.md) describes the parts of the mod.
+[Building and testing](docs/Development.md) explains how to set everything up. [How the mod works](docs/HowItWorks.md) describes the features, and [How the original game works](docs/GameEngine.md) what we know about the engine.
 
 A few rules:
 
@@ -22,7 +22,7 @@ A few rules:
 ## Before you open a pull request
 
 1. Run `py -3.15 tools/test/run.py quick`. It takes less than a minute and doesn't need the game.
-2. If you own the game, also run `py -3.15 tools/test/run.py changed`. It takes over your mouse and screen.
+2. If you own the game, also run `py -3.15 tools/test/run.py changed`. Some of the tests take over your mouse and screen.
 3. If you fixed a bug, add a test that fails without the fix, if you can.
 4. If the picture changes, add screenshots from before and after.
 

@@ -26,11 +26,15 @@ EF's resolution patch and SWGB Modern's widescreen change the same parts of the 
 
 If EF sets the resolution, the launcher asks once what you want when you click Play. To switch later, click *EF settings...* on the Play tab and choose *Widescreen and zoom at 60 fps*. The frame rate always comes from EF's own 60 FPS option.
 
-**The same view in multiplayer.** EF has no rule for this. Its *Auto* setting uses the size of your monitor, so a player with a larger one sees more of the map. SWGB Modern can give everyone [the same camera](Settings.md#the-same-camera-for-all-players), and that works with both settings above.
+**The same view in multiplayer.** In EF, a player with a larger monitor sees more of the map. SWGB Modern can give everyone [the same camera](Settings.md#the-same-camera-for-all-players). This works with both settings above.
 
 ## Playing EF as it is
 
-If you want EF without our improvements, choose *Only the picture* on the Play tab. EF's text, sound, resolution and frame rate stay in charge, and SWGB Modern only draws the picture on your screen. If you had let the launcher change EF's settings, it restores them, except for Window Mode, which would close the game. The choice only applies to EF. Clone Campaigns can keep all improvements.
+If you want EF without our improvements, choose *Only the picture* on the Play tab. SWGB Modern then only draws the picture on your screen. Text, sound, resolution and frame rate all come from EF.
+
+If the launcher had changed EF's settings before, it restores them. The only exception is Window Mode, which stays off because it would close the game.
+
+This choice only applies to EF. Clone Campaigns can keep all improvements.
 
 ## Compatible settings
 
@@ -100,17 +104,23 @@ The first time you open EF or its Configurator, it shows "Preparing game files..
 
 ### Speed of network games
 
-Expanding Fronts makes its turns so short that the game needs a new step about every 11 ms. After each picture, the mod normally lets the game wait for the screen, which takes 17 ms at 60 Hz. In network games that made the turns twice as long as they should be and slowed the match down by almost a fifth, for all players. Now the game doesn't wait in a network game of Expanding Fronts.
+EF uses very short [turns](GameEngine.md#turns), from about 34 ms. Each turn has three steps, so the game has to calculate a step about every 11 ms.
 
-Expanding Fronts sends its turns through a TCP connection, where Windows repeats what gets lost. Next to it, small packets without a connection confirm what arrived. The mod doesn't change either of them.
+Normally, the mod lets the game wait for the screen after each picture. At 60 Hz, that takes 17 ms, which is too long here. In version 2.1.0 and older, this made EF's turns twice as long and slowed matches down by almost a fifth for all players. The mod now skips this wait in EF's network games.
+
+EF sends its turns over TCP, so Windows takes care of lost messages. It confirms them with small UDP packets. The mod doesn't change any of this.
 
 ### Why network games lost sync
 
-EF asks a list of its own whether a unit may attack another one. The check in the game (`0x41C530`) jumps to EF's code at `0x7B2170`, and that reads the list from `Data\ground-to-air.txt` the first time it is needed (`0x7B21B0`, flag at `0x7B1800`). Reading the file overwrites the register that holds the class of the attacking unit, so the first answer after the start of the program can be wrong.
+EF has a list that says which units may attack which others. It is in the file `Data\ground-to-air.txt`, and EF reads it when the game asks for the first time.
 
-In a single player game nobody notices. In a network game, the question is asked outside the simulation too, at different moments on each PC. In five test matches, the two PCs never loaded the list at the same game time. So the wrong answer can reach the simulation on one PC only. For example, a predator attacks a worker on one PC and ignores it on the other. From then on, the two worlds are different and the game goes out of sync.
+**The bug:** reading the file overwrites a processor register that still holds the type of the attacking unit. The first answer after the program starts can therefore be wrong.
 
-SWGB Modern keeps the register while the file is read. This only helps if all players have the mod, because a PC without it can still get the wrong answer. `tools/test/firstattack.py` checks it.
+**Why it matters in multiplayer:** the game asks this question not only in the simulation, but in other places too. So each PC asks for the first time at a different moment. If that moment is inside the simulation on only one PC, that PC gets a wrong answer and the others don't. For example, a predator attacks a worker on one PC and ignores it on the other. From then on, the two worlds are different and the match goes out of sync.
+
+**The fix:** SWGB Modern saves the register while the file is read. All players need the mod for this, because a PC without it can still get the wrong answer.
+
+For developers: the game's check is at `0x41C530`. It jumps to EF's code at `0x7B2170`, which reads the file at `0x7B21B0` and remembers that at `0x7B1800`. The test is `tools/test/firstattack.py`.
 
 ### Text rendering
 
@@ -145,4 +155,4 @@ SWGB Modern changes all three limits when `GameFPS=60`. With a walking unit, thi
 ### Features not included
 
 - Keydown object hotkeys, DirectWrite text, 640×640 maps, scenario editor unlocks and autosave, and EF's content and AI fixes. These either change game content or require deeper engine changes that could cause multiplayer sync problems.
-- EF's multiplayer turns. EF 1.5.5 goes down to about 34 ms (the original: 270 ms) and also changes the messages between the players, so everyone needs EF. SWGB Modern doesn't change that. For Clone Campaigns and the base game, it has [an option of its own](HowItWorks.md#multiplayer), `FastTurns`.
+- EF's multiplayer turns. EF also changes the messages between the players, so it only works if everyone has EF. For Clone Campaigns and the base game, SWGB Modern has [its own solution](Multiplayer.md#shorter-turns), which also works with players who don't have the mod.

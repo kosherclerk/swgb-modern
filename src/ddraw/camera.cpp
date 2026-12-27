@@ -32,6 +32,7 @@ const char kRule[] = "Same camera for all players: %dx%d (SWGB Modern)", kAnswer
 typedef int(__fastcall* SendFn)(uint8_t* net, void* edx, uint32_t from, const char* to, const char* text);
 typedef int(__fastcall* ShowFn)(uint8_t* chat, void* edx, const char* name, const char* text, uint32_t from, int, int);
 SendFn g_send = nullptr;
+bool g_ef = false;
 ShowFn g_show = nullptr;
 
 struct { int w = 0, h = 0; } g_own;
@@ -78,7 +79,9 @@ int __fastcall ShowHook(uint8_t* chat, void* edx, const char* name, const char* 
 
 int Area(int w, int h) {
     if (w < 1024 || h < 720 || w > 7680 || h > 4320) return 0;
-    return w * (h - (h < 1024 ? 200 : 250));     // the panel: 200 lines at 1024x768 and in EF at 1366x768, 250 from 1280x1024 on
+    // the panel has 250 lines, but only 200 at 1024x768, and in Expanding Fronts with its own
+    // resolution patch at every size below 1024 lines
+    return w * (h - (h < 1024 && (w < 1280 || g_ef) ? 200 : 250));
 }
 
 int Wanted() {
@@ -92,7 +95,8 @@ int Wanted() {
     return area;
 }
 
-void Apply(uintptr_t send, uintptr_t show) {
+void Apply(uintptr_t send, uintptr_t show, bool ef) {
+    g_ef = ef;
     // sub esp,118h; xor eax,eax; push ebx, and mov eax,1404h (the stack it needs)
     static const uint8_t sendIs[] = {0x81, 0xEC, 0x18, 0x01, 0, 0, 0x33, 0xC0, 0x53}, showIs[] = {0xB8, 0x04, 0x14, 0, 0};
     Wanted();

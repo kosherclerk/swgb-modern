@@ -10,9 +10,9 @@ The launcher runs directly on Linux. The game itself is a Windows program, so it
 
 If Wine is missing, click *Install and play*. The launcher installs it with the package manager of your distribution, and your system asks for your password.
 
-*Show the command* tells you what the button does. If you prefer to do it yourself, enter that command in a terminal and then click *Check again*.
+*Show the command* shows what the button does. You can also enter that command in a terminal yourself and then click *Check again*.
 
-If you have Wine already, the launcher uses it. It tries out whether your Wine can run the game, so the version doesn't matter.
+If you already have Wine, the launcher uses it. It runs a quick test to see whether your Wine can start the game, so you don't need a specific version.
 
 ## Commands
 
@@ -24,11 +24,11 @@ If you have Wine already, the launcher uses it. It tries out whether your Wine c
 | openSUSE | `sudo zypper install wine` | `sudo zypper install winetricks cabextract` |
 | Bazzite, Fedora Silverblue and Kinoite | `rpm-ostree install wine`, then restart | `rpm-ostree install winetricks`, then restart |
 
-If your user may not use `sudo`, which is common on Debian, enter `su -` first. Then enter the commands without `sudo`.
+On Debian, your user often doesn't have permission to use `sudo`. In that case, enter `su -` first, and then enter the commands without `sudo`.
 
-On other distributions, install the packages for Wine and winetricks as your distribution recommends.
+If your distribution isn't in this list, look up in its documentation how to install Wine and winetricks.
 
-**Bazzite, Silverblue and Kinoite:** packages added this way can hold up system updates. [Bazzite's documentation](https://docs.bazzite.gg/Installing_and_Managing_Software/rpm-ostree/) explains this and how to remove them again. The [Steam version](#steam-version) of the game doesn't need them.
+**Bazzite, Silverblue and Kinoite:** packages that you add this way can block system updates. [Bazzite's documentation](https://docs.bazzite.gg/Installing_and_Managing_Software/rpm-ostree/) explains why, and how to remove them again. The [Steam version](#steam-version) of the game doesn't need them.
 
 **SteamOS (Steam Deck):** the launcher can't install Wine there, because the system is read-only and loses extra packages with each update. The [Steam version](#steam-version) of the game doesn't need it.
 
@@ -36,35 +36,41 @@ On other distributions, install the packages for Wine and winetricks as your dis
 
 ### The 32-bit part
 
-The game is a 32-bit program. In many distributions, the normal 64-bit Wine can run it: Arch, Fedora 43 and newer, openSUSE Leap 16.0, Ubuntu 26.04, and Debian after version 13. openSUSE Tumbleweed brings what is needed along. You don't need anything else there.
+The game is a 32-bit program. Whether your Wine can run it depends on the distribution.
 
-Debian 12 and 13, and Ubuntu 22.04 and 24.04 build their 64-bit Wine without that part. It is in a package of its own:
+**Works with the normal Wine package:** Arch, Fedora 43 and newer, openSUSE, Ubuntu 26.04 and newer, and Debian versions after 13.
+
+**Needs an extra package:** Debian 12 and 13, Ubuntu 22.04 and 24.04. The 32-bit part is in the package `wine32`:
 
 ```
 sudo dpkg --add-architecture i386 && sudo apt update && sudo apt install wine wine32:i386
 ```
 
-The launcher finds out which one your distribution needs and shows the right command.
+The launcher finds out what your distribution needs and shows the right command.
 
 ## Multiplayer
 
-Network games need Microsoft's DirectPlay. The launcher installs it with `winetricks` from your distribution. Winetricks gets the file (about 110 MB) from an archive, because Microsoft no longer offers it, and checks that it is the original.
+Network games need Microsoft's DirectPlay. The launcher installs it with `winetricks` from your distribution. Microsoft no longer offers the file (about 110 MB), so winetricks downloads it from a web archive and checks that it is the original.
 
-On Debian, winetricks is in the part of the package sources called `contrib`, which is off by default. To turn it on, open `/etc/apt/sources.list` as administrator and write `contrib` behind `main` in each line that starts with `deb`. If that file is empty, open `/etc/apt/sources.list.d/debian.sources` and do the same in the lines that start with `Components:`. Then enter `sudo apt update`.
+Without DirectPlay, you can still play alone. You can add it later with *Set up...* on the Play tab.
 
-To install DirectPlay yourself, start the launcher once and click *PLAY*, so that it creates its Wine folder. Then enter this:
+**Debian only:** winetricks is in a section of the package sources called `contrib`, which is turned off by default. To turn it on:
+
+1. Open `/etc/apt/sources.list` as administrator. In each line that starts with `deb`, add `contrib` after `main`.
+2. If that file is empty, open `/etc/apt/sources.list.d/debian.sources` instead, and add `contrib` in the lines that start with `Components:`.
+3. Enter `sudo apt update`.
+
+**Installing DirectPlay yourself:** start the launcher and click *PLAY* once, so that it creates its Wine folder. Then enter this command:
 
 ```
 WINEPREFIX="$HOME/.local/share/SWGBModern/wine" winetricks -q directplay
 ```
 
-On Ubuntu 26.04, winetricks doesn't find a part of Wine by itself. Put `WINESERVER=/usr/lib/x86_64-linux-gnu/wine/wineserver` and a space in front of that line.
-
-Without DirectPlay, you can still play alone. You can add it later with *Set up...* on the Play tab.
+On Ubuntu 26.04, winetricks can't find one part of Wine. Add `WINESERVER=/usr/lib/x86_64-linux-gnu/wine/wineserver` and a space at the beginning of the command.
 
 ## Steam version
 
-Steam has to start this version. It brings its own Proton, so you don't need to install Wine. The launcher can't add DirectPlay there, so this page can't help you with multiplayer in the Steam version.
+This version has to be started by Steam. Steam runs it with Proton, so you don't need to install Wine. The launcher can't install DirectPlay there, so we don't know a way to play multiplayer with the Steam version on Linux.
 
 1. In Steam, right-click the game and choose Properties.
 2. Under Launch Options, enter `"/path/to/SWGBModern-linux-x64" %command%`. When you click Play in the launcher, it shows this line with the right path and copies it for you.
@@ -72,19 +78,31 @@ Steam has to start this version. It brings its own Proton, so you don't need to 
 
 ## Intro videos
 
-They need FFmpeg from your distribution. The package is called `ffmpeg` nearly everywhere.
+The intro videos need FFmpeg. Install it with your package manager. In most distributions, the package is called `ffmpeg`.
 
 ## If something doesn't work
 
 - **The game no longer starts.** Click *Reset Wine...* on the Play tab. Your saved games stay. DirectPlay has to be set up again.
 - **Problems on Wayland.** Start the launcher with `WAYLAND_DISPLAY= ./SWGBModern-linux-x64` to use X11.
-- **You want to know more.** Click *Open logs folder* on the Fixes tab. `wine.log` is about the game and `wine setup.log` about the setup.
+- **Something else is wrong.** Click **Open logs folder** on the Updates tab. `wine.log` contains the messages from the game, and `wine setup.log` those from the setup.
 
 ## What has been tested
 
-- The game with Wine 11 on one PC, on Wayland and X11, with Expanding Fronts too.
-- Network games with two copies on that PC, not between two PCs.
-- Installing Wine and DirectPlay, with the button and with the commands, and then a network connection between two small test programs. This was done in clean systems without a screen: Debian 12, 13 and testing, Ubuntu 22.04 to 26.10, Arch, Manjaro, CachyOS, Fedora 43 and 44, openSUSE Leap 16.0 and Tumbleweed, and with the commands on Silverblue 44.
-- **Not yet tested:** the game itself with a Wine older than version 11, the password window of each desktop, and distributions that are not in this list.
+**The game** was tested on one PC with Wine 11, on Wayland and X11, also with Expanding Fronts. Multiplayer was tested with two copies on that PC.
 
-[How it works](HowItWorks.md#linux) has the technical details.
+**The setup** of Wine and DirectPlay was tested on fresh systems without a screen, both with the button and with the commands. A small test program then checked that a network connection works. The systems were:
+
+- Debian 12, 13 and testing
+- Ubuntu 22.04 to 26.10
+- Arch, Manjaro and CachyOS
+- Fedora 43 and 44, and Silverblue 44 (only the commands)
+- openSUSE Leap 16.0 and Tumbleweed
+
+**Not tested yet:**
+
+- Multiplayer between two Linux PCs
+- The game with a Wine older than version 11
+- The password window of each desktop
+- Other distributions
+
+[How the mod works](HowItWorks.md#linux) has the technical details.

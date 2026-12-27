@@ -150,7 +150,9 @@ class Match:
     def join(self):
         out = list(self.both[1:])
         for _ in range(15):                                    # its list of games is filled every few seconds
-            for b in out: b.send("(s.menu(560, 236), s.menu(603, 403), n.wait('MP Setup Screen', 2))[2]"); time.sleep(.3)
+            for b in out:                                      # the first click can be lost here too: then it is still in the main menu
+                if b('n.screen()') == 'Main Menu': b('(s.menu(292, 413), time.sleep(1))')
+                b.send("(s.menu(560, 236), s.menu(603, 403), n.wait('MP Setup Screen', 2))[2]"); time.sleep(.3)
             out = [b for b, there in [(b, b.answer()) for b in out] if not there]
             if not out: break
         else: raise RuntimeError('the game was not found: ' + out[0]('n.screen()'))
@@ -292,7 +294,7 @@ def view(p):
 
 def rule(folder='Game', exe='battlegrounds_x1.exe', own=False):
     """the host wants the same camera for all: players with other screens, with and without zoom"""
-    want = 1366 * (768 - 200)
+    want = 1366 * (768 - (200 if own else 250))          # the height of the panel in Expanding Fronts and in the original
     large = {'Display__GameWidth': 1920, 'Display__GameHeight': 1080}; small = dict(FEW, Display__GameWidth=1280, Display__GameHeight=720)
     with Match(dict(ALL, Zoom__Camera='1366x768'), large, exe=(exe,) * 2, folder=folder, more=[small]) as m:
         m.room(); m.start(0); m.play(18); m.same(3)

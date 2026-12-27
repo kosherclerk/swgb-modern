@@ -171,7 +171,7 @@
             <TextBlock Classes="hint" Text="Alt+Enter switches between the two while you play."/>
 
             <TextBlock Classes="section" Text="SIZE"/>
-            <TextBlock Classes="hint" Foreground="{StaticResource Accent}" IsVisible="{Binding PictureOnly}" Text="Not used at the moment: you chose 'Only the picture' on the Play tab, so the game keeps its own size and zoom."/>
+            <TextBlock Classes="hint" Foreground="{StaticResource Accent}" IsVisible="{Binding PictureOnly}" Text="These options have no effect at the moment, because you chose 'Only the picture' on the Play tab."/>
             <StackPanel IsEnabled="{Binding UseEverything}">
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -192,7 +192,7 @@
             </Grid>
               <TextBlock Text="{Binding SizeSummary}" IsVisible="{Binding UseEverything}" TextWrapping="Wrap" Margin="0,6,0,0"/>
             </StackPanel>
-            <TextBlock Classes="hint" Text="If the game is running, a new size is used the next time you start it."/>
+            <TextBlock Classes="hint" Text="If the game is running, restart it to use a new size."/>
 
             <TextBlock Classes="section" Text="ZOOM WITH THE MOUSE WHEEL"/>
             <Grid>
@@ -204,7 +204,7 @@
               <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" MinWidth="340" AutomationProperties.Name="Zoom in" ItemsSource="{Binding ZoomInChoices}" SelectedValue="{Binding ZoomIn}" SelectedValueBinding="{Binding Value}" IsEnabled="{Binding CanZoom}"/>
               <CheckBox Grid.Row="2" Grid.Column="1" Content="Stop at the normal size when zooming past it" IsChecked="{Binding ZoomSnap}" IsEnabled="{Binding CanSnap}"/>
             </Grid>
-            <TextBlock Classes="hint" Text="Ctrl+Plus and Ctrl+Minus zoom too, and Ctrl+Backspace goes back to the normal size. Zooming out uses more CPU. The original 4:3 picture can't be zoomed."/>
+            <TextBlock Classes="hint" Text="You can also zoom with Ctrl+Plus and Ctrl+Minus. Ctrl+Backspace returns to the normal size. Zooming out uses more CPU. Zoom needs widescreen."/>
 
             <TextBlock Classes="section" Text="FAIR VIEW IN MULTIPLAYER"/>
             <Grid>
@@ -220,7 +220,7 @@
             <CheckBox Content="Open the game menu when you Alt+Tab (pauses single-player games)" IsChecked="{Binding PauseOnFocusLoss}"/>
 
             <TextBlock Classes="section" Text="ADVANCED"/>
-            <TextBlock Classes="hint" Margin="0,0,0,4" Text="You can leave all of this as it is. If the game crashes or its picture is wrong, try another renderer. It is used the next time you start the game."/>
+            <TextBlock Classes="hint" Margin="0,0,0,4" Text="You normally don't need to change anything here. If the game crashes or the picture is wrong, try another renderer and restart the game."/>
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
               <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
@@ -237,7 +237,7 @@
                 <TextBlock Classes="hint" VerticalAlignment="Center" Margin="12,0,0,0" Text="0 = as fast as your monitor"/>
               </StackPanel>
             </Grid>
-            <TextBlock Classes="hint" Text="The filter decides how the game's pixels are enlarged. Automatic keeps them sharp and equally large. Bilinear is soft, Bicubic and Lanczos are smooth but crisper."/>
+            <TextBlock Classes="hint" Text="The filter controls how the picture is enlarged. Automatic keeps it sharp and even. Bilinear is soft. Bicubic and Lanczos are smooth, but crisper than Bilinear."/>
           </StackPanel>
         </ScrollViewer>
       </TabItem>

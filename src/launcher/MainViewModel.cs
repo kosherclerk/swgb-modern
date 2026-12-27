@@ -244,7 +244,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool CanUninstall => ModIdle && IsInstalled;
     public string InstallStateText { get; set => Set(ref field, value); } = "";
     public string Version => "v" + Installer.Version;
-    public string DirectPlayText => ShowMultiplayerNeeds ? T("Wine's own version. Single player works, but multiplayer needs Microsoft's.")
+    public string DirectPlayText => ShowMultiplayerNeeds ? T("Wine's own version is installed. Single player works, but multiplayer needs Microsoft's version.")
         : SystemInfo.DirectPlayInstalled() ? T("Installed") : T("Not installed (the game may not start without it)");
     /// <summary>On Linux without Microsoft's DirectPlay.</summary>
     public bool ShowMultiplayerNeeds => !OperatingSystem.IsWindows() && LinuxSetup.NeedsDirectPlay;
@@ -355,13 +355,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
             var (w, h) = EffectiveResolution();
             int start = StartZoom(), far = Math.Min(start, int.Parse(ZoomOut));
             string Seen(double percent) => $"{(int)Math.Round(w * 100 / percent)}x{(int)Math.Round(h * 100 / percent)}";
-            var s = start < 100 ? F($"The interface is as large as on a {$"{w}x{h}"} screen. The units are smaller, so you see as much of the map as on a {Seen(Math.Max(40, 10000 / Enlarged))} screen.")
-                                : F($"Everything is as large as on a {$"{w}x{h}"} screen, and you see as much of the map as there.");
+            var s = start < 100 ? F($"The interface has the same size as on a {$"{w}x{h}"} screen. The units are smaller, so you see as much of the map as on a {Seen(Math.Max(40, 10000 / Enlarged))} screen.")
+                                : F($"Everything has the same size as on a {$"{w}x{h}"} screen, and you see the same amount of the map.");
             if (start < 100 && !HdText) s += " " + T("Turn on HD text on the Components tab to keep messages easy to read.");
-            if (start < 100 && ZoomOut != "100" && far == start) s += " " + T("You can't zoom out further than that, because the units are already smaller than your choice under Zoom out.");
-            if (far < start) s += " " + F($"Zoomed out all the way, it is as much as on a {Seen(far)} screen.");
+            if (start < 100 && ZoomOut != "100" && far == start) s += " " + T("You can't zoom out any further, because the units are already smaller than the limit under 'Zoom out'.");
+            if (far < start) s += " " + F($"If you zoom out all the way, you see as much as on a {Seen(far)} screen.");
             var (mw, mh, _) = SystemInfo.PrimaryMonitor();
-            if (Filter == "nearest" && ScaleMode != "integer" && Mode != "windowed" && (mw % w != 0 || mh % h != 0)) s += " " + T("Pixels look uneven at this size with the Nearest filter. The Automatic filter avoids that.");
+            if (Filter == "nearest" && ScaleMode != "integer" && Mode != "windowed" && (mw % w != 0 || mh % h != 0)) s += " " + T("With the Nearest filter, some pixels look larger than others at this size. The Automatic filter avoids that.");
             return s;
         }
     }

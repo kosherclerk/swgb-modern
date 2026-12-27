@@ -1,133 +1,213 @@
-# How it works
+# How the mod works
 
 SWGB Modern consists of two DLLs and a launcher. The game loads the DLLs from its own folder in place of the Windows versions:
 
-- `ddraw.dll` handles graphics, input and the engine patches.
+- `ddraw.dll` handles graphics and input, and patches the engine.
 - `dsound.dll` handles sound.
 
-## Rendering
+All engine patches are applied **in memory**. The game's files stay as they are. Before the mod patches anything, it compares the original bytes, and it only patches programs that it knows: the base game, Clone Campaigns 1.1 and [Expanding Fronts](ExpandingFronts.md).
 
-The game draws 8-bit frames with the CPU. The mod uploads them to the graphics card, converts them to full color and scales them to your screen. See [Rendering](Rendering.md) for the full picture.
+This page explains each feature. Some topics have a page of their own:
 
-The mod also hooks the window and mouse functions, so the game always thinks it is running at its own resolution.
+- [How the original game works](GameEngine.md): what we found out about the engine
+- [Rendering](Rendering.md): how a frame gets from the game to your screen
+- [Multiplayer](Multiplayer.md): faster orders, lost messages, the same camera for all, and out-of-sync games
+- [Color pipeline](ColorPipeline.md): image formats, palettes and drawing functions
 
-## Engine patches
+**On this page:** [Picture size](#picture-size) · [Smooth motion](#smooth-motion) · [Zoom](#zoom) · [HD text](#hd-text) · [Smooth fog](#smooth-fog) · [Sound and videos](#sound-and-videos) · [Shorter waiting times](#shorter-waiting-times) · [Saved games](#saved-games) · [Mouse and keyboard](#mouse-and-keyboard) · [Launcher](#launcher) · [Linux](#linux) · [Game versions](#game-versions) · [Safety](#safety)
 
-All patches are applied **in memory**. The mod checks the original bytes first and only patches executables it recognizes: Clone Campaigns 1.1, the base game and [Expanding Fronts](ExpandingFronts.md).
+## Picture size
 
-**Widescreen.** The mod hooks the engine's resource loader to rewrite the interface layout and create wider panel art on the fly. Nothing is written to the game's data files. To widen the panel, it looks for the plainest vertical path through the info panel and stretches the art there, so that no decoration gets cut or repeated. The path is found with dynamic programming over color differences. The panel's picture is chosen by civilization at every size. Above 1600x1200 the engine would look for a different set of pictures, which the original games don't have.
+### Widescreen
 
-**Smooth scrolling.** The original engine only moves the camera in steps of at least half a tile. The mod instead moves it by the same whole number of pixels every frame. The camera position is aligned to 2 pixels, which matches the fog's checkerboard pattern, or to 1 pixel with smooth fog. The original uses 8. Slopes also no longer shift the view while scrolling.
+Settings: `Widescreen`, `GameWidth`, `GameHeight`
 
-**Keyboard fix.** The engine treats any undefined bit in a key's state as "pressed", which could make the map scroll by itself. `GetKeyboardState` now returns only the two defined bits.
+The engine has an interface layout and panel images for [three sizes](GameEngine.md#screens) only. The mod adds yours:
 
-**Smooth fog.** The mod wraps the engine's sprite blitter. Instead of covering fogged sprites and terrain with a black checkerboard, it draws them in full and then darkens them using a palette lookup table.
+1. It replaces 1280×1024 with your resolution in all places where the engine uses that size.
+2. When the engine loads its table with the interface layout, the mod returns a changed copy. The unit buttons stay on the left, the minimap moves to the right, and the info panel between them gets wider.
+3. When the engine loads the image of the command panel, the mod returns a wider version of it.
+4. The engine would choose a smaller panel image if the screen has fewer than 1024 lines, and one that doesn't exist from 1600×1200 on. The mod makes it use the 1280-pixel image at every widescreen size.
 
-**Autosave.** The engine contains an unused autosave. The mod turns it on for single-player games, keeps a fixed number of files, and counts only the time you actually play. Recorded games aren't saved while you watch them.
+To make the panel image wider without cutting through its decorations, the mod looks for the plainest path from top to bottom and repeats the pixels along it. It finds the path with dynamic programming, by comparing the colors of neighboring pixels.
 
-**Saved game backups.** Before the game overwrites a file in `SaveGame`, the mod copies the old one to `SWGBModern\save backups`. Autosaves and recorded games are left out.
+The technology tree gets similar treatment. Its rows and artwork are stretched to the height of your screen.
 
-**Zoom keys.** They move the zoom in the same steps as the wheel and only while you play, not in menus or while you type a message.
+Nothing is written to the game's data files.
 
-**Frame rate.** The original redraws the battlefield 10 times and moves the units at most 20 times per second. The mod does both once for every picture shown, so each picture has something new at 60, 75 or 144 Hz. Above 100 pictures per second, the units move for every second one.
+### Size of the game
 
-**Full screens with zoom on.** To zoom out, the game has to draw a picture larger than your screen. Save Game and the scenario editor would fill all of it, with tiny text or with buttons outside the part you see. The mod gives them the size of your screen instead (`0x4b7970` in Clone Campaigns sets the size of every screen) and shows only that corner of the picture.
+In the launcher: *Size of the game* on the Display tab
 
-## Multiplayer
+This works like the display scale in Windows. At 100%, one pixel of the game is one pixel on your screen. That shows the most of the map, but everything is small on a 4K monitor. At 200%, everything is twice as large and you see a quarter as much of the map.
 
-In a multiplayer game, every PC runs the same simulation, so the mod must not change it. The faster update rate set by `GameFPS` only applies in single player. In network games, the engine's communication layer controls each step, and the 50 ms limit that the mod changes is never reached (`0x61e906` in Clone Campaigns).
+The launcher divides your monitor's resolution by the percentage to get the game's resolution. It recommends the size whose height is closest to 1024 lines, the largest size of the original game. The panel then takes up about the same part of the screen as it did in 2001.
 
-The PCs only send each other orders. To notice differences, the engine regularly compares sums over the world of each player and ends the game when they don't match. The mod reads those sums and writes the result to its log, but never changes them. Autosave stays off in network games.
+### Units on the map
 
-**Delay.** A multiplayer game runs in turns, and an order is carried out two turns later. The PC of the player who created the game (the host) decides how long a turn is and tells the others. In the original, a turn is never shorter than 270 ms, however good the connection is. Each match even starts with turns of 900 ms, for about 16 seconds.
+In the launcher: *Units on the map* on the Display tab
 
-The `FastTurns` option changes that, and it is on by default. The host measures how long the messages of the others take and makes the turns just long enough (`0x447fc0` in Clone Campaigns):
+On a 4K monitor you may want large buttons and text, but still see a lot of the map. *Smaller, to see more of the map* does that. The game draws a battlefield that is larger than your screen, and the mod shows it zoomed out so that each game pixel gets one screen pixel. The panel is drawn separately and keeps its larger size.
 
-| | One turn |
-|---|---|
-| Original | 270 ms or more |
-| `FastTurns`, some players without the mod | 54 ms on a good connection |
-| `FastTurns`, everyone has the mod | 27 ms on a good connection |
+### Automatic filter
 
-The game speed stays the same. That takes extra work, because every turn in the original has one step more than its length says. In a long turn nobody notices, but with short turns the game would run up to 60% too fast. The host therefore holds it at the original pace.
+Setting: `Filter=auto`
 
-With short turns, the game also doesn't wait for the screen after each picture. Otherwise it would notice messages up to 17 ms late at 60 Hz, on every PC, and the turns would have to allow for that.
+The best way to enlarge the picture depends on the factor. At exactly 2x or 3x, every game pixel becomes a square of the same size, and the Nearest filter is perfect. At 1.5x, Nearest would make some pixels larger than others. The Sharp filter hides that by blending the edges. The automatic filter looks at the current factor in every frame and picks one of the two, so it also changes while you zoom.
 
-**Lost messages.** When a message gets lost, the original sends it again after the usual time plus half a second (`0x438dd0`), and until then everyone waits. The mod measures how long the other PCs take to confirm a message. When a confirmation is late compared with that, it sends the message again right away. If a player is far away, it doesn't even wait for that and sends an unconfirmed message again after 30 ms, or up to three times within 75 ms on a connection that has just lost something. A PC without the mod can't do this, so the mod asks it for a message that is late. None of this confuses the original: the messages are numbered, and it ignores the ones it already has (`0x435359`). It works with and without `FastTurns`. Expanding Fronts has its own solution, and the mod leaves that alone.
+## Smooth motion
 
-**Less traffic.** The original confirms every message with a packet of its own (`0x438c10`), so with short turns half of all packets are confirmations. When both players have the mod, that isn't needed: each PC sends a message every turn anyway, and 7 of its 24 bytes are never used. The mod puts the confirmation there. One confirmation covers all earlier messages too, so a lost one doesn't matter. The mod also sends fewer copies then, because the other PC asks for a message that is missing. On a local network, this halves the number of packets, and on a connection that loses messages it saves more than half. Players without the mod, or with version 2.1.0 or older, still get separate confirmations.
+### 60 fps
 
-**Switching away.** In the original, the game of a player who switches to another program only gets a few steps per second, and everyone else may have to wait for it. The mod keeps a multiplayer game running at full speed in the background (`0x425e93`).
+Setting: `GameFPS`
 
-**The same camera for all.** With [`Camera`](Settings.md#the-same-camera-for-all-players), the mod of the player who created the game sends a chat message with the size (`0x438140` in Clone Campaigns), and the other mods recognize it. They answer that player with a message that the mod hides from the chat. Chat works in every version of the game, isn't part of the simulation, and shows players without the mod what was agreed on. The mod then sets the zoom so that the battlefield shows as many of the game's pixels as on a screen of that size.
+[Three limits](GameEngine.md#frame-rate) keep the original at 10 to 20 pictures per second. The mod raises all three to match your monitor. Units move by the time that has passed, so the game speed stays the same.
 
-**Gungans.** The original game has a fault that can put a match with Gungans out of sync from the first second. While each PC creates the random map, it places the ground under its own player's buildings too early. For Gungans, that ground is shallow water. One PC can then put a fish next to the command center where the others can't, and the maps are different. The mod places that ground only when the map is finished (`0x557c10` and `0x5c9df0` in Clone Campaigns). The result is the same map that the other PCs create, so it works even if they don't have the mod. A Gungan player without the mod can still cause the fault.
+At 60, 75 or 144 Hz, every picture shows something new. Above 100 pictures per second, units only move in every second picture, because moving them more often costs time and makes no visible difference.
 
-**Expanding Fronts.** It has a fault of its own that can put a match out of sync. See [Why network games lost sync](ExpandingFronts.md#why-network-games-lost-sync).
+### Scrolling
 
-The launcher's *Multiplayer check* turns the program and the data files that affect the simulation into a short code. Two players can compare their codes to see which files are different. Nothing is sent over the network.
+Setting: `SmoothScroll`
+
+The original camera jumps by half a tile at a time. The mod moves it by the same whole number of pixels in every frame. If the distance depended on the exact time between two frames, the picture would shake, because that time changes by a millisecond now and then.
+
+The position is a multiple of 2 pixels, so that the fog's checkerboard still fits together. With smooth fog, there is no pattern, and steps of 1 pixel are possible.
+
+The mod also fixes the vertical jumps on slopes.
+
+## Zoom
+
+Setting: section `[Zoom]`
+
+The engine has no zoom. The mod lets the game draw a picture that is large enough for the furthest zoom-out, and then shows a part of it. The battlefield and the panel are drawn separately, so the panel keeps its size.
+
+**Saving time.** Drawing the large picture takes longer. While the zoom is changing, the game draws all of it. About 1.5 seconds after it stops, the mod makes the game's map view as small as the part you can see.
+
+**Menus.** The game draws its menus and dialogs into the battlefield. While one is open, the zoom goes to 100%, and it returns when you close it.
+
+**Full-screen pages.** Save Game and the scenario editor would fill the entire large picture, with tiny text or with buttons outside of the visible part. The mod gives these pages the size of your screen instead (`0x4B7970`) and shows only that part of the picture.
+
+**Expanding Fronts.** If its own resolution patch is on, the mod can't make the picture larger. You can then zoom in, but not out.
 
 ## HD text
 
-The mod hooks the Windows functions that the game uses to draw text (`TextOutA`, `DrawTextA` and `DrawTextExA`). The game still draws its text as usual, but the mod records:
+Setting: `HDText`
 
-- which pixels the text changed and what was underneath
-- the text itself, along with its position, spacing, font and color (from hooks on `ExtTextOutW` and `ExtTextOutA`)
+The game draws its text at its own low resolution. The mod replaces it with the same text at the resolution of your screen:
 
-Before showing the frame, the mod restores the background and draws the same text at your screen's resolution on an overlay.
+1. The mod hooks the Windows functions that draw text. The game still draws as usual.
+2. For each text, the mod records which pixels changed, what was there before, and the text itself with its position, font and color.
+3. Before the frame is shown, the mod puts the old pixels back, so the game's text disappears.
+4. It draws the same text in high resolution on a transparent layer above the picture.
 
-The hard part is knowing when something covers the text, such as the cursor, the fog or a menu. The mod handles this with one rule: it only replaces a piece of text while the game's frame still contains exactly the pixels that were drawn there. Everything else is shown as the game drew it.
+**When something covers the text.** The cursor, a menu or the fog can cover a text. The mod has one simple rule: it replaces a text only while the game's picture still contains exactly the pixels that were drawn for it. If something else is there, the mod shows what the game drew.
 
-Scores, chat and messages are first drawn to small off-screen surfaces and then copied to the screen. The mod tracks those copies too. The same overlay keeps interface text and the tooltip box at their normal size when you zoom the battlefield.
+**Copied text.** The game draws scores, chat and messages into small images first and then copies them to the screen. The mod follows these copies.
 
-## Audio
+The same layer keeps text at its normal size when you zoom.
 
-`dsound.dll` implements DirectSound buffers on top of a WASAPI mixer.
+## Smooth fog
+
+Settings: `SmoothFog`, `FogBrightness`
+
+The original covers areas that you have explored but can't see at the moment with a black checkerboard. The mod wraps the engine's function that draws images (`0x651BC0`). For an image in the fog, it draws all pixels and then replaces each color with a darker one from the palette. The table for this is calculated once per palette.
+
+The result is still an ordinary 8-bit picture. That's why scrolling, zoom and all renderers work with it without changes. [Color pipeline](ColorPipeline.md#smooth-fog) has more details.
+
+## Sound and videos
+
+**Sound engine.** Setting: section `[Audio]`. `dsound.dll` replaces DirectSound. It converts all sounds to the sample rate of your audio device in high quality, mixes them and sends them to Windows through WASAPI. If many sounds play at once, a limiter prevents distortion. The sound follows your default device when you change it.
+
+**Volume.** Setting: `IsolateVolume`. The game's sliders control the Windows mixer. The mod gives the game a mixer of its own, so the sliders change only the game.
+
+**Intro videos.** Setting: `PlayIntro`. They use an old codec (Indeo 5) that Windows may not have. The launcher can convert them with FFmpeg. The mod plays them inside the game window.
+
+## Shorter waiting times
+
+| Setting | What the original does | What the mod does |
+|---|---|---|
+| `IdleCPU` | Uses 100% of a CPU core while it waits | Puts the game to sleep until there is something to do |
+| `FastBattleStart` | Plays a tune for 6–9 seconds before a battle starts | Starts the battle right away |
+| `FastNetworkCheck` | Freezes for 2–3 seconds when you return to the menu, because it tests all network types | Skips the slow test. Real connections are not affected. |
+| always on | Measures the processor's speed for 5 seconds at the first start | Uses the speed that Windows reports |
+| always on | Fades the colors of a screen that is already empty | Skips the fade |
+
+## Saved games
+
+**Autosave.** Settings: `AutoSaveMinutes`, `AutoSaveFiles`. The engine has an [unused autosave](GameEngine.md#saved-games-and-hotkeys). The mod turns it on for single-player games and decides when it runs. It counts only the time you actually play, replaces the oldest file, and doesn't run while you watch a recorded game.
+
+**Backups.** Setting: `SaveBackups`. Before the game overwrites a saved game, the mod copies the old one to `SWGBModern\save backups`. You can restore it with *Restore a saved game...* on the Fixes tab. Autosaves and recorded games are not backed up.
+
+## Mouse and keyboard
+
+**Mouse position.** The game thinks that it runs at its own resolution at the top left of the screen. The mod hooks the Windows functions for the window and the mouse and converts all coordinates.
+
+**Mouse lock.** Setting: `LockCursor`. During a battle, the mouse stays inside the picture, so you can scroll at the edge when you have several monitors. It is free in menus, when the game is paused and in other programs.
+
+**Keys.** The mod returns only the [two defined bits](GameEngine.md#text-and-input) of each key's state. This stops the map from scrolling by itself.
+
+**Text boxes.** The fields for names and chat are Windows text boxes. The mod moves them to the right place and makes their font fit the enlarged picture.
 
 ## Launcher
 
-The launcher is a self-contained .NET 11 app with both DLLs built in. Its window is made with [Avalonia](https://avaloniaui.net/), so the same code runs on Windows and Linux.
+The launcher is a .NET 11 program that contains both DLLs and doesn't need an installation. Its window is made with [Avalonia](https://avaloniaui.net/), so the same code runs on Windows and Linux.
 
-The Hotkeys window changes the same files as the game's own Options > Hotkeys screen: `player1.hki`, or `player1.hk2` for Expanding Fronts, with one file per player. The names come from the game's language files.
+- **Installing.** When you click Play, it copies the DLLs and the settings to the game folder if they are missing or old.
+- **Mods.** Each mod gets a full copy of the game. See [Mods](../README.md#mods).
+- **Hotkeys.** The Hotkeys window changes the same [file](GameEngine.md#saved-games-and-hotkeys) as the game's own Options > Hotkeys screen. The names of the commands come from the game's language files.
+- **Multiplayer check.** It calculates a checksum of the program and of all data files that affect the rules. Nothing is sent over the network.
+- **4 GB option.** A 32-bit program can normally use 2 GB of memory. The launcher makes a copy of the program with a flag that raises the limit to 4 GB, and starts the copy.
 
-### Linux
+## Linux
 
-On Linux, the launcher and the game use Wayland, or X11 if there is no Wayland. To use X11 on a Wayland desktop, start the launcher with `WAYLAND_DISPLAY= ./SWGBModern-linux-x64`. The launcher starts the game with Wine. [The game on Linux](Linux.md) explains how to set it up. This section is about what happens inside.
+The launcher runs directly on Linux and starts the game with Wine. [The game on Linux](Linux.md) explains the setup. This is what happens in the background:
 
-- **Which Wine.** The launcher uses the `wine` of your system, or the one named in `WINE`. It doesn't ask for a certain version. Instead, it starts a small 32-bit program once to see whether that Wine can run the game.
-- **Where it comes from.** Only from the package manager of your distribution. The launcher contains no Wine and downloads none. When you click *Install and play*, it installs the packages through `pkexec`. *Show the command* shows the same as a line for a terminal. The system asks for your password and the launcher never sees it.
-- **The 32-bit part.** The game is a 32-bit program. In many distributions, the normal 64-bit Wine can run those by itself. Others build it without that part and have a package of its own for it. On Debian and Ubuntu, the launcher looks at what the package `wine64` recommends to find out.
-- **DirectPlay.** This game can't create a network game with Wine's own DirectPlay. The launcher runs `winetricks directplay` in the game's Wine folder, which installs Microsoft's.
-- The game uses Wayland with Wine 11 or newer, if Wine includes its Wayland driver. Otherwise it uses X11. If the game closes before its window opens, the launcher tries again on X11.
-- On Wayland, the desktop decides which monitor the game opens on. If you choose a monitor other than the primary one, the game uses X11.
-- The game gets a Wine folder of its own, `~/.local/share/SWGBModern/wine`. Your other Wine folders are not touched. Set `WINEPREFIX` to use another folder.
-- Wine has its own `ddraw` and `dsound`. The launcher makes sure that the ones in the game folder are used.
-- The base game looks in the registry for its CD, and asks for one if there is no entry. GOG's installer makes that entry. If it is missing, the mod adds it to the Wine folder, so a copied game folder works too.
-- Names and chat are typed into a Windows control on top of the game. On Wayland the game's picture covers it, so the mod draws the line into the picture.
-- What Wine prints is saved in `wine.log`, next to the other logs.
-- With an X11 window on a Wayland desktop and a monitor faster than 62 Hz, the mod uses its frame rate limiter instead of VSync. VSync would hold the game at about 60 fps there.
+**Wine**
+
+- The launcher uses the `wine` command of your system, or the one that the variable `WINE` points to.
+- It doesn't check the version. Instead, it runs a small 32-bit program once to see whether this Wine can run the game.
+- If Wine is missing, the launcher installs it with the package manager of your distribution, through `pkexec`. Your system asks for the password, and the launcher never sees it. The launcher doesn't contain Wine and doesn't download it from anywhere else.
+- Some distributions build Wine without support for 32-bit programs and offer it as a separate package. On Debian and Ubuntu, the launcher finds out by looking at the packages that `wine64` recommends.
+- The game has its own Wine folder, `~/.local/share/SWGBModern/wine`. Your other Wine folders are not touched. Set `WINEPREFIX` to use a different one.
+- Wine has its own `ddraw` and `dsound`. The launcher tells Wine to use the ones in the game folder.
+- Messages from Wine are saved in `wine.log`, next to the other logs.
+
+**Wayland and X11**
+
+- The launcher uses Wayland if it is available, and X11 otherwise. To use X11 on a Wayland desktop, start it with `WAYLAND_DISPLAY= ./SWGBModern-linux-x64`.
+- The game uses Wayland with Wine 11 or newer, if that Wine has a Wayland driver. If the game closes before its window opens, the launcher tries again with X11.
+- On Wayland, the desktop decides on which monitor the game opens. If you choose a monitor other than the primary one, the game uses X11.
+- If the game runs on X11 on a Wayland desktop with a monitor faster than 62 Hz, the mod uses its own frame rate limiter. VSync would limit the game to about 60 fps there.
+- On Wayland, the mod's picture covers the game's text boxes for names and chat. The mod draws the typed text into the picture instead.
+
+**Multiplayer and the CD check**
+
+- Wine's own DirectPlay can't create a match in this game. The launcher runs `winetricks directplay`, which installs Microsoft's version.
+- The base game looks for its CD in the registry. GOG's installer creates that entry. If it is missing, for example because you copied the game folder, the mod adds it to the Wine folder.
 
 ## Game versions
 
-The GOG and Steam versions have the same data and the same game code. The mod treats them the same, apart from this:
+The GOG and Steam versions have the same data and the same game code. They differ in how they start:
 
 | Version | What is different | What the launcher does |
 |---|---|---|
 | GOG, current | Nothing | Starts the game's own program |
-| GOG, from around 2014 | Its `win32.dll`, which plays the music, can stop Windows 10 and 11 while they load Clone Campaigns | Adds a corrected file, `swgbm.dll`, and starts a copy of the program that loads it |
-| Steam | The programs are encrypted until they start, and need Steam. Steam's setup makes Windows ask for administrator rights for them. | Starts Steam if needed, then an exact copy of the program with another name. The mod applies its changes once the program has unlocked itself. |
+| GOG, from around 2014 | The file `win32.dll` plays the music. On Windows 10 and 11, it can stop Clone Campaigns from starting. | Adds a corrected file, `swgbm.dll`, and starts a copy of the program that loads it |
+| Steam | The programs are encrypted and need Steam. Steam's setup makes Windows ask for administrator rights. | Starts Steam if needed, and then an exact copy of the program with a different name. The mod waits until the program has decrypted itself. |
 
-- The copies are named `*.swgbm.exe`, or `*.4gb.exe` with the 4 GB option. *Uninstall* removes them.
-- The 4 GB option has no effect on the Steam version, because its copy protection doesn't accept a changed program. You don't lose much: with every enhancement on at 4K, a mission used about 1.3 of the 2 GB that the game has without it. If you own both versions, choose the GOG one to use this option. It works with Expanding Fronts in any case, which brings its own program.
-- Start the game from the launcher rather than from Steam. It runs without administrator rights that way. If you want Steam's Play button to open the launcher, enter `"C:\path\to\SWGBModern.exe" %command%` under *Properties > General > Launch options*. The launcher then selects the Steam version.
-- If *Run as administrator* is set for the game's own program, the launcher starts a copy without it. The game doesn't need these rights.
-- GOG's old version can also start from GOG Galaxy or a shortcut. The launcher adds `battlegrounds_x1.exe.manifest` and the folder `SWGBModern.Music` for this, and Windows then loads the corrected file. If you had tried to start the game before, restart Windows once.
+**Start the game from the launcher, not from Steam or GOG Galaxy.** The copies above are only used that way.
+
+- The copies are called `*.swgbm.exe`, or `*.4gb.exe` with the 4 GB option. *Uninstall...* removes them.
+- **Steam's Play button** can open the launcher. In Steam, enter `"C:\path\to\SWGBModern.exe" %command%` under *Properties > General > Launch options*. The launcher then selects the Steam version.
+- **Administrator rights** are not needed. If *Run as administrator* is set for the game's program, the launcher starts a copy without it.
+- **GOG's old version** also works from GOG Galaxy or a shortcut after the launcher has set it up. For this, it adds `battlegrounds_x1.exe.manifest` and the folder `SWGBModern.Music`, which make Windows load the corrected file. If you had tried to start the game before, restart Windows once.
+- **The 4 GB option doesn't work with the Steam version**, because its copy protection doesn't accept a changed program. In our test at 4K with all enhancements, a mission used about 1.3 of the 2 GB that are available without the option, so you don't lose much. It does work with Expanding Fronts, which has its own program.
 
 ## Safety
 
-- **Game files.** The mod only adds files and never changes the game's own. If another `ddraw.dll` or `dsound.dll` is there, it makes a backup and *Uninstall* restores it.
-- **Power loss.** Settings and DLLs are written to a temporary file first and then swapped in, so an interruption can't leave you with a half-written file.
-- **Updates.** The launcher only downloads updates from this project's GitHub releases over HTTPS and checks their SHA-256 hash. If a new launcher fails to start, the old one is restored.
-- **Renderers.** A renderer that keeps crashing or failing is disabled temporarily. See [Rendering](Rendering.md#when-a-renderer-fails).
+- **Game files.** The mod only adds files. If there is already another `ddraw.dll` or `dsound.dll`, the launcher makes a backup, and *Uninstall...* restores it.
+- **Power loss.** Settings and DLLs are written to a temporary file first and then swapped in. An interruption can't leave a half-written file.
+- **Updates.** The launcher downloads updates only from this project's GitHub releases, over HTTPS, and checks their SHA-256 hash. If a new launcher doesn't start, the old one is restored.
+- **Renderers.** If a renderer keeps crashing or failing, the mod stops using it for a while. See [Rendering](Rendering.md#when-a-renderer-fails).
 - **Crash dumps.** If the game crashes or runs out of memory, the mod saves a dump to `SWGBModern\logs\crash dumps`. It keeps the 10 newest and never uploads them.
-- **Testing.** Both DLLs are fuzz tested with AddressSanitizer and UndefinedBehaviorSanitizer, using random API calls in all six renderers. See [Building and testing](Development.md#testing).
+- **Testing.** Both DLLs are tested with random calls in all six renderers, with tools that find memory errors (AddressSanitizer and UndefinedBehaviorSanitizer). See [Building and testing](Development.md#testing).

@@ -17,7 +17,9 @@ flowchart TD
 
 The game loads `ddraw.dll` from its own folder, so placing the mod's version there is enough to replace DirectDraw. It implements the parts of the DirectDraw 1 API that the game uses.
 
-Surfaces are ordinary system memory, which the game and Windows' text functions can write to directly. The mod never changes your monitor's resolution. The game believes it got the mode it asked for, and the mod translates mouse coordinates between the two.
+DirectDraw calls an image in memory a *surface*. In the mod, surfaces are ordinary system memory, so the game and Windows' text functions can write to them directly.
+
+The mod never changes your monitor's resolution. It only tells the game that it did, and converts the mouse position between the two resolutions.
 
 This avoids two classic problems of 8-bit games: wrong colors and crashes after Alt+Tab.
 
@@ -46,13 +48,11 @@ The order matters. Filters blend neighboring pixels, and blending palette indice
 
 All GPU renderers share the same code for Bicubic and Lanczos, found in [`upscale.inc`](../src/ddraw/shaders/upscale.inc).
 
-When you zoom, the battlefield and the command panel are drawn separately so that the panel stays the same size. The game draws its menus and windows as part of the battlefield, so the view goes to 100% while one is open.
-
-With zoom on, the game renders a picture large enough for the furthest zoom-out. While the zoom is moving, the game draws all of it. About 1.5 seconds after the zoom stops, the mod shrinks the game's map view to the part you can see. The game then stops drawing the hidden border, and the mod stops copying it.
+When you zoom, the battlefield and the command panel are drawn separately, so that the panel keeps its size. [Zoom](HowItWorks.md#zoom) explains the rest.
 
 ## HD text
 
-HD text is drawn on a transparent overlay at your screen's full resolution, so it stays sharp no matter what resolution the game runs at. [How it works](HowItWorks.md#hd-text) explains how the mod finds the text and handles things that cover it. Intro videos use the same overlay.
+HD text is drawn on a transparent overlay at your screen's full resolution, so it stays sharp no matter what resolution the game runs at. [How the mod works](HowItWorks.md#hd-text) explains how the mod finds the text, and what happens when something covers it. Intro videos use the same overlay.
 
 ## Frame timing
 
@@ -86,5 +86,6 @@ The software renderer is never disabled, so there is always a fallback.
 
 ## See also
 
-- [Color pipeline](ColorPipeline.md): how the engine draws its frames, including addresses
+- [How the original game works](GameEngine.md#drawing): when the engine redraws the screen
+- [Color pipeline](ColorPipeline.md): image formats, palettes and drawing functions, with addresses
 - [Comparison](Comparison.md): how other wrappers approach the same problem

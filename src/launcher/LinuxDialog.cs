@@ -14,7 +14,7 @@ public partial class MainWindow
 
     private async void LinuxReset_Click(object? sender, RoutedEventArgs e)
     {
-        if (await Ask(T("This makes a new Wine folder for the game. Use it if the game no longer starts.\n\nYour saved games stay. The settings of Expanding Fronts and Microsoft's DirectPlay have to be set up again. The old folder is kept until the next reset.\n\nContinue?"), Buttons.YesNo) != Answer.Yes) return;
+        if (await Ask(T("This creates a new Wine folder for the game. Use it if the game no longer starts.\n\nYour saved games are kept. You will have to set up DirectPlay and the settings of Expanding Fronts again. The old folder is kept until the next reset.\n\nContinue?"), Buttons.YesNo) != Answer.Yes) return;
         if (_vm.SelectedGame is { } game && !await NotRunning(game)) return;
         _vm.Status = T("Setting up Wine for the game. This is only needed once...");
         try { await Task.Run(LinuxSetup.Reset); _vm.Prefs.LinuxAsked = false; _vm.Status = T("Wine is ready."); }
@@ -68,7 +68,7 @@ public sealed class LinuxDialog : LauncherDialog
 
         var body = new StackPanel();
         body.Children.Add(Line(T("Multiplayer: Microsoft's DirectPlay")));
-        body.Children.Add(Line(T("The program winetricks from your Linux gets it from an archive of Microsoft's files (about 110 MB). Without it, only single player works."), "Muted"));
+        body.Children.Add(Line(T("The tool winetricks from your Linux distribution downloads it from an archive of Microsoft's files (about 110 MB). Without it, only single player works."), "Muted"));
         _play = new CheckBox { Content = body, IsChecked = true, Margin = new Thickness(0, 14, 0, 0) };
         _play.IsCheckedChanged += (_, _) => Refill();
         p.Children.Add(_play);
@@ -99,15 +99,15 @@ public sealed class LinuxDialog : LauncherDialog
     private void Refill()
     {
         _title.Text = _now.NoWine ? T("The game needs Wine on Linux, and it isn't installed.")
-            : _now.WineFails ? T("Your Wine can't run 32-bit programs, and this game is one.")
-            : _now.NoDirectPlay ? F($"The game runs with {_now.Uses}. Only multiplayer needs one more part.")
+            : _now.WineFails ? T("The game is a 32-bit program, and your Wine can't run those yet.")
+            : _now.NoDirectPlay ? F($"The game runs with {_now.Uses}. For multiplayer, one more part is needed.")
             : F($"The game runs with {_now.Uses}. You can play alone and with others.");
         bool blocked = Winetricks && (_now.System.NoWinetricks || _now.System.Manager == Packages.Unknown);
         var command = _now.System.Command(MissesWine, Winetricks);
         _how.Text = command == null
             ? MissesWine ? Unknown("Wine")
                 : blocked && _now.System.Manager == Packages.Unknown ? Unknown("winetricks")
-                : blocked ? F($"The package sources of {_now.System.Name} don't offer winetricks. On Debian, it is in the part called \"contrib\", which has to be turned on first.") : ""
+                : blocked ? F($"The package manager of {_now.System.Name} can't find winetricks. On Debian, it is in a section called \"contrib\", which you have to turn on first.") : ""
             : Script != null ? F($"The button installs it with the package manager of {_now.System.Name}. Your system asks for your password.")
             : _now.System.Manager == Packages.RpmOstree ? T("Enter this command in a terminal. Then restart the PC and start the launcher again:")
             : T("Enter this command in a terminal. Then click \"Check again\":");
@@ -129,7 +129,7 @@ public sealed class LinuxDialog : LauncherDialog
         _go.IsEnabled = _again.IsEnabled = !_busy;
     }
 
-    private string Unknown(string program) => F($"The launcher doesn't know how {_now.System.Name} installs {program}. Install it as your Linux recommends, then click \"Check again\".");
+    private string Unknown(string program) => F($"The launcher doesn't know how to install {program} on {_now.System.Name}. Look it up in the documentation of your Linux distribution, install it, and then click \"Check again\".");
 
     private async void Go(bool install)
     {
@@ -154,7 +154,7 @@ public sealed class LinuxDialog : LauncherDialog
             }
             Refresh();
             if (!MissesWine && !Play) { Ready = true; _busy = false; Close(); return; }
-            Stop(_now.NoWine ? T("Wine still wasn't found.") : _now.WineFails ? T("This Wine still can't run 32-bit programs. Your Linux may have a package of its own for that, which is in the command now.") : T("winetricks still wasn't found."));
+            Stop(_now.NoWine ? T("Wine still wasn't found.") : _now.WineFails ? T("Your Wine still can't run 32-bit programs. Your Linux distribution may have a separate package for that. The command below now includes it.") : T("winetricks still wasn't found."));
         }
         catch (OperationCanceledException) { if (_stop.IsCancellationRequested) { _busy = false; Close(); } else { Refresh(); Stop(""); } }
         catch (Exception ex) { LauncherLog.Write("setup: " + ex); Refresh(); Stop(ex.Message); }
