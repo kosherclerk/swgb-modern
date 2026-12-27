@@ -8,7 +8,9 @@ The launcher runs directly on Linux. The game itself is a Windows program, so it
 2. Make it executable. In most file managers, that is under Properties > Permissions. In a terminal: `chmod +x SWGBModern-linux-x64`
 3. Start it, choose your game folder and click **PLAY**.
 
-If Wine is missing, the launcher shows you the command for your distribution. Click *Install and play* to let the launcher run it, and your system asks for your password. You can also enter the command in a terminal and then click *Check again*.
+If Wine is missing, click *Install and play*. The launcher installs it with the package manager of your distribution, and your system asks for your password.
+
+*Show the command* tells you what the button does. If you prefer to do it yourself, enter that command in a terminal and then click *Check again*.
 
 If you have Wine already, the launcher uses it. It tries out whether your Wine can run the game, so the version doesn't matter.
 
@@ -34,7 +36,7 @@ On other distributions, install the packages for Wine and winetricks as your dis
 
 The game is a 32-bit program. In many distributions, the normal 64-bit Wine can run it: Arch, Fedora 43 and newer, Ubuntu 26.04, and Debian after version 13. You don't need anything else there.
 
-Debian 13 and Ubuntu 24.04 build their 64-bit Wine without that part. It is in a package of its own:
+Debian 12 and 13, and Ubuntu 22.04 and 24.04 build their 64-bit Wine without that part. It is in a package of its own:
 
 ```
 sudo dpkg --add-architecture i386 && sudo apt update && sudo apt install wine wine32:i386
@@ -49,6 +51,14 @@ The launcher finds out which one your distribution needs and shows the right com
 Network games need Microsoft's DirectPlay. The launcher installs it with `winetricks` from your distribution. Winetricks gets the file (about 110 MB) from an archive, because Microsoft no longer offers it, and checks that it is the original.
 
 On Debian, winetricks is in the part of the package sources called `contrib`, which is off by default. To turn it on, open `/etc/apt/sources.list` as administrator and write `contrib` behind `main` in each line that starts with `deb`. If that file is empty, open `/etc/apt/sources.list.d/debian.sources` and do the same in the lines that start with `Components:`. Then enter `sudo apt update`.
+
+To install DirectPlay yourself, start the launcher once and click *PLAY*, so that it creates its Wine folder. Then enter this:
+
+```
+WINEPREFIX="$HOME/.local/share/SWGBModern/wine" winetricks -q directplay
+```
+
+On Ubuntu 26.04, winetricks doesn't find a part of Wine by itself. Put `WINESERVER=/usr/lib/x86_64-linux-gnu/wine/wineserver` and a space in front of that line.
 
 Without DirectPlay, you can still play alone. You can add it later with *Set up...* on the Play tab.
 

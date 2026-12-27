@@ -143,7 +143,10 @@ public static class WindowTest
         // the setup on Linux: without Wine, with one that fails, where the launcher can't install, and when only DirectPlay or nothing is missing
         var linux = new LinuxState(Distro.From("ID=arch\nPRETTY_NAME=\"Arch Linux\"", false), true, false, true, false, true, "Wine 9.0");
         var ubuntu = Distro.From("ID=ubuntu\nPRETTY_NAME=\"Ubuntu 24.04.3 LTS\"", false) with { Needs32 = true };
+        var prefix = Environment.GetEnvironmentVariable("WINEPREFIX"); Environment.SetEnvironmentVariable("WINEPREFIX", "$HOME/.local/share/SWGBModern/wine");     // as on a real one
         Dialog(w, new LinuxDialog(starting: true, linux), $"{language} linux");
+        Dialog(w, new LinuxDialog(starting: true, linux, open: true), $"{language} linux open");
+        Dialog(w, new LinuxDialog(starting: false, linux with { NoWine = false, Winetricks = true }, open: true), $"{language} linux play open");
         Dialog(w, new LinuxDialog(starting: true, linux with { NoWine = false, WineFails = true, System = ubuntu }), $"{language} linux fails");
         Dialog(w, new LinuxDialog(starting: true, linux with { System = Distro.From("ID=bazzite\nID_LIKE=fedora\nPRETTY_NAME=\"Bazzite 44\"", true) }), $"{language} linux image");
         Dialog(w, new LinuxDialog(starting: true, linux with { System = Distro.From("ID=steamos\nPRETTY_NAME=SteamOS", false) }), $"{language} linux unknown");
@@ -151,6 +154,7 @@ public static class WindowTest
         Dialog(w, new LinuxDialog(starting: true, linux with { NoWine = false, System = ubuntu with { Name = "Debian 13", NoWinetricks = true } }), $"{language} linux contrib");
         Dialog(w, new LinuxDialog(starting: false, linux with { NoWine = false, System = Distro.From("ID=void\nPRETTY_NAME=\"Void Linux\"", false) }), $"{language} linux unknown play");
         Dialog(w, new LinuxDialog(starting: false, linux with { NoWine = false, NoDirectPlay = false }), $"{language} linux ready");
+        Environment.SetEnvironmentVariable("WINEPREFIX", prefix);
         Dialog(w, new VersionsDialog([new("v2.0.8", new Version(2, 0, 8), "## New\n- **One** thing\n- Another", "x", "x", new DateTime(2026, 12, 20)), new("v2.0.7", new Version(2, 0, 7), "Older", "x", "x")], vm.Version), $"{language} versions");
         Dialog(w, new ModDialog(vm.ModPrograms, GameVariant.CloneCampaigns, "Files: 3, 12 MB, from\n    /somewhere", "A mod", vm.Mods), $"{language} mod");
 

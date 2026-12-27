@@ -493,7 +493,6 @@
  "The game runs with {0}. Only multiplayer needs one more part.": "Гра працює з {0}. Лише для багатокористувацької гри потрібен ще один компонент.",
  "The launcher doesn't know how {0} installs {1}. Install it as your Linux recommends, then click \"Check again\".": "Лаунчер не знає, як {0} встановлює {1}. Встановіть цю програму так, як радить ваш Linux, потім натисніть «Перевірити ще раз».",
  "The package sources of {0} don't offer winetricks. On Debian, it is in the part called \"contrib\", which has to be turned on first.": "Джерела пакетів {0} не містять winetricks. У Debian він у розділі «contrib», який спочатку потрібно ввімкнути.",
- "The launcher installs this with the package manager of {0}. Your system asks for your password. You can also enter the command in a terminal yourself:": "Лаунчер встановить це через менеджер пакетів {0}. Система запитає ваш пароль. Ви також можете самі ввести команду в терміналі:",
  "Enter this command in a terminal. Then restart the PC and start the launcher again:": "Введіть цю команду в терміналі. Потім перезавантажте ПК і знову запустіть лаунчер:",
  "Enter this command in a terminal. Then click \"Check again\":": "Введіть цю команду в терміналі. Потім натисніть «Перевірити ще раз»:",
  "Install and play": "Встановити й грати",
@@ -503,5 +502,9 @@
  "This Wine still can't run 32-bit programs. Your Linux may have a package of its own for that, which is in the command now.": "Цей Wine усе ще не запускає 32-бітні програми. Ваш Linux може мати для цього окремий пакет, який тепер є в команді.",
  "winetricks still wasn't found.": "winetricks усе ще не знайдено.",
  "The packages couldn't be installed. Try the command in a terminal, it shows the reason. It is also in \"wine setup.log\" in the logs folder.": "Не вдалося встановити пакети. Спробуйте команду в терміналі, вона покаже причину. Вона також є у файлі «wine setup.log» у теці журналів.",
- "DirectPlay couldn't be installed. Check your internet connection and try again. \"wine setup.log\" in the logs folder says more.": "Не вдалося встановити DirectPlay. Перевірте з'єднання з інтернетом і спробуйте ще раз. Докладніше — у файлі «wine setup.log» у теці журналів."
+ "DirectPlay couldn't be installed. Check your internet connection and try again. \"wine setup.log\" in the logs folder says more.": "Не вдалося встановити DirectPlay. Перевірте з'єднання з інтернетом і спробуйте ще раз. Докладніше — у файлі «wine setup.log» у теці журналів.",
+ "The button installs it with the package manager of {0}. Your system asks for your password.": "Кнопка встановлює це через менеджер пакетів {0}. Система запитає ваш пароль.",
+ "Show the command": "Показати команду",
+ "Hide the command": "Сховати команду",
+ "The button does this for you. To do it yourself, enter it in a terminal. Then click \"Check again\":": "Кнопка робить це за вас. Щоб зробити це самостійно, введіть це в терміналі. Потім натисніть «Перевірити ще раз»:"
 }

@@ -493,7 +493,6 @@
  "The game runs with {0}. Only multiplayer needs one more part.": "Gra działa z {0}. Tylko gra wieloosobowa wymaga jeszcze jednego składnika.",
  "The launcher doesn't know how {0} installs {1}. Install it as your Linux recommends, then click \"Check again\".": "Launcher nie wie, jak {0} instaluje {1}. Zainstaluj ten program zgodnie z zaleceniami swojego Linuksa, a potem kliknij „Sprawdź ponownie”.",
  "The package sources of {0} don't offer winetricks. On Debian, it is in the part called \"contrib\", which has to be turned on first.": "Źródła pakietów {0} nie zawierają winetricks. W Debianie znajduje się w sekcji „contrib”, którą trzeba najpierw włączyć.",
- "The launcher installs this with the package manager of {0}. Your system asks for your password. You can also enter the command in a terminal yourself:": "Launcher zainstaluje to za pomocą menedżera pakietów {0}. System zapyta o hasło. Możesz też samodzielnie wpisać polecenie w terminalu:",
  "Enter this command in a terminal. Then restart the PC and start the launcher again:": "Wpisz to polecenie w terminalu. Potem uruchom ponownie komputer i launcher:",
  "Enter this command in a terminal. Then click \"Check again\":": "Wpisz to polecenie w terminalu. Potem kliknij „Sprawdź ponownie”:",
  "Install and play": "Zainstaluj i graj",
@@ -503,5 +502,9 @@
  "This Wine still can't run 32-bit programs. Your Linux may have a package of its own for that, which is in the command now.": "To Wine nadal nie uruchamia programów 32-bitowych. Twój Linux może mieć do tego osobny pakiet, który jest teraz w poleceniu.",
  "winetricks still wasn't found.": "Nadal nie znaleziono winetricks.",
  "The packages couldn't be installed. Try the command in a terminal, it shows the reason. It is also in \"wine setup.log\" in the logs folder.": "Nie udało się zainstalować pakietów. Wpisz polecenie w terminalu, aby zobaczyć przyczynę. Znajdziesz ją też w pliku „wine setup.log” w folderze dzienników.",
- "DirectPlay couldn't be installed. Check your internet connection and try again. \"wine setup.log\" in the logs folder says more.": "Nie udało się zainstalować DirectPlay. Sprawdź połączenie z internetem i spróbuj ponownie. Więcej informacji zawiera plik „wine setup.log” w folderze dzienników."
+ "DirectPlay couldn't be installed. Check your internet connection and try again. \"wine setup.log\" in the logs folder says more.": "Nie udało się zainstalować DirectPlay. Sprawdź połączenie z internetem i spróbuj ponownie. Więcej informacji zawiera plik „wine setup.log” w folderze dzienników.",
+ "The button installs it with the package manager of {0}. Your system asks for your password.": "Przycisk instaluje to za pomocą menedżera pakietów {0}. System zapyta o hasło.",
+ "Show the command": "Pokaż polecenie",
+ "Hide the command": "Ukryj polecenie",
+ "The button does this for you. To do it yourself, enter it in a terminal. Then click \"Check again\":": "Przycisk robi to za ciebie. Jeśli wolisz zrobić to samodzielnie, wpisz to w terminalu. Potem kliknij „Sprawdź ponownie”:"
 }

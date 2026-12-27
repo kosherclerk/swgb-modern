@@ -43,7 +43,12 @@ contrib() {   # Debian: turns on the part of its sources that has winetricks
 multiplayer() {
   local before; player "$1" /tool/window distro run /tool/dplay.exe > "$out" 2>&1; before=$?
   echo "      network game with Wine's own DirectPlay: code $before"
-  if quiet player "$1" /tool/window distro directplay; then note "ok    $1: DirectPlay installed with $(player "$1" sh -c 'winetricks --version 2> /dev/null' | tail -1 | cut -d' ' -f1)"
+  local done=0
+  if [ "$1" = terminal ]; then
+    local line; line=$(player terminal /tool/window distro 'winetricks run'); echo "\$ $line"
+    quiet player terminal sh -c "$line" && player terminal /tool/window distro 'has directplay' && done=1
+  else quiet player "$1" /tool/window distro directplay && done=1; fi
+  if [ $done = 1 ]; then note "ok    $1: DirectPlay installed with $(player "$1" sh -c 'winetricks --version 2> /dev/null' | tail -1 | cut -d' ' -f1)"
   else note "WRONG $1: DirectPlay"; player "$1" sh -c 'tail -n 30 "$HOME/.config/SWGBModern/wine setup.log"' | cut -c1-300; return; fi
   if player "$1" /tool/window distro run /tool/dplay.exe > "$out" 2>&1; then note "ok    $1: a network game is created and joined"
   else note "WRONG $1: network game"; tail -n 30 "$out" | cut -c1-300; fi

@@ -84,6 +84,18 @@ public static class LinuxSetup
         return true;
     }
 
+    /// <summary>The same as InstallDirectPlay for a terminal.</summary>
+    public static string DirectPlayCommand
+    {
+        get
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var folder = OperatingSystem.IsLinux() && home != "" && Wine.Prefix.StartsWith(home + "/") ? "$HOME" + Wine.Prefix[home.Length..] : Wine.Prefix;
+            var server = Wine.Server is { } s && Wine.Find("wineserver") == null ? $"WINESERVER={s} " : "";
+            return $"{server}WINEPREFIX=\"{folder}\" winetricks -q directplay";
+        }
+    }
+
     /// <summary>
     /// Microsoft's DirectPlay, with the winetricks of the player's Linux. The game can't create a network game with
     /// Wine's own. winetricks gets Microsoft's file itself, checks it and keeps it in its cache.

@@ -14,6 +14,7 @@ public static class DistroTest
             // the lines for a terminal: Wine without and with the 32-bit package, winetricks
             case "wine": Console.WriteLine((system with { Needs32 = args[1] == "32" }).Command(true, false)); return 0;
             case "winetricks": Console.WriteLine(system.Command(false, true)); return 0;
+            case "winetricks run": Console.WriteLine(LinuxSetup.DirectPlayCommand); return 0;
             // the button in the window
             case "install":
                 if (args.Length > 1) system = system with { Needs32 = true };
@@ -23,6 +24,7 @@ public static class DistroTest
             case "works": var works = !LinuxSetup.NeedsWine && LinuxSetup.Works(); Console.WriteLine($"{Wine.VersionText()}, 32-bit programs: {works}");
                 if (!works && !LinuxSetup.NeedsWine) Why();
                 return works ? 0 : 1;
+            case "has directplay": return LinuxSetup.NeedsDirectPlay ? 1 : 0;
             case "directplay":
                 try { LinuxSetup.InstallDirectPlay(default).Wait(); } catch (AggregateException e) { Console.WriteLine(e.InnerException!.Message); return 1; }
                 return LinuxSetup.NeedsDirectPlay ? 1 : 0;
