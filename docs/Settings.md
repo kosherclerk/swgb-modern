@@ -4,7 +4,7 @@ All settings are stored in `SWGBModern.ini`, next to the game executable. You ca
 
 Changes to the filter, scaling, window mode, VSync and frame rate limit apply as soon as you save the file, even while the game is running. Changing the renderer requires a restart.
 
-If a value isn't valid, such as `MaxFPS=60fps`, the mod uses the default and [writes that to the log](Troubleshooting.md#what-the-log-tells-you). You can add a comment after a value with `;` or `#`. In a folder path, put a space before and after the sign, because folder names can contain it too.
+If a value isn't valid, such as `MaxFPS=60fps`, the mod uses the default and [writes that to the log](Troubleshooting.md#what-the-log-tells-you). The launcher replaces such a value with the default when it saves the settings, for example when you click Play. You can add a comment after a value with `;` or `#`. In a folder path, put a space before and after the sign, because folder names can contain it too.
 
 ## [Launcher]
 
