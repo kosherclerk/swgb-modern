@@ -57,7 +57,7 @@ LONG WINAPI Filter(EXCEPTION_POINTERS* ep) {
                        (MINIDUMP_TYPE)(MiniDumpWithIndirectlyReferencedMemory | MiniDumpWithDataSegs), &mei, nullptr, nullptr);
         }
         if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
-        LOG("CRASH: exception %08lx at %p - minidump %s", ep->ExceptionRecord->ExceptionCode,
+        LOG("CRASH: SWGB Modern %s, exception %08lx at %p - minidump %s", Version(), ep->ExceptionRecord->ExceptionCode,
             ep->ExceptionRecord->ExceptionAddress, ok ? "written to the folder crash dumps" : "could not be written");
     }
     return g_prev ? g_prev(ep) : EXCEPTION_CONTINUE_SEARCH;

@@ -33,7 +33,7 @@ try:
             check(('only for the picture' in log) != everything, use + ': said in the log')
             same(r'text layer \(HD text\)', 'HD text')
             same(r'smooth fog on', 'smooth fog')
-            same(r'DirectSoundCreate$', "the mod's sound")
+            same(r'DirectSoundCreate, SWGB Modern', "the mod's sound")
             same(r'^(\[\d+\] )?autosave \d|autosave: ', 'autosave')
             if not ef: same(r'game 2\d\d\dx|game 1920x1080', 'widescreen')
             check(s.alive(), use + ': the game runs')

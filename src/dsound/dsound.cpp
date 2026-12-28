@@ -583,7 +583,7 @@ HRESULT WINAPI DirectSoundCreate(LPCGUID guid, LPDIRECTSOUND* out, LPUNKNOWN out
     if (!out) return DSERR_INVALIDPARAM;
     g_eng.Start();
     *out = new DSound();
-    LOG("DirectSoundCreate");
+    LOG("DirectSoundCreate, SWGB Modern %s", Version());
     return DS_OK;
 }
 

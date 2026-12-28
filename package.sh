@@ -3,11 +3,11 @@
 # dist/SWGBModern.exe for Windows and dist/SWGBModern-linux-x64 for Linux
 set -e
 cd "$(dirname "$0")"
-./build.sh
+VER="${1:-$(grep -oP '(?<=<Version>)[^<]+' src/launcher/SWGBModern.csproj)}"
+VERSION="$VER" ./build.sh
 mkdir -p src/launcher/Payload dist
 cp build/out/ddraw.dll build/out/dsound.dll src/launcher/Payload/
 cp config/SWGBModern.ini src/launcher/Payload/
-VER="${1:-$(grep -oP '(?<=<Version>)[^<]+' src/launcher/SWGBModern.csproj)}"
 # a .NET SDK installed for this user only, without administrator rights
 if [ -d "$HOME/.dotnet/sdk" ]; then export DOTNET_ROOT="$(cygpath -w "$HOME/.dotnet")" PATH="$HOME/.dotnet:$PATH"; fi
 export AVALONIA_TELEMETRY_OPTOUT=1        # its build would send statistics to Avalonia's makers

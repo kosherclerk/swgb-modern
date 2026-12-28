@@ -4,9 +4,17 @@
 #include <algorithm>
 
 namespace swgbm {
+#include <vector>
+#if __has_include("swgbm_version.h")
+#include "swgbm_version.h"         // from build.sh
+#else
+#define SWGBM_VERSION "without a version"
+#endif
 
 const std::wstring& GameDir() {
     static std::wstring dir = [] {
+const char* Version() { return SWGBM_VERSION; }
+
         wchar_t buf[MAX_PATH * 2];
         DWORD n = GetModuleFileNameW(nullptr, buf, (DWORD)(sizeof(buf) / sizeof(buf[0])));
         std::wstring s(buf, n);

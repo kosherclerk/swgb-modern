@@ -7,6 +7,39 @@ CXX="$LLVM/bin/i686-w64-mingw32-clang++"
 OUT="${OUT:-build/out}"; OBJ="${OBJ:-build/obj}"   # sanitize.sh builds beside the normal build
 mkdir -p $OUT $OBJ
 CXXFLAGS="-O2 -std=c++23 -Wall -Wno-unused-function -Wno-missing-braces -Wno-missing-exception-spec -fno-exceptions -DUNICODE_CFG ${EXTRA_CXXFLAGS}"
+# The version: for the log and for the files' properties
+VERSION="${VERSION:-$(grep -oP '(?<=<Version>)[^<]+' src/launcher/SWGBModern.csproj)}"
+COMMIT=$(git rev-parse --short=7 HEAD 2>/dev/null || true)
+[ -z "$COMMIT" ] || git diff --quiet HEAD -- src build.sh || COMMIT="$COMMIT, changed"
+FULL="$VERSION${COMMIT:+ ($COMMIT)}"
+echo "#define SWGBM_VERSION \"$FULL\"" > $OBJ/swgbm_version.h
+CXXFLAGS="$CXXFLAGS -I$OBJ"
+# version <name> <what it does>: makes the resource with the properties of name.dll
+version() {
+  local n; n=$(echo "$VERSION.0.0.0" | cut -d. -f1-4 | tr . ,)
+  cat > $OBJ/$1.rc <<RC
+1 VERSIONINFO
+FILEVERSION $n
+PRODUCTVERSION $n
+FILEOS 0x40004
+FILETYPE 2
+{
+  BLOCK "StringFileInfo"
+  {
+    BLOCK "040904B0"
+    {
+      VALUE "FileDescription", "SWGB Modern: $2"
+      VALUE "FileVersion", "$FULL"
+      VALUE "OriginalFilename", "$1.dll"
+      VALUE "ProductName", "SWGB Modern"
+      VALUE "ProductVersion", "$FULL"
+    }
+  }
+  BLOCK "VarFileInfo" { VALUE "Translation", 0x409, 1200 }
+}
+RC
+  "$LLVM/bin/i686-w64-mingw32-windres.exe" $OBJ/$1.rc -O coff -o $OBJ/$1.res.o
+}
 LDFLAGS="-shared ${LINK_KIND:--static -s} -Wl,--enable-stdcall-fixup -Wl,--kill-at"
 VKSDK="${VULKAN_SDK:-$(ls -d /c/VulkanSDK/*/ 2>/dev/null | head -1)}"
 DDRAW_SRC="src/common/common.cpp $(ls src/ddraw/*.cpp src/ddraw/backends/*.cpp | grep -v novulkan)"

@@ -29,6 +29,9 @@ const std::wstring& LogDir();     // logs, crash dumps and captures: <game>\SWGB
 std::wstring ConfigPath();     // <GameDir>\SWGBModern.ini
 
 bool        PictureOnly();      // see common.cpp
+const char* Version();         // of the mod, with the commit: 2.1.1 (3f18fbc)
+
+// Settings. A value that can't be used counts as not set, and the log says so.
 int         CfgInt(const char* section, const char* key, int def);
 float       CfgFloat(const char* section, const char* key, float def);
 std::string CfgStr(const char* section, const char* key, const char* def);
