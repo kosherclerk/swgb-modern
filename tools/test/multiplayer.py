@@ -114,8 +114,18 @@ class Match:
         return self
 
     def __exit__(self, *exc):
+        if bad or exc and exc[0]: self.keep()
         for p in self.both: p.__exit__()
         self.found()
+
+    def keep(self):
+        """after a failure: a picture and the log of each player, in build/crashes. The next match makes the folders anew"""
+        to = os.path.join(gamelib.ROOT, 'build', 'crashes', time.strftime('%m-%d %H.%M.%S match')); os.makedirs(to, exist_ok=True)
+        for i, p in enumerate(self.both):
+            for what in ('grab().save(%r)' % os.path.join(to, 'player %d.png' % (i + 1)), "None if s.wrapper else open(%r, 'w').write(s.log())" % os.path.join(to, 'player %d.log' % (i + 1))):
+                try: p(what)
+                except (RuntimeError, OSError): pass             # this one crashed: see Session.keep_crash
+        print('  pictures and logs: ' + to, flush=True)
 
     def look_for(self):
         """nobody else may until found()"""

@@ -512,6 +512,7 @@ class Session:
                 self.p.kill()
             self.p.wait()
         time.sleep(.3)
+        self.keep_crash()
         if not os.environ.get('SWGB_EF_HELD'): EfRegistry.restore()
         for f in self.FILES:
             kept, there = os.path.join(self.keep, f), os.path.join(GAME, f)
@@ -520,6 +521,16 @@ class Session:
             elif os.path.exists(there):
                 os.remove(there)
         shutil.rmtree(self.keep)
+
+    def keep_crash(self):
+        """the log and the dump of a crash go to build/crashes: the next test makes the game's folder anew"""
+        try:
+            if self.wrapper or 'CRASH' not in self.log(): return
+            to = os.path.join(ROOT, 'build', 'crashes', time.strftime('%m-%d %H.%M.%S ') + os.path.basename(sys.argv[0]) + ' %d' % self.p.pid); logs = os.path.dirname(logged('SWGBModern.log'))
+            os.makedirs(to, exist_ok=True); shutil.copy2(os.path.join(logs, 'SWGBModern.log'), to)
+            shutil.copytree(os.path.join(logs, 'crash dumps'), to, dirs_exist_ok=True); shutil.copy2(os.path.join(self.dlls, 'ddraw.map'), to)
+            print('  the crash is kept in ' + to, file=sys.stderr)
+        except (OSError, AttributeError) as e: print('  the crash could not be kept: %s' % e, file=sys.stderr)
 
     def start(self):
         program_ = os.path.join(GAME, as_version(self.exe))
