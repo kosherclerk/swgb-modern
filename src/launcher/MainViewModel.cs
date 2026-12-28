@@ -304,6 +304,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         // Only what is different, in the same order: emptied, the list would lose its choice
         for (int i = Sizes.Count - 1; i >= 0; i--) if (!now.Contains(Sizes[i])) Sizes.RemoveAt(i);
         for (int i = 0; i < now.Count; i++) if (i >= Sizes.Count || Sizes[i] != now[i]) Sizes.Insert(i, now[i]);
+        // The list has dropped its choice if that entry was replaced. It ignores a value that it was given
+        // before, so it gets another one first: 100% on one monitor is also 100% on the next.
+        _size = ""; On(nameof(Size));
         _size = now.Any(c => c.Value == want) ? want : Recommended;
         if (_size != "classic") _wide = _size;
         SizeChanged();

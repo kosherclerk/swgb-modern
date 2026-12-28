@@ -102,7 +102,7 @@ public static class WindowTest
         }
         vm.Units = "same"; vm.Size = "custom"; vm.CustomWidth = 1600; vm.CustomHeight = 900; Is("custom", Saved(), "1600x900 100");
         vm.EnhWidescreen = false; Is("widescreen off", vm.Size, "classic"); vm.EnhWidescreen = true; Is("and on again", vm.Size, "custom");
-        Old("auto", 1, mw, mh, mw, mh, 100); Is("2.1.0 at 1x", Saved(), $"{mw}x{mh} 100"); Is("its filter", vm.Filter, "auto");
+        Old("auto", 1, mw, mh, mw, mh, 100); Is("2.1.0 at 1x", Saved(), $"{Math.Max(mw, 1280)}x{Math.Max(mh, 720)} 100"); Is("its filter", vm.Filter, "auto");
         Old("auto", 0, mw, mh, 1920, 1080, 100); Is("2.1.0, nothing chosen", vm.Size, kept);
         Old("classic", 0, mw, mh, 0, 0, 100); Is("2.1.0, original", Saved(), "0x0 100");
         Old("custom", 0, mw, mh, 1440, 800, 100, "bicubic"); Is("2.1.0, custom", Saved(), "1440x800 100"); Is("its filter", vm.Filter, "bicubic");
@@ -129,6 +129,13 @@ public static class WindowTest
                 if (box.SelectedItem == null) Check($"{language}, tab {i + 1}: a list without a choice, {string.Join(", ", box.Items.Take(3))}", false);
             if (tabs.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault(b => b.IsEffectivelyVisible && b.ItemsSource == vm.Sizes) is { } sizes)
             {
+                foreach (var size in new (int, int)?[] { (1024, 768), (1366, 768), (1920, 1080), null })
+                {
+                    SystemInfo.Pretend = size; vm.Monitor = "one with another size"; Settle();
+                    Check($"{language}: a monitor with {size}, {sizes.SelectedItem}", sizes.SelectedItem is Choice d && d.Value == vm.Size);
+                    if (size != null) SizeTest(vm, $"{language} {size}");
+                    vm.Monitor = ""; Settle();
+                }
                 vm.Monitor = "one that is not there"; Settle(); vm.Monitor = "another one, of the same size"; Settle();
                 Check($"{language}: another monitor of the same size keeps the size, {sizes.SelectedItem}", sizes.SelectedItem != null);
                 // another monitor has other texts in the list, so the chosen one is taken out and put in again

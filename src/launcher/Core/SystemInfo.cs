@@ -44,6 +44,8 @@ public static class SystemInfo
 
     /// <summary>The monitor the game runs on (device name; null = primary).</summary>
     public static string? TargetDevice { get; set; }
+    /// <summary>For tests: the size of a monitor that is not there.</summary>
+    public static (int W, int H)? Pretend { get; set; }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern bool EnumDisplaySettingsW(string? device, int mode, ref DEVMODE dm);
 
@@ -63,6 +65,7 @@ public static class SystemInfo
     /// <summary>Physical resolution and refresh rate of the game's monitor (TargetDevice, else the primary).</summary>
     public static (int Width, int Height, int Hz) PrimaryMonitor()
     {
+        if (Pretend is { } size) return (size.W, size.H, 60);
         if (!OperatingSystem.IsWindows()) return Monitors() is { Count: > 0 } all && (all.FirstOrDefault(m => m.Device == TargetDevice) ?? all[0]) is var it ? (it.W, it.H, it.Hz) : (1920, 1080, 60);
         var dm = new DEVMODE { dmSize = (short)Marshal.SizeOf<DEVMODE>() };
         if (EnumDisplaySettingsW(TargetDevice, -1 /*ENUM_CURRENT_SETTINGS*/, ref dm) && dm.dmPelsWidth > 0)
