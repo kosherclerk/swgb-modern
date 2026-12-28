@@ -4,6 +4,7 @@ the game runs, compared pixel by pixel with the reference (Direct3D 11); windowe
 mode and Alt+Enter; processor use in the menu; then Exit from the menu - the process must end by itself,
 without a crash dump.   usage: renderers.py [folder with DLLs] [names...]"""
 import ctypes as C
+import ctypes.wintypes
 import os
 import pickle
 import sys
@@ -27,6 +28,20 @@ def differ(a, b, limit):
         n += 1
         bad += max(abs(a.data[i] - b.data[i]), abs(a.data[i + 1] - b.data[i + 1]), abs(a.data[i + 2] - b.data[i + 2])) > limit
     return bad * 100.0 / n
+
+
+def stranger(a, b, pid):
+    """the other program whose window is where the two pictures differ, or None"""
+    at = [i // 4 for i in range(0, len(a.data), 4 * 13) if a.data[i:i + 3] != b.data[i:i + 3]]
+    i = at[len(at) // 2]
+    u, k = C.windll.user32, C.windll.kernel32
+    u.WindowFromPoint.argtypes, u.WindowFromPoint.restype, k.OpenProcess.restype = [C.wintypes.POINT], C.c_void_p, C.c_void_p
+    owner, name, size = C.c_ulong(), C.create_unicode_buffer(600), C.c_ulong(600)
+    u.GetWindowThreadProcessId(C.c_void_p(u.WindowFromPoint(C.wintypes.POINT(i % a.w, i // a.w))), C.byref(owner))
+    if owner.value == pid: return None
+    process = C.c_void_p(k.OpenProcess(0x1000, 0, owner.value))
+    k.QueryFullProcessImageNameW(process, 0, name, C.byref(size)); k.CloseHandle(process)
+    return os.path.basename(name.value) or 'another program'
 
 
 def dumps():
@@ -78,9 +93,13 @@ for name in names:
             key(0x12, True); key(0x0D); key(0x12, False); time.sleep(1.3)
             if n == 0: windowed = grab().data != pic.data
         shot = grab(); back = differ(shot, pic, 12)
-        if back >= 0.3:                              # another program's window, such as a notification, counts too: look at the picture
-            shot.save(os.path.join(OUT, '%s_back.png' % name)); time.sleep(8)
-            notes.append('8 s later %.2f%%' % differ(grab(), pic, 12))
+        if back >= 0.3:
+            shot.save('%s_back.png' % name)
+            over = stranger(shot, pic, s.p.pid)
+            for _ in range(20 if over else 0):       # Windows shows notifications while the game is in a window: 5 s, 1.23% of a 4K screen
+                time.sleep(.5); back = differ(grab(), pic, 12)
+                if back < 0.3: break
+            if over: notes.append('%s was over the game' % over)
         notes.append('windowed %s, back %.2f%%' % ('yes' if windowed else 'NO', back)); ok &= windowed and back < 0.3
         s.menu(54, 567)                              # Exit
         for _ in range(60):
