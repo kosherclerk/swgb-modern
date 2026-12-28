@@ -141,9 +141,9 @@ public partial class MainWindow : Window
         try
         {
             if (r == Answer.Yes) LauncherLog.MoveTo(LauncherLog.Home);     // its folder is deleted
-            new Installer(_vm.GameDir).Uninstall(keepSettings: r == Answer.No);
+            bool all = new Installer(_vm.GameDir).Uninstall(keepSettings: r == Answer.No);
             if (r == Answer.Yes) _vm.ResetSettings();
-            _vm.Status = T("SWGB Modern was uninstalled. Clicking Play installs it again.");
+            _vm.Status = all ? T("SWGB Modern was uninstalled. Clicking Play installs it again.") : F($"SWGB Modern was uninstalled. An older ddraw.dll or dsound.dll of yours is still in the folder {@"SWGBModern\backup"}.");
         }
         catch (Exception ex) { await FileError(T("Uninstall failed"), ex); }
         _vm.RefreshInstallState();

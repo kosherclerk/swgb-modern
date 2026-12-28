@@ -97,6 +97,7 @@ public sealed class Installer
             // also another wrapper put there after ours was installed
             if (File.Exists(target) && !IsOurs(target) && ShaFile(target) != m.Files.GetValueOrDefault(f))
             {
+                KeepOlderBackup(f, target);
                 File.Copy(target, Path.Combine(BackupDir, f), true);
                 if (!m.BackedUp.Contains(f)) m.BackedUp.Add(f);
                 SaveManifest(m);                       // known even if the next step fails
@@ -113,7 +114,21 @@ public sealed class Installer
         SaveManifest(m);
     }
 
-    public void Uninstall(bool keepSettings)
+    /// <summary>The backup of a wrapper from before, when the player has put another one there since. It gets a number.</summary>
+    private void KeepOlderBackup(string name, string replacing)
+    {
+        string kept = Path.Combine(BackupDir, name), next = ShaFile(replacing);
+        foreach (var f in Directory.GetFiles(BackupDir)) if (f != kept && ShaFile(f) == next) File.Delete(f);       // it gets the name without a number again
+        if (!File.Exists(kept) || IsOurs(kept) || ShaFile(kept) == next) return;
+        for (int i = 2; ; i++)
+        {
+            var other = Path.Combine(BackupDir, $"{Path.GetFileNameWithoutExtension(name)}.{i}{Path.GetExtension(name)}");
+            if (!File.Exists(other)) { File.Move(kept, other); return; }
+        }
+    }
+
+    /// <summary>False if a file of the player's is still in the backup folder: there is another one in its place, or it is an older one.</summary>
+    public bool Uninstall(bool keepSettings)
     {
         LogFolder.Collect(GameDir);
         // The manifest can be lost: our own DLLs are recognised without it, and
@@ -131,8 +146,11 @@ public sealed class Installer
         {
             var src = Path.Combine(BackupDir, Path.GetFileName(b));
             var to = GamePath.Of(GameDir, Path.GetFileName(b));
-            if (File.Exists(src) && !IsOurs(src) && !File.Exists(to)) File.Copy(src, to);
+            if (!File.Exists(src)) continue;
+            if (!IsOurs(src) && !File.Exists(to)) File.Copy(src, to);
+            if (IsOurs(src) || ShaFile(src) == ShaFile(to)) File.Delete(src);
         }
+        bool all = !Directory.Exists(BackupDir) || !Directory.EnumerateFileSystemEntries(BackupDir).Any();
         TryDelete(Path.Combine(GameDir, "SWGBModern.start"));
         if (!keepSettings) TryDelete(Path.Combine(GameDir, IniName));
         try
@@ -142,11 +160,13 @@ public sealed class Installer
                 foreach (var f in Directory.GetFiles(ModDir)) File.Delete(f);
                 foreach (var d in Directory.GetDirectories(ModDir))
                     if (!d.Equals(SaveBackups.Folder(GameDir), StringComparison.OrdinalIgnoreCase) &&      // the player's saved games
+                        (all || !d.Equals(BackupDir, StringComparison.OrdinalIgnoreCase)) &&
                         (!keepSettings || Path.GetFileName(d).ToLowerInvariant() is not ("logs" or LogFolder.Captures))) Directory.Delete(d, true);
                 if (!Directory.EnumerateFileSystemEntries(ModDir).Any()) Directory.Delete(ModDir);
             }
         }
         catch { }
+        return all;
     }
 
     /// <summary>2.0.4 replaced GOG's old win32.dll. The original comes back, unless the player has a newer one by now.</summary>

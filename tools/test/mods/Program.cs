@@ -114,8 +114,22 @@ try
         bool said = false;
         using (File.Open(dd, FileMode.Open, FileAccess.Read, FileShare.Read)) try { inst.Uninstall(true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { said = true; }
         Check("game running: says so and keeps the backup", said && Read(P("Inst", "SWGBModern", "backup", "ddraw.dll")) == "another wrapper");
+        File.Delete(P("Inst", "SWGBModern", "backup", "ddraw.2.dll"));      // "theirs" from above, see "backups"
         inst.Uninstall(true);
         Check("... and works afterwards", Read(dd) == "another wrapper" && !Directory.Exists(P("Inst", "SWGBModern")));
+
+        // more than one wrapper of the player's
+        {
+            var g2 = P("Inst two"); var two = new Installer(g2); string dll = P("Inst two", "ddraw.dll"), backups = P("Inst two", "SWGBModern", "backup");
+            string[] Kept() => Directory.Exists(backups) ? [.. Directory.GetFiles(backups).Order(StringComparer.Ordinal).Select(f => Path.GetFileName(f) + "=" + Read(f))] : [];
+            Text(dll, "first"); two.Install(); Text(dll, "second"); two.Install(); Text(dll, "third"); two.Install(); Text(dll, "second"); two.Install();
+            Check("backups: none is lost when wrappers change: " + string.Join(", ", Kept()), Kept().Select(k => k[(k.IndexOf('=') + 1)..]).ToHashSet().SetEquals(["first", "second", "third"]) && Kept().Contains("ddraw.dll=second"));
+            Check("backups: uninstalling restores the latest, keeps the others and says so", !two.Uninstall(false) && Read(dll) == "second" && Kept().Length == 2 && !Kept().Any(k => k.EndsWith("=second")) && two.State() == InstallState.NotInstalled);
+            Directory.Delete(backups, true); Text(dll, "first"); two.Install(); Text(dll, "put there later");
+            Check("backups: one that can't be restored is kept", !two.Uninstall(false) && Read(dll) == "put there later" && Kept().SequenceEqual(["ddraw.dll=first"]));
+            File.Delete(dll); two.Install();
+            Check("backups: ... until it can be", two.Uninstall(false) && Read(dll) == "first" && !Directory.Exists(P("Inst two", "SWGBModern")));
+        }
 
         inst.Install(); File.Delete(man);
         Check("a lost manifest: shown as damaged", inst.State() == InstallState.Damaged);
@@ -174,29 +188,6 @@ try
         using (File.Open(ini, FileMode.Open, FileAccess.Read, FileShare.Read)) { i.Set("A", "x", 6); try { i.Save(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
         Check("settings: a failed save leaves the old file whole", new IniFile(ini).GetInt("A", "x", 0) == 5 && !File.Exists(ini + ".new"));
     }
-    var game = P("Game");
-    foreach (var f in new[] { "Battlegrounds.exe", "battlegrounds_x1.exe", "language.dll" }) Text(Path.Combine(game, f), f);
-    Put(P("Game", "Data", "genie_x1.dat"), Dat("VER 5.9")); Put(P("Game", "Data", "graphics.drs"), Drs(100));
-    Text(P("Game", "battlegrounds_x1.exe.manifest"), "ours"); Text(P("Game", "SWGBModern.Music", "win32.dll"), "ours"); Text(P("Game", "swgbm.dll"), "ours");
-    Text(P("Game", "battlegrounds_x1.swgbm.exe"), "ours"); Text(P("Game", "battlegrounds_x1.4gb.exe"), "ours");
-    Text(P("Game", "Sound", "a.wav"), "original"); Text(P("Game", "SaveGame", "mine.gax"), "save"); Text(P("Game", "player.nf1"), "players");
-    // SWGB Modern installed over somebody's own ddraw.dll
-    Text(P("Game", "ddraw.dll"), "ours"); Text(P("Game", "SWGBModern", "backup", "ddraw.dll"), "theirs"); Text(P("Game", "SWGBModern", "big.bin"), "x"); Text(P("Game", "SWGBModern.ini"), "x");
-    Text(P("Game", "SWGBModern", "manifest.json"), "{\"Files\":{\"ddraw.dll\":\"00\"},\"BackedUp\":[\"ddraw.dll\"]}");
-    File.SetAttributes(P("Game", "Sound", "a.wav"), FileAttributes.ReadOnly);
-    var before = Snapshot(game); var beforeRules = GenieFiles.RulesCode(game, GameVariant.CloneCampaigns);
-    var lib = new ModLibrary(P("Mods"));
-
-    // laid out like the game, two folders down
-    Put(P("Pack", "Mod v2", "GAME", "Data", "genie_x1.dat"), Dat("VER 5.9\0more")); Text(P("Pack", "Mod v2", "GAME", "Sound", "a.wav"), "modded");
-    Text(P("Pack", "readme.txt"), "x");
-    var s = ModLibrary.Inspect(P("Pack"))!;
-    Check("finds the files inside the package", s.Files.Count == 2 && s.Target == "" && s.Runs == GameVariant.CloneCampaigns && s.Problems.Count == 0);
-    var a = lib.Create(game, "First", s, s.Runs, quiet, default);
-    Check("the copied game has none of our files", !Directory.GetFileSystemEntries(a.Dir).Select(f => Path.GetFileName(f)).Any(f => f is "battlegrounds_x1.exe.manifest" or "SWGBModern.Music" or "swgbm.dll" || f.EndsWith(".swgbm.exe") || f.EndsWith(".4gb.exe")));
-    Check("the mod has its own files", Read(Path.Combine(a.Dir, "Sound", "a.wav")) == "modded");
-    Check("... and the game's", File.Exists(Path.Combine(a.Dir, "Data", "graphics.drs")) && Read(Path.Combine(a.Dir, "player.nf1")) == "players");
-    Check("no saves, settings or files of this program", !File.Exists(Path.Combine(a.Dir, "SaveGame", "mine.gax")) && !Directory.Exists(Path.Combine(a.Dir, "SWGBModern")) && !File.Exists(Path.Combine(a.Dir, "SWGBModern.ini")));
     // ---- the Wine folder on Linux, with stand-ins for Wine: what the launcher may replace, and what it may not
     {
         string w = P("Wine", "own"); bool can = false, canNew = false, canceled = false;
@@ -232,6 +223,29 @@ try
         Start(); Is("the launcher's, not there yet and fails", Try(false, false, false), "fails: ");
         Start("own", "own.old"); WineFolder.PutAside(w, false, () => { }); Is("the launcher's, reset", All(), "own.old=own");
     }
+    var game = P("Game");
+    foreach (var f in new[] { "Battlegrounds.exe", "battlegrounds_x1.exe", "language.dll" }) Text(Path.Combine(game, f), f);
+    Put(P("Game", "Data", "genie_x1.dat"), Dat("VER 5.9")); Put(P("Game", "Data", "graphics.drs"), Drs(100));
+    Text(P("Game", "battlegrounds_x1.exe.manifest"), "ours"); Text(P("Game", "SWGBModern.Music", "win32.dll"), "ours"); Text(P("Game", "swgbm.dll"), "ours");
+    Text(P("Game", "battlegrounds_x1.swgbm.exe"), "ours"); Text(P("Game", "battlegrounds_x1.4gb.exe"), "ours");
+    Text(P("Game", "Sound", "a.wav"), "original"); Text(P("Game", "SaveGame", "mine.gax"), "save"); Text(P("Game", "player.nf1"), "players");
+    // SWGB Modern installed over somebody's own ddraw.dll
+    Text(P("Game", "ddraw.dll"), "ours"); Text(P("Game", "SWGBModern", "backup", "ddraw.dll"), "theirs"); Text(P("Game", "SWGBModern", "big.bin"), "x"); Text(P("Game", "SWGBModern.ini"), "x");
+    Text(P("Game", "SWGBModern", "manifest.json"), "{\"Files\":{\"ddraw.dll\":\"00\"},\"BackedUp\":[\"ddraw.dll\"]}");
+    File.SetAttributes(P("Game", "Sound", "a.wav"), FileAttributes.ReadOnly);
+    var before = Snapshot(game); var beforeRules = GenieFiles.RulesCode(game, GameVariant.CloneCampaigns);
+    var lib = new ModLibrary(P("Mods"));
+
+    // laid out like the game, two folders down
+    Put(P("Pack", "Mod v2", "GAME", "Data", "genie_x1.dat"), Dat("VER 5.9\0more")); Text(P("Pack", "Mod v2", "GAME", "Sound", "a.wav"), "modded");
+    Text(P("Pack", "readme.txt"), "x");
+    var s = ModLibrary.Inspect(P("Pack"))!;
+    Check("finds the files inside the package", s.Files.Count == 2 && s.Target == "" && s.Runs == GameVariant.CloneCampaigns && s.Problems.Count == 0);
+    var a = lib.Create(game, "First", s, s.Runs, quiet, default);
+    Check("the copied game has none of our files", !Directory.GetFileSystemEntries(a.Dir).Select(f => Path.GetFileName(f)).Any(f => f is "battlegrounds_x1.exe.manifest" or "SWGBModern.Music" or "swgbm.dll" || f.EndsWith(".swgbm.exe") || f.EndsWith(".4gb.exe")));
+    Check("the mod has its own files", Read(Path.Combine(a.Dir, "Sound", "a.wav")) == "modded");
+    Check("... and the game's", File.Exists(Path.Combine(a.Dir, "Data", "graphics.drs")) && Read(Path.Combine(a.Dir, "player.nf1")) == "players");
+    Check("no saves, settings or files of this program", !File.Exists(Path.Combine(a.Dir, "SaveGame", "mine.gax")) && !Directory.Exists(Path.Combine(a.Dir, "SWGBModern")) && !File.Exists(Path.Combine(a.Dir, "SWGBModern.ini")));
     Check("the replaced DLL is the player's own", Read(Path.Combine(a.Dir, "ddraw.dll")) == "theirs");
     Check("the original is unchanged", Snapshot(game) == before);
     Check("other rules, other code", GenieFiles.RulesCode(a.Dir, GameVariant.CloneCampaigns) != beforeRules);
