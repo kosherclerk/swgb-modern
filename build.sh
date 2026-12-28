@@ -61,8 +61,11 @@ compile() {
 }
 echo "== ddraw.dll"
 compile ddraw $DDRAW_SRC
-$CXX $OBJ/ddraw/*.o src/ddraw/ddraw.def -o $OUT/ddraw.dll $LDFLAGS -Wl,-Map=$OUT/ddraw.map -lgdi32 -luser32 -lole32 -luuid -ldxguid -lwinmm -ldwmapi -ldxguid -lopengl32 -lpsapi -lvfw32 -lmfuuid -lwindowscodecs -lcabinet
+version ddraw "graphics and input"
+$CXX $OBJ/ddraw/*.o $OBJ/ddraw.res.o src/ddraw/ddraw.def -o $OUT/ddraw.dll $LDFLAGS -Wl,-Map=$OUT/ddraw.map -lgdi32 -luser32 -lole32 -luuid -ldxguid -lwinmm -ldwmapi -ldxguid -lopengl32 -lpsapi -lvfw32 -lmfuuid -lwindowscodecs -lcabinet
+sed -i -E 's#[A-Za-z]:[/\\][^:]*[/\\]#./#' $OUT/ddraw.map       # the folders of this PC: releases include this file
 echo "== dsound.dll"
 compile dsound src/common/common.cpp src/dsound/*.cpp
-$CXX $OBJ/dsound/*.o src/dsound/dsound.def -o $OUT/dsound.dll $LDFLAGS -lole32 -luuid -lwinmm -lavrt -lksuser -ldxguid -luuid
+version dsound "sound"
+$CXX $OBJ/dsound/*.o $OBJ/dsound.res.o src/dsound/dsound.def -o $OUT/dsound.dll $LDFLAGS -lole32 -luuid -lwinmm -lavrt -lksuser -ldxguid -luuid
 ls -la $OUT

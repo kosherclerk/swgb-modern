@@ -26,6 +26,8 @@ from the user's own request. If they gave no version number, propose one.
    - `py -3.15 tools/check_personal.py <file>`
    - Get the DLLs in it with `gh run download <run id> -n package`, copy them to
      `build/out` and run `py -3.15 tools/test/run.py quick` and `run.py camera hdtext`.
+   - The draft's third file, `ddraw-v<version>.map.gz`, names the functions in crash
+     dumps of this version. Unpack it and run `check_personal.py` on it too.
 6. Publish: `gh release edit v<version> --draft=false --latest --notes-file <notes>`
 7. Compare each asset's `digest` from `gh release view v<version> --json assets`
    with the `sha256sum` of the files checked in step 5.

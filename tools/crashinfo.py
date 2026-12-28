@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Reads the minidumps the mod writes (CrashDumps/*.dmp) without a debugger.
+"""Reads the minidumps the mod writes (SWGBModern/logs/crash dumps/*.dmp) without a debugger.
 
-    python tools/crashinfo.py <dump> [ddraw.map]
+    python tools/crashinfo.py <dump> [ddraw.map or ddraw-v<version>.map.gz]
 
 Prints the exception, the registers, the bytes at the faulting address, every
 thread's instruction pointer and the return addresses found on the crashed
-thread's stack. With the build's ddraw.map (build/out/ddraw.map of the same
-version) addresses inside ddraw.dll are resolved to functions.
+thread's stack. With the ddraw.map of the same build, addresses inside ddraw.dll
+are resolved to functions. For a release it is among its files on GitHub (since 2.1.2),
+for a build of your own in build/out. The log's CRASH line says which version it was.
 """
 import bisect
+import gzip
 import re
 import struct
 import sys
@@ -82,7 +84,7 @@ def context(d, at):   # x86 CONTEXT: flags, Dr0-7, FloatSave, then these
 
 def load_map(path):
     syms = []
-    for line in open(path, encoding='utf-8', errors='replace'):
+    for line in (gzip.open if path.endswith('.gz') else open)(path, 'rt', encoding='utf-8', errors='replace'):
         m = re.match(r'^([0-9a-f]{8}) [0-9a-f]{8}\s+\d+\s+(\S.*)$', line)
         if m and not re.match(r'^([A-Za-z]:|\.|/)', m.group(2)):
             syms.append((int(m.group(1), 16), m.group(2).strip()))

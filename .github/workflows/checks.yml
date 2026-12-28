@@ -120,6 +120,7 @@ jobs:
             dist/SWGBModern-linux-x64
             build/out/ddraw.dll
             build/out/dsound.dll
+            build/out/ddraw.map
           if-no-files-found: error
           retention-days: 14
   # The launcher on Linux: its window, a stand-in for Wine, then the finished file on both kinds of desktop.
