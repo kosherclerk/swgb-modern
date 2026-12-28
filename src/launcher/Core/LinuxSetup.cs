@@ -25,20 +25,10 @@ public static class LinuxSetup
     public static bool Works(CancellationToken stop = default)
     {
         WineFails = false;
-        bool made = !Wine.PrefixMade;
-        if (Wine.Chosen != null) { if (made) Wine.MakePrefix(stop); return true; }            // the player's own decision
+        if (Wine.Chosen != null) { if (!Wine.PrefixMade) Wine.MakePrefix(stop); return true; }            // the player's own decision
         string version = Wine.VersionText() + " " + Wine.Program, done = Path.Combine(Wine.Prefix, "swgbmodern.txt");
         if (File.Exists(done) && File.ReadAllText(done) == version) return true;
-        if (!(made ? InNewFolder(stop) : Runs32()))
-        {
-            // Wine doesn't add the 32-bit part to a folder made without it. So a new one, and the old one back if that is no better.
-            if (made) { PutAside(); WineFails = true; }
-            else
-            {
-                PutAside();
-                if (!InNewFolder(stop)) { Wine.WaitUntilIdle(); Directory.Delete(Wine.Prefix, true); Directory.Move(Wine.Prefix + ".old", Wine.Prefix); WineFails = true; }
-            }
-        }
+        WineFails = !WineFolder.Check(Wine.Prefix, Wine.PlayersPrefix, Runs32, () => InNewFolder(stop), Idle);
         LauncherLog.Write($"a 32-bit program with {version}: {(WineFails ? "does not run" : "runs")}");
         if (!WineFails) File.WriteAllText(done, version);
         return !WineFails;
@@ -115,15 +105,9 @@ public static class LinuxSetup
     /// <summary>A new, empty Wine folder for the game. The old one stays beside it until the next time.</summary>
     public static void Reset()
     {
-        PutAside();
+        WineFolder.PutAside(Wine.Prefix, Wine.PlayersPrefix, Idle);
         Wine.MakePrefix();
     }
 
-    private static void PutAside()
-    {
-        Wine.WaitUntilIdle();
-        var old = Wine.Prefix + ".old";
-        if (Directory.Exists(old)) Directory.Delete(old, true);
-        if (Directory.Exists(Wine.Prefix)) Directory.Move(Wine.Prefix, old);
-    }
+    private static void Idle() => Wine.WaitUntilIdle();
 }

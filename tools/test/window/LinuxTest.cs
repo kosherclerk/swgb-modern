@@ -115,17 +115,26 @@ public static class LinuxTest
             Tool("wineserver", "exit 0");        // nothing runs any more
             Environment.SetEnvironmentVariable("FAKE_VERSION", "8.0");
             Environment.SetEnvironmentVariable("FAKE_64", "1");
+            // a folder that the player chose: never moved or deleted, whatever the check says. The other cases are in tools/test/mods
+            File.WriteAllText(P("prefix", "theirs"), "x"); Directory.CreateDirectory(P("prefix.old", "theirs too"));
+            check("a Wine folder of the player is left alone when the check fails", !LinuxSetup.Works() && LinuxSetup.WineFails && File.Exists(P("prefix", "theirs")) && Directory.Exists(P("prefix.old", "theirs too")));
+            bool refused = false; try { LinuxSetup.Reset(); } catch (InvalidOperationException) { refused = true; }
+            check("... and not reset", refused && File.Exists(P("prefix", "theirs")) && Directory.Exists(P("prefix.old", "theirs too")));
+            // from here on the launcher's own
+            var data = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+            Environment.SetEnvironmentVariable("WINEPREFIX", null); Environment.SetEnvironmentVariable("XDG_DATA_HOME", P("data"));
+            var own = P("data", "SWGBModern", "wine"); check("the launcher's own Wine folder", Wine.Prefix == own); Wine.MakePrefix();
             check("a Wine without its 32-bit part is noticed", !LinuxSetup.NeedsWine && !LinuxSetup.Works() && LinuxSetup.WineFails && Wine.PrefixMade);
-            Directory.Delete(P("prefix"), true);
+            Directory.Delete(own, true);
             check("... and its new folder isn't kept", !LinuxSetup.Works() && !Wine.PrefixMade);
             Environment.SetEnvironmentVariable("FAKE_64", null);
             check("an old Wine that works is taken", LinuxSetup.Works() && !LinuxSetup.WineFails && Wine.PrefixMade);
             Environment.SetEnvironmentVariable("FAKE_64", "1"); check("... and tried only once", LinuxSetup.Works());
             Environment.SetEnvironmentVariable("FAKE_VERSION", null); check("... but again after an update", !LinuxSetup.Works() && Wine.PrefixMade);
-            Directory.Delete(P("prefix"), true); Wine.MakePrefix();
+            Directory.Delete(own, true); Wine.MakePrefix();
             Environment.SetEnvironmentVariable("FAKE_64", null);
-            check("a folder made without the 32-bit part is replaced once that is installed", File.Exists(P("prefix", "only64")) && LinuxSetup.Works() && !File.Exists(P("prefix", "only64")));
-            Directory.Delete(P("prefix"), true); File.Delete(P("tools", "wineserver"));
+            check("a folder made without the 32-bit part is replaced once that is installed", File.Exists(Path.Combine(own, "only64")) && LinuxSetup.Works() && !File.Exists(Path.Combine(own, "only64")));
+            Directory.Delete(own, true); File.Delete(P("tools", "wineserver"));
             Environment.SetEnvironmentVariable("FAKE_LATE", "1");
             check("a Wine that is still working on its folder gets time", LinuxSetup.Works() && !LinuxSetup.WineFails);
             Environment.SetEnvironmentVariable("FAKE_LATE", null);
@@ -138,7 +147,7 @@ public static class LinuxTest
             check("... and a failure is said", said); Environment.SetEnvironmentVariable("FAKE_CODE", null);
 
             LinuxSetup.Reset();
-            check("a new Wine folder has no DirectPlay", Wine.PrefixMade && LinuxSetup.NeedsDirectPlay && Directory.Exists(P("prefix.old")));
+            check("a new Wine folder has no DirectPlay", Wine.PrefixMade && LinuxSetup.NeedsDirectPlay && Directory.Exists(own + ".old"));
             Tool("winetricks", """
                 echo "$* with $WINE" > "$WINEPREFIX/asked"; [ -n "$FAKE_CODE" ] && exit 1
                 mkdir -p "$WINEPREFIX/drive_c/windows/syswow64"; for f in dplayx.dll dpwsockx.dll; do printf 'MZ%0200d' 0 > "$WINEPREFIX/drive_c/windows/syswow64/$f"; done
@@ -146,8 +155,8 @@ public static class LinuxTest
             said = false; Environment.SetEnvironmentVariable("FAKE_CODE", "1"); try { LinuxSetup.InstallDirectPlay(default).Wait(); } catch (AggregateException e) when (e.InnerException is IOException) { said = true; }
             check("DirectPlay that can't be installed is said", said && LinuxSetup.NeedsDirectPlay); Environment.SetEnvironmentVariable("FAKE_CODE", null);
             LinuxSetup.InstallDirectPlay(default).Wait();
-            check("DirectPlay is installed by winetricks, into the game's Wine folder", LinuxSetup.HasWinetricks && !LinuxSetup.NeedsDirectPlay && File.ReadAllText(P("prefix", "asked")).Trim() == "-q directplay with " + P("wine11", "bin", "wine"));
-            Environment.SetEnvironmentVariable("PATH", path);
+            check("DirectPlay is installed by winetricks, into the game's Wine folder", LinuxSetup.HasWinetricks && !LinuxSetup.NeedsDirectPlay && File.ReadAllText(Path.Combine(own, "asked")).Trim() == "-q directplay with " + P("wine11", "bin", "wine"));
+            Environment.SetEnvironmentVariable("PATH", path); Environment.SetEnvironmentVariable("XDG_DATA_HOME", data); Environment.SetEnvironmentVariable("WINEPREFIX", P("prefix"));
 
             LauncherLog.Write("at " + Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "x"));
             check("log without the user's folder", !File.ReadAllText(LauncherLog.FilePath).Contains(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + "/x"));

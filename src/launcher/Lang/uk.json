@@ -448,6 +448,7 @@
  "The game needs Wine on Linux, and it isn't installed.": "У Linux для гри потрібен Wine, а його не встановлено.",
  "The game is a 32-bit program, and your Wine can't run those yet.": "Гра є 32-бітною програмою, а ваш Wine поки що не запускає таких програм.",
  "The game runs with {0}. For multiplayer, one more part is needed.": "Гра працює з {0}. Лише для багатокористувацької гри потрібен ще один компонент.",
+ "You chose this Wine folder yourself with WINEPREFIX, so the launcher doesn't change it. If your Wine already has its 32-bit part, choose a new folder or start the launcher without WINEPREFIX.": "Ви самі вибрали цю папку Wine через WINEPREFIX, тому лаунчер її не змінює. Якщо ваш Wine уже має 32-бітну частину, виберіть нову папку або запустіть лаунчер без WINEPREFIX.",
  "The launcher doesn't know how to install {0} on {1}. Look it up in the documentation of your Linux distribution, install it, and then click \"Check again\".": "Лаунчер не знає, як установити {0} у {1}. Знайдіть це в документації вашого дистрибутива Linux, установіть програму, а потім натисніть «Перевірити ще раз».",
  "The package manager of {0} can't find winetricks. On Debian, it is in a section called \"contrib\", which you have to turn on first.": "Джерела пакетів {0} не містять winetricks. У Debian він у розділі «contrib», який спочатку потрібно ввімкнути.",
  "Enter this command in a terminal. Then restart the PC and start the launcher again:": "Введіть цю команду в терміналі. Потім перезавантажте ПК і знову запустіть лаунчер:",

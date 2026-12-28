@@ -111,6 +111,8 @@ public sealed class LinuxDialog : LauncherDialog
             : Script != null ? F($"The button installs it with the package manager of {_now.System.Name}. Your system asks for your password.")
             : _now.System.Manager == Packages.RpmOstree ? T("Enter this command in a terminal. Then restart the PC and start the launcher again:")
             : T("Enter this command in a terminal. Then click \"Check again\":");
+        if (_now.WineFails && Wine.PlayersPrefix)
+            _how.Text = T("You chose this Wine folder yourself with WINEPREFIX, so the launcher doesn't change it. If your Wine already has its 32-bit part, choose a new folder or start the launcher without WINEPREFIX.") + "\n\n" + _how.Text;
         _how.IsVisible = _how.Text != "";
         _play.IsVisible = _now.NoDirectPlay; _play.IsEnabled = !_busy;
         // what is missing can be installed from here, or only winetricks has to run

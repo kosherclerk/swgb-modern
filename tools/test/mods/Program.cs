@@ -197,6 +197,41 @@ try
     Check("the mod has its own files", Read(Path.Combine(a.Dir, "Sound", "a.wav")) == "modded");
     Check("... and the game's", File.Exists(Path.Combine(a.Dir, "Data", "graphics.drs")) && Read(Path.Combine(a.Dir, "player.nf1")) == "players");
     Check("no saves, settings or files of this program", !File.Exists(Path.Combine(a.Dir, "SaveGame", "mine.gax")) && !Directory.Exists(Path.Combine(a.Dir, "SWGBModern")) && !File.Exists(Path.Combine(a.Dir, "SWGBModern.ini")));
+    // ---- the Wine folder on Linux, with stand-ins for Wine: what the launcher may replace, and what it may not
+    {
+        string w = P("Wine", "own"); bool can = false, canNew = false, canceled = false;
+        void New(string name, string holds) { Text(P("Wine", name, "system.reg"), holds); }
+        string All() => string.Join(" ", !Directory.Exists(P("Wine")) ? [] : Directory.GetDirectories(P("Wine")).Order(StringComparer.Ordinal).Select(d => Path.GetFileName(d) + "=" + (File.Exists(Path.Combine(d, "system.reg")) ? Read(Path.Combine(d, "system.reg")) : "?")));
+        bool Make() { New("own", "new"); if (canceled) throw new OperationCanceledException(); return canNew; }
+        string Try(bool players, bool runs, bool runsNew, bool cancel = false)
+        {
+            can = runs; canNew = runsNew; canceled = cancel; string r;
+            try { r = WineFolder.Check(w, players, () => can, Make, () => { }) ? "runs" : "fails"; } catch (OperationCanceledException) { r = "canceled"; }
+            return r + ": " + All();
+        }
+        void Start(params string[] names) { if (Directory.Exists(P("Wine"))) Directory.Delete(P("Wine"), true); foreach (var n in names) New(n, n); }
+        void Is(string what, string got, string wanted) => Check($"Wine folder, {what}: {got}", got == wanted);
+
+        Start("own", "own.old");
+        Is("the player's, fails", Try(true, false, true), "fails: own=own own.old=own.old");
+        Is("the player's, fails with a new one too", Try(true, false, false), "fails: own=own own.old=own.old");
+        Is("the player's, runs", Try(true, true, false), "runs: own=own own.old=own.old");
+        bool refused = false; try { WineFolder.PutAside(w, true, () => { }); } catch (InvalidOperationException) { refused = true; }
+        Is("the player's, reset is refused", $"{refused}: {All()}", "True: own=own own.old=own.old");
+        Start("own.old"); Directory.CreateDirectory(w); Text(P("Wine", "own", "notes.txt"), "x");
+        Is("the player's, there but empty", Try(true, false, false), "fails: own=new own.old=own.old"); Check("... and nothing in it is deleted", File.Exists(P("Wine", "own", "notes.txt")));
+        Start("own.old");
+        Is("the player's, not there yet", Try(true, false, false), "fails: own.old=own.old");
+
+        Start("own", "own.old");
+        Is("the launcher's, no better when new", Try(false, false, false), "fails: own=own own.old=own.old");
+        Is("the launcher's, canceled", Try(false, false, true, cancel: true), "canceled: own=own own.old=own.old");
+        Is("the launcher's, better when new", Try(false, false, true), "runs: own=new own.old=own");
+        Start("own.before", "own.old"); New("own", "half made");
+        Is("the launcher's, ended in the middle of it", Try(false, true, false), "runs: own=own.before own.old=own.old");
+        Start(); Is("the launcher's, not there yet and fails", Try(false, false, false), "fails: ");
+        Start("own", "own.old"); WineFolder.PutAside(w, false, () => { }); Is("the launcher's, reset", All(), "own.old=own");
+    }
     Check("the replaced DLL is the player's own", Read(Path.Combine(a.Dir, "ddraw.dll")) == "theirs");
     Check("the original is unchanged", Snapshot(game) == before);
     Check("other rules, other code", GenieFiles.RulesCode(a.Dir, GameVariant.CloneCampaigns) != beforeRules);

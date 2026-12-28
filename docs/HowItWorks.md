@@ -168,7 +168,7 @@ The launcher runs directly on Linux and starts the game with Wine. [The game on 
 - It doesn't check the version. Instead, it runs a small 32-bit program once to see whether this Wine can run the game.
 - If Wine is missing, the launcher installs it with the package manager of your distribution, through `pkexec`. Your system asks for the password, and the launcher never sees it. The launcher doesn't contain Wine and doesn't download it from anywhere else.
 - Some distributions build Wine without support for 32-bit programs and offer it as a separate package. On Debian and Ubuntu, the launcher finds out by looking at the packages that `wine64` recommends.
-- The game has its own Wine folder, `~/.local/share/SWGBModern/wine`. Your other Wine folders are not touched. Set `WINEPREFIX` to use a different one.
+- The game has its own Wine folder, `~/.local/share/SWGBModern/wine`. Your other Wine folders are not touched. Set `WINEPREFIX` to use a different one. The launcher only adds what the game needs to such a folder. It never replaces, moves or resets it.
 - Wine has its own `ddraw` and `dsound`. The launcher tells Wine to use the ones in the game folder.
 - Messages from Wine are saved in `wine.log`, next to the other logs.
 

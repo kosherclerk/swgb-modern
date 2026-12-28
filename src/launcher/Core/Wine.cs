@@ -17,6 +17,9 @@ public static class Wine
     public static string Prefix => Environment.GetEnvironmentVariable("WINEPREFIX") is { Length: > 0 } own ? own
         : Path.Combine(LauncherLog.Own(Environment.SpecialFolder.LocalApplicationData), "wine");
 
+    /// <summary>The player chose that folder. The launcher uses it, but never moves or deletes it.</summary>
+    public static bool PlayersPrefix => Environment.GetEnvironmentVariable("WINEPREFIX") is { Length: > 0 };
+
     /// <summary>The wine program, or null if there is none.</summary>
     public static string? Program => Chosen ?? Find("wine");
 
@@ -69,7 +72,7 @@ public static class Wine
     /// <summary>What the game has to call a file: Wine shows the whole disk as drive Z.</summary>
     public static string PathOf(string path) => "Z:" + Path.GetFullPath(path).Replace('/', '\\');
 
-    public static bool PrefixMade => File.Exists(Path.Combine(Prefix, "system.reg"));
+    public static bool PrefixMade => WineFolder.Made(Prefix);
 
     /// <summary>Makes the prefix, which takes half a minute. Wine would do it at the first start too, but then nobody knows what it waits for.</summary>
     public static void MakePrefix() => MakePrefix(default);
