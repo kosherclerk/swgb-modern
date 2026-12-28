@@ -10,6 +10,10 @@
 6. **Clone Campaigns runs in the background without a window?** GOG installers from around 2014 include an old `win32.dll` that can prevent the game from starting on Windows 10 and 11. Start the game from the launcher. It uses a corrected copy of the file.
 7. **Still no window?** The launcher notices this after about 25 seconds (90 for Expanding Fronts), saves details to its log and offers to end the game. Please report it (see below).
 
+## The launcher doesn't start after an update
+
+The update keeps the previous launcher until the new one has started. Look for `SWGBModern.exe.old` in the launcher's folder. Delete the new `SWGBModern.exe`, rename `SWGBModern.exe.old` to `SWGBModern.exe` and start it. Then please [report the problem](#reporting-a-bug).
+
 ## The mod won't install
 
 Windows protects `Program Files`. Run the launcher once as administrator, or move the game to another folder. Make sure the game is closed.
@@ -41,6 +45,25 @@ Windows protects `Program Files`. Run the launcher once as administrator, or mov
 - **Some players don't have the mod.** That's fine. Players with and without the mod can play together.
 
 **Reporting a network problem.** Turn on *Write a log file* on the Fixes tab on every PC, play until the problem appears, and send the logs of all players. The log shows when players left, when the game waited for others and whether the PCs stayed in sync. It doesn't contain player names. If you want to look yourself, search for `OUT OF SYNC`. There is also [a script](Development.md#network-games) that compares the logs of two players.
+
+## What the log tells you
+
+Turn on *Write a log file* on the Fixes tab and start the game. The log is `SWGBModern\logs\SWGBModern.log` in the game folder. The first line shows the version of the mod.
+
+| In the log | What it means | What to do |
+|---|---|---|
+| `setting not valid:` | A value in `SWGBModern.ini` can't be used. The line shows the setting and the default that is used instead. | Correct it in the launcher or in the file. [Settings](Settings.md) lists the values. |
+| `none left out` | All changes to the game's program are in place. | Nothing |
+| `LEFT OUT because this program is different` | Some changes didn't fit your version of the game, so the mod skipped them. The line lists them. The game should still run, but without these improvements. | Report it and mention where your game comes from. |
+| `ddraw loaded into Unknown` | The mod doesn't know this program. It draws the picture, but changes nothing in the game. | Start one of the [supported versions](HowItWorks.md#game-versions). |
+| `(fallback)` | The chosen renderer didn't start, so the mod uses another one. | Update your graphics driver, or choose another *Renderer*. |
+| `is left out, it failed repeatedly` | This renderer crashed twice while starting. | Choose another *Renderer* on the Display tab. |
+| `present failed, recreating` | The graphics driver was reset. Once is harmless. | If it happens often, update your driver or choose another *Renderer*. |
+| `could not be played` | Windows can't play one of the game's videos. | Start the game from the launcher. It offers to convert the videos. |
+| `device lost or unavailable, retrying` | There is no sound device, or it was disconnected. The sound comes back when there is one. | Check the sound output in Windows. |
+| `waiting for the other players` | The game has stopped because the next turn of another player hasn't arrived. | If it happens often, check the network connection. |
+| `OUT OF SYNC` | The PCs no longer agree about the state of the game. | See [Multiplayer](#multiplayer). |
+| `CRASH:` | The game crashed. The line shows the version of the mod and the name of the crash dump. | Report it with the crash dump. |
 
 ## Reporting a bug
 

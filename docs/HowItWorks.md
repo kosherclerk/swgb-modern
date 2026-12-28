@@ -205,9 +205,9 @@ The GOG and Steam versions have the same data and the same game code. They diffe
 
 ## Safety
 
-- **Game files.** The mod only adds files. If there is already another `ddraw.dll` or `dsound.dll`, the launcher makes a backup, and *Uninstall...* restores it.
+- **Game files.** The mod only adds files. If there is already another `ddraw.dll` or `dsound.dll`, the launcher makes a backup, and *Uninstall...* restores it. If you installed several of them over time, it keeps them all in `SWGBModern\backup` and restores the last one.
 - **Power loss.** Settings and DLLs are written to a temporary file first and then swapped in. An interruption can't leave a half-written file.
-- **Updates.** The launcher downloads updates only from this project's GitHub releases, over HTTPS, and checks their SHA-256 hash. If a new launcher doesn't start, the old one is restored.
+- **Updates.** The launcher downloads updates only from this project's GitHub releases, over HTTPS, and checks their SHA-256 hash. The old launcher is renamed to `SWGBModern.exe.old` and only deleted once the new one has started.
 - **Renderers.** If a renderer keeps crashing or failing, the mod stops using it for a while. See [Rendering](Rendering.md#when-a-renderer-fails).
 - **Crash dumps.** If the game crashes or runs out of memory, the mod saves a dump to `SWGBModern\logs\crash dumps`. It keeps the 10 newest and never uploads them.
 - **Testing.** Both DLLs are tested with random calls in all six renderers, with tools that find memory errors (AddressSanitizer and UndefinedBehaviorSanitizer). See [Building and testing](Development.md#testing).

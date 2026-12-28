@@ -12,7 +12,7 @@ You need:
 
 ```bash
 ./build.sh            # builds ddraw.dll and dsound.dll into build/out
-./package.sh 2.0.3    # builds the launcher with both DLLs embedded:
+./package.sh          # builds the launcher with both DLLs embedded:
                       # dist/SWGBModern.exe and dist/SWGBModern-linux-x64
 ```
 
@@ -20,7 +20,7 @@ You need:
 
 ```bash
 py -3.15 tools/test/run.py quick   # under a minute, doesn't need the game
-py -3.15 tools/test/run.py all     # about 35 minutes, takes over your mouse and screen for a part of it
+py -3.15 tools/test/run.py all     # about 20 minutes, takes over your mouse and screen for a part of it
 py -3.15 tools/test/run.py changed # quick, plus the game tests for the files you changed
 py -3.15 tools/test/run.py fog     # only the tests with this word in their name
 py -3.15 tools/test/run.py failed  # only the tests that failed last time
@@ -128,7 +128,7 @@ This builds both DLLs with AddressSanitizer and UndefinedBehaviorSanitizer. It t
 |---|---|
 | `tools/test/look.py` | Takes screenshots of common scenes |
 | `tools/test/play.ps1` | Clicks PLAY in the launcher for one or more test copies of the game. It uses separate settings. |
-| `tools/check_docs.py` | Checks the links in the documents, the table of settings, and the names of buttons and options from the launcher. Part of `quick`. |
+| `tools/check_docs.py` | Checks the links in the documents, the table of settings, the log messages in Troubleshooting, and the names of buttons and options from the launcher. Part of `quick`. |
 | `tools/test/window` | Draws every tab and dialog of the launcher in every language and saves the pictures. Doesn't need a screen. On Linux, it also tests how the launcher uses Wine. Part of `quick`. |
 | `tools/test/linux.sh <file>` | Starts the finished launcher on Linux, on Wayland and on X11 |
 | `tools/test/wine.sh <python> <game> wayland` | Runs the game tests on Linux, on Wayland or `x11`. It needs the Windows version of Python, which runs in Wine. The game folder must be a copy. |
@@ -138,7 +138,8 @@ This builds both DLLs with AddressSanitizer and UndefinedBehaviorSanitizer. It t
 | `tools/test/vkcheck.sh` | Runs the Vulkan renderer with the Vulkan validation layer |
 | `tools/test/guard.sh` | Tests the logic that disables failing renderers |
 | `tools/test/safestart.py` | Tests the same thing by killing the real game during startup |
-| `tools/crashinfo.py` | Reads a crash dump |
+| `tools/crashinfo.py <dump> [map]` | Reads a crash dump. To see the names of the mod's functions, add the `ddraw-v….map.gz` file from the same release, or `build/out/ddraw.map` for your own build. |
+| `tools/dllversion.py <file>` | Prints the version of a built DLL and the commit it comes from |
 | `tools/sigfind.py` | Finds the patch locations in other builds of the game using byte signatures |
 
 ## Checks on GitHub
