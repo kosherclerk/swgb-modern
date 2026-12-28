@@ -3,7 +3,7 @@
 name: Linux distributions
 on:
   push:
-    paths: [src/launcher/Core/Distro.cs, src/launcher/Core/LinuxSetup.cs, src/launcher/Core/Wine.cs, src/launcher/Core/LauncherLog.cs, tools/test/distro.sh, tools/test/dplay.c, "tools/test/window/*.cs", .github/workflows/distros.yml]
+    paths: [src/launcher/Core/Distro.cs, src/launcher/Core/LinuxSetup.cs, src/launcher/Core/Wine.cs, src/launcher/Core/WineFolder.cs, src/launcher/Core/LauncherLog.cs, tools/test/distro.sh, tools/test/dplay.c, "tools/test/window/*.cs", .github/workflows/distros.yml]
   workflow_dispatch:
 permissions:
   contents: read
