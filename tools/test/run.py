@@ -65,7 +65,7 @@ ingame = [('panels of all civilizations, Clone Campaigns', game('panels.py', 'ba
           ('4 GB option', game('fourgb.py')), ('4 GB option, base game', game('fourgb.py', 'Battlegrounds.exe')),
           ('driver that crashes at the start', game('safestart.py')), *(('network game: ' + n, game('multiplayer.py', *a)) for n, *a in (
               ('the same camera for all', 'rule'), ('8 players', 'eight'), ('4 players and 4 computers', 'four'), ('2 players and 6 computers', 'two'), ('a player who vanishes', 'vanished'), ('the host vanishes', 'host'), ('leaving and playing again', 'again'),
-              ('saved and loaded', 'saved'), ('base game, Gungans', 'base', 'gungans'), ('short turns', 'fast', 'fastline'), ('short turns, everyone with the mod', 'fastall'), ('a bad line', 'line'), ('lost messages', 'lost'),
+              ('saved and loaded', 'saved'), ('base game, Gungans', 'base', 'gungans'), ('short turns', 'fast', 'fastline'), ('short turns, everyone with the mod', 'fastall'), ('a bad line', 'line'), ('lost messages', 'lost'), ('the start on a bad line', 'begins'),
               ('a player who is away', 'away'), ('all options against none', 'settings'), ('without the mod', 'unmodded'), ('4 GB and Steam', 'versions'), ('differences are noticed', 'difference'))),
           ('partial updates', game('partial.py', 'd3d11')), ('partial updates in the other renderers', game('partial.py', 'd3d12', 'vulkan', 'd3d10', 'opengl', 'software')),
           ('renderers and quitting', game('renderers.py'))]

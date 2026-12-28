@@ -82,7 +82,8 @@ struct Match {
     uint32_t turn = 0, buf = 0, gran = 0;                          // the turn that runs now
     double start = 0, length = 0, begun = 0;                       // when it had to start, its time, and when it did
     double seen = 0, early = 0;                                    // when all messages for it, and for the next one, were there
-    bool controlled = false, guessed = false;                      // we have set the length; only once, from the slow start
+    bool all = false;                                              // everybody has this mod
+    bool controlled = false, guessed = false, sure = false;                      // we have set the length; only once, from the slow start
     std::vector<float> late;                                       // when they came, ms after it began; less than 0: before
     std::vector<float> took;                                       // ms from the beginning of one turn to the next, since this length began
     double since = 0, hold = 0;                                    // longer turns were needed, and stay for a while
@@ -148,7 +149,7 @@ void Look(const uint8_t* net, const uint8_t* speed) {
         m.turn = turn; m.seen = m.early; m.early = 0;
         m.buf = At<uint32_t>(speed, 0x11C); m.gran = At<uint32_t>(speed, 0x12C);
         const double length = (m.buf + 1) * m.gran * kPace;
-        if (length != m.length) m.took.clear(); else m.took.push_back((float)(now - m.begun));
+        if (length != m.length) { m.took.clear(); if (m.all) m.late.clear(); } else m.took.push_back((float)(now - m.begun));
         if (m.took.size() > 40) m.took.erase(m.took.begin());
         m.length = length;
         m.begun = now;
@@ -235,8 +236,15 @@ int __fastcall Calc(uint8_t* speed, void* edx, uint32_t* gran, uint32_t* buf, in
     // Turns to look at before the next change. The first guess is often too long, and 20 long
     // turns would be eight seconds or more. So these may get shorter sooner, but not longer:
     // that takes more than one bad moment.
-    const double way = NetLost::Trip(25) / 2;                      // the slow ones were lost, or that player was still loading
-    const uint32_t enough = !m.controlled ? (way ? 1 : 2) : m.guessed ? 8 : m.length > 250 ? 10 : 20;
+    // If all have this mod, one confirmed message is enough for the first guess, and fewer turns to correct it.
+    // Without it, the times change too much for that: measured with 3 of 100 packets lost, it took longer.
+    bool all = true;
+    for (int i = 1; i <= 8; i++) if (i != (int)me && Person(net, i) && !m.mod[i] && !NetLost::Marked(i)) all = false;
+    m.all = all;
+    const double way = NetLost::Trip(25, all ? 1 : 2) / 2;         // the slow ones were lost, or that player was still loading
+    // Guessed before it was clear that they have it? Then once more.
+    const bool again = m.guessed && !m.sure && all && way && way < 250, first = !m.controlled || again;
+    const uint32_t enough = first ? (way && (!all || way < 250) ? 1 : 2) : m.guessed ? (all || m.length > 450 ? (uint32_t)std::clamp(2000 / m.length, 3.0, 8.0) : 8) : m.length > 250 ? 10 : 20;
     if (m.late.size() < enough) return 0;
     // How long do messages take? The others begin a turn when the host's message for the last
     // one arrives (End; without this mod they do that anyway), and theirs takes as long again:
@@ -248,11 +256,12 @@ int __fastcall Calc(uint8_t* speed, void* edx, uint32_t* gran, uint32_t* buf, in
     const double real = took.empty() ? 0 : took[took.size() / 2];   // the usual one: a PC that hung once does not count
     std::sort(v.rbegin(), v.rend());
     // The first time, the turns are still so long that this would be far too much. Then it is the way
-    // to the farthest player, and a little on each side until the message is noticed.
-    double came = m.controlled ? (v[v.size() / 4] + real) / 2 : way ? std::min<double>(v.back(), way + 15) : v.back();
+    // to the farthest player, and a little on each side until the message is noticed. The shortest time that
+    // the host has seen is there and back.
+    double came = !first ? (v[v.size() / 4] + real) / 2 : way ? std::min<double>(v.back(), (all ? 1.2 * way : way) + 15) : all ? 0.6 * v.back() + 15 : v.back();
     // It never takes longer than there and back. A player without this mod hardly catches up after
     // a lost message, so that theirs come at the end of each turn, however long it is.
-    if (way) came = std::min(came, NetLost::Trip(50) + 20);
+    if (way) came = std::min(came, NetLost::Trip(50, all ? 1 : 2) + 20);
     // The loop makes one step for each picture. Steps shorter than a picture would make the
     // game slower than it should be.
     uint32_t picture = Usual(m.pictures[me]), shortest = 15, most = 60;
@@ -268,6 +277,9 @@ int __fastcall Calc(uint8_t* speed, void* edx, uint32_t* gran, uint32_t* buf, in
     const double length = std::min(std::max(came + 5, 2 * shortest * kPace), 1800.0);
     const uint32_t oldBuf = At<uint32_t>(speed, 0x11C), oldGran = At<uint32_t>(speed, 0x12C);
     const double old = (oldBuf + 1) * oldGran * kPace;
+    // A long first guess comes from a lost message more often than from a slow line, and to get rid of it
+    // takes several of these turns: up to 30 seconds until a match ran well. So more turns have to say the same.
+    if (!m.controlled && m.late.size() < (length > old ? 20u : length > 450 ? 4u : 0u)) return 0;
     if (m.controlled) {
         if (length > old && m.late.size() < 20) return 0;
         if (length > old * 1.05) {
@@ -279,7 +291,8 @@ int __fastcall Calc(uint8_t* speed, void* edx, uint32_t* gran, uint32_t* buf, in
     const uint32_t b = std::min((uint32_t)std::max((int)(world / shortest + 0.01) - 1, 1), most), g = std::max((uint32_t)(world / (b + 1) + 0.99), shortest);
     if (b == oldBuf && g == oldGran) return 0;
     LOG("network game: turns of %.0f ms (%u x %u); messages take %.0f ms, a picture %u ms, a turn took %.0f ms", (b + 1) * g * kPace, b, g, came, picture, real);
-    m.guessed = !m.controlled;
+    m.guessed = first;
+    m.sure = all;
     m.controlled = true;
     m.late.clear();
     *gran = g; *buf = b;

@@ -155,7 +155,9 @@ class Match:
                 b.send("(s.menu(560, 236), s.menu(603, 403), n.wait('MP Setup Screen', 2))[2]"); time.sleep(.3)
             out = [b for b, there in [(b, b.answer()) for b in out] if not there]
             if not out: break
-        else: raise RuntimeError('the game was not found: ' + out[0]('n.screen()'))
+        else:
+            i = self.both.index(out[0]); out[0]("grab().save('not_joined.png')")
+            raise RuntimeError('player %d did not join, picture not_joined.png: %s\n%s' % (i + 1, out[0]('n.screen()'), '' if out[0]('s.wrapper') else self.log(i)[-1500:]))
         time.sleep(1.5)
 
     def large(self):
@@ -472,6 +474,20 @@ def lost():
             check('a lost message does not stop the game: %d ms' % ms[1], ms[1] < most, m.log(0)[-900:])      # not the longest one: a game can hang for once
 
 
+def begins():
+    """a far player on a bad line: after the first turns of 900 ms the length must fit at once, not after ten long ones"""
+    for _ in range(3):                                         # a message lost in the first turns can still make it longer
+      with Match(ALL, FEW, line='150,3') as m:
+        m.room(); m.start(0)
+        ms = m.a("""(lambda turn, at: (at(12), time.perf_counter(), at(22), time.perf_counter()))(
+            lambda: n.state()['turn'], lambda t: [time.sleep(.01) for _ in range(4000) if n.state()['turn'] < t])[1::2]""")
+        ms = (ms[1] - ms[0]) * 100; m.play(8); m.look(); m.same(3)
+        print('  turns 12 to 22: %.0f ms each;' % ms, re.findall(r'turns of (\d+) ms \(', m.log(0)))
+        log = m.log(0)[-900:]
+      if ms < 300: break
+    check('the first turns fit the line: %.0f ms' % ms, ms < 300, log)
+
+
 def fast(line=None, all_=False):
     """FastTurns, against a player without the mod: orders are carried out sooner, soon after the start,
     and the game runs as fast as the original, not faster"""
@@ -539,7 +555,7 @@ def again():
         check('autosave works again when playing alone', re.search(r'^autosave \d', m.log(0), re.M), m.log(0)[-600:])
 
 
-SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, lost, difference, saved, vanished, host, again, rule, rule_ef, ef)}
+SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, lost, begins, difference, saved, vanished, host, again, rule, rule_ef, ef)}
 
 
 if __name__ == '__main__':

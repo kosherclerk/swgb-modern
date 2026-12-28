@@ -11,7 +11,7 @@ The original multiplayer code has two weak points: orders are slow even on a per
 | | Original game | With the mod |
 |---|---|---|
 | Time from an order until the unit moves, on a good connection | About 0.4 seconds | About 0.1 seconds or less |
-| Start of a match | Everything jerks for about 16 seconds | Smooth after 3–4 seconds |
+| Start of a match | Everything jerks for about 16 seconds | Smooth after 3–5 seconds, sometimes about 10 on a very bad connection |
 | A message gets lost | Everyone waits for more than half a second | The message is sent again right away |
 | Someone switches to another program | The others may have to wait | The match continues normally |
 | Players with larger screens | See more of the map | Can be limited to the same view |
@@ -37,6 +37,12 @@ The host's PC decides how long a turn is. The original never makes a turn shorte
 | Everyone has the mod | 27 ms |
 
 On a slow connection, the turns are longer. The mod adjusts them all the time.
+
+**The start of a match.** Every match starts with turns of 900 ms, because all PCs have to use the same length and nobody has measured the connection yet. After one or two of these turns, the mod on the host's PC estimates the right length. The change takes effect two turns later.
+
+- If everyone has the mod, one confirmed message is enough for the estimate.
+- A player without the mod can't catch up as quickly after a lost message. The mod is more careful then.
+- A lost message can make the connection look much slower than it is. The mod only accepts a long estimate if several turns confirm it.
 
 Two problems had to be solved:
 

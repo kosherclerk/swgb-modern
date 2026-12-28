@@ -42,7 +42,7 @@ const int kMost = 10;                                              // copies; th
 typedef int(WINAPI* SendToFn)(uintptr_t socket, const char* data, int size, int flags, const void* to, int length);
 typedef int(WINAPI* RecvFromFn)(uintptr_t socket, char* data, int size, int flags, void* from, int* length);
 SendToFn g_sendTo; RecvFromFn g_recvFrom;
-struct Packet { double sent, due; uintptr_t socket; int flags, size, length, copies; char to[32], data[512]; };
+struct Packet { double sent, due; bool second; uintptr_t socket; int flags, size, length, copies; char to[32], data[512]; };
 std::vector<Packet> g_sent;                                        // and not confirmed
 Packet g_line[10];                                                 // a confirmation for each player: how to reach them
 CRITICAL_SECTION g_lock;                                           // DirectPlay may send from a thread of its own
@@ -52,6 +52,7 @@ struct Player {
     std::vector<float> took;                                       // ms until messages were confirmed
     double wait = 250;                                             // more than that is late
     double lost = 0;                                               // when a confirmation was late for the last time
+    uint32_t newest = 0;                                           // the highest number sent there
     double asked = 0; uint32_t missing = 0;                        // when we asked for a message, and for which
     int marks = 0;                                                 // messages with a confirmation in them
     uint32_t got = 0; double gotAt = 0;                            // the last message from there, and when it came
@@ -134,7 +135,7 @@ int WINAPI SendTo(uintptr_t socket, const char* data, int size, int flags, const
     Locked hold(g_lock);
     if (!g_on || g_sent.size() >= 256) return g_sendTo(socket, data, size, flags, to, length);      // nobody looks: the game is busy
     Packet& p = g_sent.emplace_back();
-    p.sent = Milliseconds(); p.due = 0; p.copies = 0;
+    p.sent = Milliseconds(); p.due = 0; p.copies = 0; p.second = false;
     p.socket = socket; p.flags = flags; p.size = size; p.length = length;
     memcpy(p.to, to, length); memcpy(p.data, data, size);
     const int i = PlayerOf(g_net, p);
@@ -164,6 +165,10 @@ void Begin() {
     g_sent.clear(); g_confirmed.clear(); for (Packet& p : g_line) p.size = 0;          // of the last game
     for (Player& p : g_player) p = {};
     g_count = {}; g_count.begun = Milliseconds(); g_count.next = 20000;
+    uint32_t before = 0;                                           // the engine may send one of these a second time
+    const uint8_t* slot = At<const uint8_t*>(g_net, 0x1DDC);
+    for (int i = 0; slot && i < kSlots; i++, slot += kSlot) before = std::max(before, At<uint32_t>(slot, 4));
+    for (Player& p : g_player) p.newest = before;
     g_on = was && g_sendTo;
     LOG("network game: lost messages are %s", g_on ? "sent again quickly" : "left to the game");
 }
@@ -253,13 +258,18 @@ void Look(const uint8_t* net) {
         if (!slot || !At<uint32_t>(slot, 0x10 + 4 * i)) {          // confirmed, or never numbered
             const bool last = !Shares(player) || (At<uint16_t>(p.data, kHead + 8) == player.confirmed && player.held < 255);
             const double took = now - p.sent - (Shares(player) ? player.held : 0);
-            if (p.due && last) {                                   // not one that was confirmed with a later one
+            if (p.due && last && !p.second) {                      // not one that was confirmed with a later one
                 if (took > player.wait) player.lost = now;
                 Took(player, took);
             }
             return true;
         }
-        if (!p.due) { g_count.messages++; p.due = p.sent + Next(player, 0, now); }
+        if (!p.due) {
+            // Sent before, by the engine itself: the confirmation can be for the first one, and would seem to take no time.
+            const uint32_t number = At<uint32_t>(p.data, kHead + 8);
+            p.second = number <= player.newest; player.newest = std::max(player.newest, number);
+            g_count.messages++; p.due = p.sent + Next(player, 0, now);
+        }
         if (now < p.due) return false;
         if (p.copies == kMost) return true;
         Send(p, i); g_count.again++; p.copies++;
@@ -281,6 +291,7 @@ void Look(const uint8_t* net) {
 }
 
 bool Shares(int i) { return g_on && i >= 1 && i <= 8 && Shares(g_player[i]); }
+bool Marked(int i) { return g_on && i >= 1 && i <= 8 && g_player[i].marks > 0; }
 
 // The original answers only once in half a second for the same number, even if that message was
 // not sent yet or the answer got lost. But it remembers no more than the last number (+1438h + 4i,
@@ -303,11 +314,12 @@ void Ask(const uint8_t* net, int i) {
     g_player[i].missing = missing;
 }
 
-double Trip(int at) {
+double Trip(int at, size_t least) {
     double most = 0;
-    for (const Player& p : g_player) {
-        std::vector<float> v = p.took;
-        if (v.size() < 2) continue;
+    for (int i = 1; i <= 8; i++) {
+        std::vector<float> v = g_player[i].took;
+        if (v.empty() && g_line[i].size && least == 1) return 0;
+        if (v.size() < least) continue;
         std::sort(v.begin(), v.end());
         most = std::max<double>(most, v[v.size() * at / 100]);
     }
