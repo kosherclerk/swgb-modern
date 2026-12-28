@@ -499,6 +499,8 @@ class Session:
             if self.wrapper and not BACKGROUND: self.to_front()
             self.wait_log('Renderer: using', 15)
             self.settle(6)
+            left = None if self.wrapper else re.search('LEFT OUT.*', self.log())       # whatever is tested, the engine's changes fit
+            if left: raise RuntimeError(left[0])
         except BaseException:
             self.__exit__(None, None, None)
             raise

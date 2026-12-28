@@ -26,10 +26,10 @@ namespace {
 // Patch `len` bytes at `at` (verified against `expect`) with a jump to the cave.
 bool Detour(uintptr_t at, std::initializer_list<uint8_t> expect, Cave& c, const char* what) {
     std::vector<uint8_t> e(expect);
-    if (!PatchCheck(at, e.data(), e.size())) { LOG("patch %s: bytes at %08x differ - skipped", what, (unsigned)at); return false; }
-    if (!c.From(at, e.size())) { LOG("patch %s: failed", what); return false; }
+    if (!PatchCheck(at, e.data(), e.size())) { LOG("patch %s: bytes at %08x differ - skipped", what, (unsigned)at); return Patched(what, false); }
+    if (!c.From(at, e.size())) { LOG("patch %s: failed", what); return Patched(what, false); }
     LOG("patch %s: ok", what);
-    return true;
+    return Patched(what, true);
 }
 
 // Replace an imm32 inside the instruction at `at` (searched within 12 bytes).
@@ -136,6 +136,7 @@ void ApplyFrameRate(const ExeLayout& L) {
     }
     LOG("frame rate: world update 50 -> %u ms (%s), main view redraw 100 -> %u ms (%s), minimap 333 -> %u ms (%s)",
         world, c ? "ok" : "skipped", view, a ? "ok" : "skipped", map, b ? "ok" : "skipped");
+    Patched("frame rate", a && b && c);
 }
 
 // Smooth camera. The scroll routines (mouse at the screen edge, arrow keys)
@@ -251,12 +252,13 @@ void ApplyViewRounding(const ExeLayout& L) {
     static const uint8_t a[] = {0xDE, 0xC1, 0x2B, 0xD9, 0x66, 0x89, 0x9E, 0x28, 0x01, 0x00, 0x00, 0xE8};
     static const uint8_t b[] = {0xDE, 0xE9, 0xE8};
     const uintptr_t m = L.viewFrac;
-    if (!m || !PatchCheck(m, a, sizeof(a)) || !PatchCheck(m + 0x2c, b, sizeof(b))) { LOG("view rounding: not found"); return; }
+    if (!m || !PatchCheck(m, a, sizeof(a)) || !PatchCheck(m + 0x2c, b, sizeof(b))) { LOG("view rounding: not found"); Patched("view position", false); return; }
     int n = 0;
     for (uintptr_t call : {m + 0x0b, m + 0x2e}) n += PatchJump(call, (void*)&SwgbmFloorFtol, 5, true);
     static const uint8_t tileY[] = {0x0F, 0xAF, 0xD3, 0x03, 0xD1};   // imul edx,ebx; add edx,ecx
     const bool flat = PatchCheck(m + 0x95, tileY, sizeof(tileY)) && PatchJump(m + 0x95, (void*)&SwgbmFlatYStub, sizeof(tileY), true);
     LOG("view position: offsets rounded down (%d of 2), slopes %s", n, flat ? "ignored" : "not found");
+    Patched("view position", n == 2 && flat);
 }
 
 void ApplySmoothScroll(const ExeLayout& L) {
@@ -291,7 +293,7 @@ void ApplySmoothScroll(const ExeLayout& L) {
     }
     static const uint8_t align[] = {0xF6, 0xC1, 0x07, 0x74, 0x21, 0x33, 0xFF, 0x66, 0x3B, 0xCF, 0x7F, 0x03, 0x8D, 0x70, 0x07, 0x83, 0xE6, 0xF8};
     static const uint8_t alignY[] = {0xF6, 0xC3, 0x07, 0x74, 0x1E, 0x66, 0x3B, 0xDF, 0x8B, 0xC2, 0x7F, 0x03, 0x8D, 0x42, 0x07, 0x24, 0xF8};
-    const char* how = "unchanged";
+    const char *const unchanged = "unchanged", *how = unchanged;
     if (PatchCheck(L.scrollAlign, align, sizeof(align)) && PatchCheck(L.scrollAlign + 40, alignY, sizeof(alignY))) {
         if (CfgBool("Enhancements", "SmoothFog", false)) {
             const uint8_t j = 0xEB;                                // never round the shift
@@ -307,6 +309,7 @@ void ApplySmoothScroll(const ExeLayout& L) {
         }
     }
     LOG("smooth scroll: %d of 3 scroll routines patched, view steps %s, speed %d%%", ok, how, (int)(g_scrollScale * 100 + 0.5f));
+    Patched("smooth scrolling", ok == 3 && how != unchanged);
 }
 
 // Palette fades. The engine changes the palette in a busy loop for 130 ms per
@@ -344,7 +347,7 @@ void SkipStartMusic() {
     static const int16_t code[] = {0x39, 0xBE, 0xE8, 0x07, 0x00, 0x00, 0x75, 0x46, 0x3D, 0xD8, 0xDC, 0xFF, 0xFF, 0x7E, 0x3F};
     uint8_t* at = FindCode(code);
     const uint8_t jmp = 0xEB;
-    LOG("battle start: %s", at && PatchBytes(at + 6, &jmp, 1) ? "does not wait for the music" : "not recognised");
+    LOG("battle start: %s", Patched("battle start", at && PatchBytes(at + 6, &jmp, 1)) ? "does not wait for the music" : "not recognised");
 }
 
 // Before its window opens, the game chooses its graphics detail level by the speed
@@ -356,13 +359,14 @@ void KnowProcessorSpeed() {
     // push ebp; mov ebp,esp; sub esp,20h; mov al,[known]; test al,al; je; fld [speed]; fcomp
     static const int16_t code[] = {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x20, 0xA0, -1, -1, -1, -1, 0x84, 0xC0, 0x74, 0x1D, 0xDD, 0x05, -1, -1, -1, -1, 0xDC, 0x1D};
     const uint8_t* at = FindCode(code);
-    if (!at) { LOG("processor speed: not recognised"); return; }
+    if (!at) { LOG("processor speed: not recognised"); Patched("processor speed", false); return; }
     DWORD mhz = 0, size = sizeof(mhz);
     if (RegGetValueW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"~MHz", RRF_RT_REG_DWORD, nullptr, &mhz, &size) != ERROR_SUCCESS || mhz < 1000)
         mhz = 1000;                       // the highest level begins at 310
     *At<double*>(at, 17) = mhz;
     *At<uint8_t*>(at, 7) = 1;
     LOG("processor speed: %lu MHz, not measured", mhz);
+    Patched("processor speed", true);
 }
 
 // The engine's panel system: the screen shown (+10h) and the dialog over it
@@ -397,6 +401,7 @@ void ApplyTechTree(const ExeLayout& L, int H) {
     n += PatchImm(m + 0x56B, 0x3FA3D70A, f);   // spacing with the 768 set
     n += PatchImm(m + 0x585, 0x3FDA740E, f);   // ... and the 1024 set
     LOG("technology tree: %d of 6 places patched, spacing %.3f", n, spacing);
+    Patched("technology tree", n == 6);
 }
 
 // The tooltip in the lower left corner is a text panel with a picture behind its
@@ -437,7 +442,7 @@ void ApplyTooltip(const ExeLayout& L) {
         g_panelBack = (PanelFn)HookFunction(L.textPanelBack, back, sizeof(back), (void*)&PanelBackHook);
         if (g_panelBack) g_panelDraw = (PanelFn)HookFunction(L.textPanel, draw, sizeof(draw), (void*)&PanelDrawHook);
     }
-    LOG("tooltip box: %s", g_panelDraw ? "ok" : "skipped");
+    LOG("tooltip box: %s", Patched("tooltip", g_panelDraw) ? "ok" : "skipped");
 }
 
 // The map view draws again only what differs from the last picture. For that it
@@ -601,14 +606,14 @@ void ApplyMapView(const ExeLayout& L) {
     // draw(): "push esi; mov esi,ecx; call"; compared where the table points to
     static const uint8_t draw[] = {0x56, 0x8B, 0xF1, 0xE8};
     uint32_t at[16];
-    if (IsBadReadPtr((void*)L.mapView, sizeof(at))) { LOG("map view: not found"); return; }
+    if (IsBadReadPtr((void*)L.mapView, sizeof(at))) { LOG("map view: not found"); Patched("map view", false); return; }
     memcpy(at, (void*)L.mapView, sizeof(at));
-    if (IsBadReadPtr((void*)(uintptr_t)at[15], sizeof(draw)) || memcmp((void*)(uintptr_t)at[15], draw, sizeof(draw))) { LOG("map view: not recognised"); return; }
+    if (IsBadReadPtr((void*)(uintptr_t)at[15], sizeof(draw)) || memcmp((void*)(uintptr_t)at[15], draw, sizeof(draw))) { LOG("map view: not recognised"); Patched("map view", false); return; }
     g_viewDelete = (DeleteFn)(uintptr_t)at[0];
     g_viewDraw = (PanelFn)(uintptr_t)at[15];
     const auto del = (uintptr_t)&ViewDeleteHook, hook = (uintptr_t)&ViewDrawHook;
     const bool ok = PatchBytes((void*)L.mapView, &del, 4) && PatchBytes((void*)(L.mapView + 0x3C), &hook, 4);
-    LOG("map view: %s", ok ? "ok" : "failed");
+    LOG("map view: %s", Patched("map view", ok) ? "ok" : "failed");
 }
 
 // Only looks at the engine's state, changes nothing.
@@ -616,8 +621,10 @@ void WatchScreens(const ExeLayout& L) {
     static const uint8_t mov = 0xB9, after[] = {0x33, 0xFF, 0xE8};   // mov ecx,imm32; xor edi,edi; call
     if (!PatchCheck(L.panelSystem, &mov, 1) || !PatchCheck(L.panelSystem + 5, after, sizeof(after))) {
         LOG("screens: not recognised");
+        Patched("screens", false);
         return;
     }
+    Patched("screens", true);
     g_panels = At<const uint8_t*>((void*)L.panelSystem, 1);
     g_game = (const uint8_t* const*)L.game;
 }
@@ -625,7 +632,7 @@ void WatchScreens(const ExeLayout& L) {
 void ApplyScreens(const ExeLayout& L) {
     static const uint8_t prologue[] = {0x81, 0xEC, 0x10, 0x08, 0x00, 0x00};
     g_fade = (FadeFn)HookFunction(L.fade, prologue, sizeof(prologue), (void*)&FadeHook);
-    LOG("fades: %s", g_fade ? "empty ones skipped" : "not found");
+    LOG("fades: %s", Patched("fades", g_fade) ? "empty ones skipped" : "not found");
     WatchScreens(L);
 }
 
@@ -674,7 +681,7 @@ void ApplyPages(const ExeLayout& L) {
     if (!Zoom::On() || (Zoom::InternalW() == Zoom::DisplayW() && Zoom::InternalH() == Zoom::DisplayH())) return;
     static const uint8_t prologue[] = {0x81, 0xEC, 0xD0, 0x0C, 0x00, 0x00};      // sub esp,0CD0h
     g_panelSetup = (SetupFn)HookFunction(L.panelSetup, prologue, sizeof(prologue), (void*)&PanelSetupHook);
-    LOG("full-screen pages with zoom: %s", g_panelSetup ? "at the display's size" : "not found");
+    LOG("full-screen pages with zoom: %s", Patched("full-screen pages with zoom", g_panelSetup) ? "at the display's size" : "not found");
 }
 
 // The picture of the bottom panel in a battle. The engine has a set for each of its sizes and
@@ -692,8 +699,9 @@ void ApplyPanelSet(const ExeLayout& L, int W) {
     static const uint8_t height[] = {0x81, 0x7E, 0x18, 0x00, 0x04, 0x00, 0x00, 0x7C};     // cmp [esi+18h],400h; jl to the smaller ones
     static const uint8_t jmp = 0xEB, nop[] = {0x90, 0x90};
     const uintptr_t tall = L.panelSet + 0x35;
-    if (!PatchCheck(L.panelSet, large, sizeof(large)) || !PatchBytes((void*)(L.panelSet + 5), &jmp, 1)) LOG("panel pictures: not found");
-    else if (W >= 1280 && (!PatchCheck(tall, height, sizeof(height)) || !PatchBytes((void*)(tall + 7), nop, sizeof(nop)))) LOG("panel pictures: height not found");
+    const bool set = PatchCheck(L.panelSet, large, sizeof(large)) && PatchBytes((void*)(L.panelSet + 5), &jmp, 1);
+    const bool lines = !set || W < 1280 || (PatchCheck(tall, height, sizeof(height)) && PatchBytes((void*)(tall + 7), nop, sizeof(nop)));
+    if (!Patched("panel pictures", set && lines)) LOG("panel pictures: %s", set ? "height not found" : "not found");
 }
 
 // Widescreen, zoom and what depends on the size of the game's picture.
@@ -703,9 +711,9 @@ void ApplyScreenSize(const ExeLayout& L) {
     bool widescreen = CfgBool("Fixes", "Widescreen", true) && W >= 800 && H >= 600 && !(W == 1280 && H == 1024);
     static const uint8_t resPrologue[] = {0x83, 0xEC, 0x08, 0x8D, 0x44, 0x24, 0x0C};
     // The resource hook serves the widescreen layout table and panels.
-    if (widescreen)
+    if (widescreen) Patched("widescreen: interface",
         Resources::Install(L.resGetter, L.gameFree, L.gameMalloc, resPrologue, sizeof(resPrologue), widescreen ? W : 0, widescreen ? H : 0, Zoom::DisplayW(),
-                           widescreen ? std::initializer_list<uint32_t>{L.layoutTableId} : std::initializer_list<uint32_t>{});
+                           widescreen ? std::initializer_list<uint32_t>{L.layoutTableId} : std::initializer_list<uint32_t>{}));
     ApplyTooltip(L);
     if (!widescreen) return;
     // Registry "Screen Size" == 1280 -> custom W x H.
@@ -736,6 +744,7 @@ void ApplyScreenSize(const ExeLayout& L) {
     ApplyTechTree(L, H);
     ApplyPages(L);
     LOG("widescreen: %d/%d immediate sites patched for %dx%d", ok, (int)L.sites.size(), W, H);
+    Patched("widescreen: size", ok == (int)L.sites.size());
 }
 
 // Autosave. The engine has one that nothing turns on except the command line
@@ -805,6 +814,7 @@ void ApplyAutoSave(const ExeLayout& L) {
     if (!is(0, {0x39, 0x1D}) || !is(0x0C, {0x8B, 0x95, 0x20, 0x04, 0, 0, 0x8B, 0x0D}) || !is(0x18, {0x8B, 0x42, 0x10, 0x8B, 0x15}) ||
         !is(0x2B, {0x8B, 0x3D}) || !is(0x54, {0xE8}) || !is(0x6D, {0x51, 0x68}) || !PatchCheck(at + 0x59 + getter, multiplayer, sizeof(multiplayer))) {
         LOG("autosave: not recognised");
+        Patched("autosave", false);
         return;
     }
     auto& a = g_autoSave;
@@ -814,10 +824,10 @@ void ApplyAutoSave(const ExeLayout& L) {
     // its own name, with the type of the program: ga1, gax or ga2
     const char* own = (const char*)address(0x6F);
     const char* type = strrchr(own, '.');
-    if (!type || strlen(type) > 5) return;
+    if (!type || strlen(type) > 5) { Patched("autosave", false); return; }
     snprintf(a.mask, sizeof(a.mask), "Autosave %%d%s", type);
     const uint32_t mask = (uint32_t)(uintptr_t)a.mask, on = (uint32_t)(uintptr_t)a.on;
-    if (!PatchBytes((void*)(at + 0x6F), &mask, 4)) return;
+    if (!PatchBytes((void*)(at + 0x6F), &mask, 4)) { Patched("autosave", false); return; }
     Cave c;
     c.u8(0x60);                                // pushad
     c.u8(0x55);                                // push ebp
@@ -831,9 +841,9 @@ void ApplyAutoSave(const ExeLayout& L) {
 }
 
 void ApplyFtol(const ExeLayout& L) {
-    const bool ok = IsProcessorFeaturePresent(PF_SSE3_INSTRUCTIONS_AVAILABLE) && PatchCheck(L.ftol, kFtol, sizeof(kFtol)) &&
-                    PatchBytes((void*)L.ftol, kFastFtol, sizeof(kFastFtol));
-    LOG("faster number conversion: %s", ok ? "ok" : "skipped");
+    if (!IsProcessorFeaturePresent(PF_SSE3_INSTRUCTIONS_AVAILABLE)) { LOG("faster number conversion: not with this processor"); return; }
+    const bool ok = PatchCheck(L.ftol, kFtol, sizeof(kFtol)) && PatchBytes((void*)L.ftol, kFastFtol, sizeof(kFastFtol));
+    LOG("faster number conversion: %s", Patched("number conversion", ok) ? "ok" : "skipped");
 }
 
 void ApplyEngine(const ExeLayout& L) {
@@ -871,7 +881,7 @@ void ApplyFirstAttack() {
     c.u8(0x59);                                // pop ecx
     c.u8(0xC3);                                // ret
     const bool ok = PatchCheck(at, code, sizeof(code)) && c.From(at + 11, 5, true);
-    LOG("Expanding Fronts, first attack of a game: %s", ok ? "ok" : "not recognised");
+    LOG("Expanding Fronts, first attack of a game: %s", Patched("first attack", ok) ? "ok" : "not recognised");
 }
 
 // The game's loop makes one step for each picture, and looks for messages once for each. In a
@@ -937,6 +947,7 @@ void Apply(GameExe exe) {
     if (exe == GameExe::CloneCampaigns) ApplyEngine(kCloneCampaigns);
     else if (exe == GameExe::BaseGame) ApplyEngine(kBaseGame);
     else if (exe == GameExe::ExpandingFronts) ApplyExpandingFronts(kCloneCampaigns);
+    if (exe != GameExe::Unknown) PatchSummary();
 }
 // Is the battlefield on top, with no menu, dialog or question over it?
 bool OnBattlefield() {

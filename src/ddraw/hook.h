@@ -37,4 +37,8 @@ private:
 // instructions, >= 5) to `hook`. Returns a callable trampoline to the
 // original (prologue + jump back), or null if the bytes do not match.
 void* HookFunction(uintptr_t addr, const uint8_t* prologue, size_t len, void* hook);
+// Counts what was changed in the engine: its name, and whether that worked. Returns ok.
+// PatchSummary writes it to the log in one line, so that nobody has to look for what is missing.
+bool Patched(const char* name, bool ok);
+void PatchSummary();
 }

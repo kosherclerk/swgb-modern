@@ -363,6 +363,7 @@ static void FixShadows(uintptr_t blitter, uintptr_t blitState) {
         n += c.From(at, 10);
     }
     LOG("shadows: %d of 2 places patched", n);
+    Patched("shadows", n == 2);
 }
 
 void Effects::InstallEngineHooks(uintptr_t blitter, uintptr_t blitState) {
@@ -380,7 +381,7 @@ void Effects::InstallEngineHooks(uintptr_t blitter, uintptr_t blitState) {
     g_clip = (int32_t*)(blitState + 0x80);
     static const uint8_t prologue[] = {0x55, 0x8B, 0xEC, 0x53, 0x56};   // push ebp; mov ebp,esp; push ebx; push esi
     g_blit = (BlitFn)HookFunction(blitter, prologue, sizeof(prologue), (void*)&BlitHook);
-    bool ok = g_blit != nullptr;
+    const bool ok = Patched("sprites", g_blit);
     LOG("sprites: %s, smooth fog %s (brightness %d%%)", ok ? "blitter hooked" : "engine code not recognised - left alone", ok && g_enabled ? "on" : "off", pct);
     if (!ok) g_enabled = false;
 }

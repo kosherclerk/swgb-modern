@@ -56,13 +56,13 @@ int __cdecl GoesOn(const uint8_t* game) {
 void ApplyLoop(uintptr_t at) {
     // cmp byte [..],bl; jne peek; cmp [esi+30h],ebx; je wait; mov eax,[esi+1DCh]
     static const uint8_t code[] = {0x75, 0x4A, 0x39, 0x5E, 0x30, 0x74, 0x23, 0x8B, 0x86, 0xDC, 0x01};
-    if (!PatchCheck(at + 6, code, sizeof(code))) { LOG("network games in the background: not recognised"); return; }
+    if (!PatchCheck(at + 6, code, sizeof(code))) { LOG("network games in the background: not recognised"); Patched("network games in the background", false); return; }
     Cave c;
     c.raw({0x39, 0x5E, 0x30, 0x0F, 0x85}); c.to(at + 0x0D);        // cmp [esi+30h],ebx; jne: active
     c.raw({0x60, 0x56}); c.call((uintptr_t)&GoesOn);               // pushad; push esi; call
     c.raw({0x83, 0xC4, 0x04, 0x85, 0xC0, 0x61, 0x0F, 0x85}); c.to(at + 0x52);      // add esp,4; test eax,eax; popad; jne peek
     c.jmp(at + 0x30);                                              // jmp wait
-    LOG("network games in the background: %s", c.From(at + 8, 5) ? "ok" : "failed");
+    LOG("network games in the background: %s", Patched("network games in the background", c.From(at + 8, 5)) ? "ok" : "failed");
 }
 
 typedef int(__fastcall* CalcFn)(uint8_t* speed, void* edx, uint32_t* gran, uint32_t* buf, int send);
@@ -314,7 +314,7 @@ void ApplyTurns(uintptr_t calc, uintptr_t end) {
         endIs[] = {0x8B, 0x85, 0xC0, 0x47, 0, 0, 0x85, 0xC0}, call[] = {0xE8};
     if (!PatchCheck(calc, calcIs, sizeof(calcIs)) || !PatchCheck(step, stepIs, sizeof(stepIs)) || !PatchCheck(frame, frameIs, sizeof(frameIs)) ||
         !PatchCheck(received, receivedIs, sizeof(receivedIs)) || !PatchCheck(least, leastIs, sizeof(leastIs)) || !PatchCheck(end, endIs, sizeof(endIs)) ||
-        !PatchCheck(step + 0x13, call, 1) || !PatchCheck(step + 0x1A, call, 1) || !PatchCheck(send, call, 1)) { LOG("shorter turns: not recognised"); return; }
+        !PatchCheck(step + 0x13, call, 1) || !PatchCheck(step + 0x1A, call, 1) || !PatchCheck(send, call, 1)) { LOG("shorter turns: not recognised"); Patched("shorter turns", false); return; }
     g_lap = (TimerFn)Target(step + 0x13); g_reset = (TimerFn)Target(step + 0x1A); g_send = (SendFn)Target(send);
     Cave c;
     c.raw({0x60, 0x55}); c.call((uintptr_t)&Hold);                 // pushad; push ebp (net); call
@@ -328,7 +328,7 @@ void ApplyTurns(uintptr_t calc, uintptr_t end) {
     ok = ok && (g_frame = (FrameFn)HookFunction(frame, frameIs, sizeof(frameIs), (void*)&Frame));
     ok = ok && (g_received = (ReceivedFn)HookFunction(received, receivedIs, sizeof(receivedIs), (void*)&Received));
     g_fast = ok && CfgBool("Fixes", "FastTurns", true);
-    LOG("shorter turns: %s", !ok ? "failed" : g_fast ? "on" : "only if the host has them on");
+    LOG("shorter turns: %s", !Patched("shorter turns", ok) ? "failed" : g_fast ? "on" : "only if the host has them on");
 }
 
 } // namespace

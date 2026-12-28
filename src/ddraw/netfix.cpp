@@ -59,7 +59,7 @@ void Install() {
     if (!CfgBool("Fixes", "FastNetworkCheck", true)) return;
     g_create = (CreateFn)HookIAT(nullptr, "DPLAYX.dll", MAKEINTRESOURCEA(1), (void*)&Create);
     if (g_create) g_enum = (EnumFn)HookIAT(nullptr, "DPLAYX.dll", MAKEINTRESOURCEA(2), (void*)&Enumerate);
-    LOG("network: connection list %s", g_enum ? "hooked" : "not found");
+    LOG("network: connection list %s", Patched("connection list", g_enum) ? "hooked" : "not found");
 }
 
 } }

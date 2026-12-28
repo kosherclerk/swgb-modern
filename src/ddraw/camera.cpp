@@ -100,9 +100,9 @@ void Apply(uintptr_t send, uintptr_t show, bool ef) {
     // sub esp,118h; xor eax,eax; push ebx, and mov eax,1404h (the stack it needs)
     static const uint8_t sendIs[] = {0x81, 0xEC, 0x18, 0x01, 0, 0, 0x33, 0xC0, 0x53}, showIs[] = {0xB8, 0x04, 0x14, 0, 0};
     Wanted();
-    if (!PatchCheck(send, sendIs, sizeof(sendIs))) { LOG("camera: chat not recognised"); return; }
+    if (!PatchCheck(send, sendIs, sizeof(sendIs))) { LOG("camera: chat not recognised"); Patched("same camera for all", false); return; }
     g_show = (ShowFn)HookFunction(show, showIs, sizeof(showIs), (void*)&ShowHook);
-    if (g_show) g_send = (SendFn)send;
+    if (Patched("same camera for all", g_show)) g_send = (SendFn)send;
     LOG("camera: %s", !g_show ? "chat not recognised" : Wanted() ? "the same for all in network games" : "as large as the screen, if the host has no rule");
 }
 

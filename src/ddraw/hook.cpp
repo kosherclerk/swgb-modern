@@ -101,4 +101,15 @@ void* HookFunction(uintptr_t addr, const uint8_t* prologue, size_t len, void* ho
     return tramp && PatchJump(addr, hook, len) ? tramp : nullptr;
 }
 
+static int g_inPlace = 0;
+static std::string g_leftOut;
+bool Patched(const char* name, bool ok) {
+    if (ok) g_inPlace++; else g_leftOut += (g_leftOut.empty() ? "" : ", ") + std::string(name);
+    return ok;
+}
+void PatchSummary() {
+    if (g_leftOut.empty()) LOG("engine: %d changes in place, none left out", g_inPlace);
+    else LOG("engine: %d changes in place, LEFT OUT because this program is different: %s", g_inPlace, g_leftOut.c_str());
+}
+
 } // namespace swgbm

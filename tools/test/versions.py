@@ -24,6 +24,7 @@ def play(name, exe, mm):
     with Session(exe=exe) as s:
         log = s.log()
         check(name + ': recognized', 'loaded into Unknown' not in log and re.search(r'widescreen: (\d+)/\1 immediate', log) is not None)
+        check(name + ': every change of the engine is in place', re.search(r'engine: \d\d changes in place, none left out', log) is not None)
         check(name + ': sound separate from Windows', 'mixer functions redirected (%s)' % mm in log)
         s.campaign(); check(name + ': a mission runs', s.alive() and 'screen: Game Screen' in s.log())
         grab().save('version_%s.png' % name.replace(' ', '_'))

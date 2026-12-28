@@ -204,11 +204,12 @@ bool NetworkGame(const uint8_t* game) {
 void Apply(uintptr_t game, uintptr_t rand) {
     g_game = (const uint8_t* const*)game;
     uint8_t code[] = {0xA1, 0, 0, 0, 0, 0x69, 0xC0, 0xFD, 0x43, 0x03, 0x00};      // mov eax,[value]; imul eax,eax,343FDh
-    if (IsBadReadPtr((void*)rand, sizeof(code))) return;
+    if (IsBadReadPtr((void*)rand, sizeof(code))) { Patched("random numbers of network games", false); return; }
     memcpy(code + 1, (void*)(rand + 1), 4);
-    if (!PatchCheck(rand, code, sizeof(code))) { LOG("random numbers of network games: not recognised"); return; }
+    if (!PatchCheck(rand, code, sizeof(code))) { LOG("random numbers of network games: not recognised"); Patched("random numbers of network games", false); return; }
     g_value = At<const uint32_t*>((void*)rand, 1);
     g_rand = (int(__cdecl*)())HookFunction(rand, code, 5, (void*)&RandHook);
+    Patched("random numbers of network games", g_rand);
 }
 
 void Watch(const uint8_t* game, bool battlefield) {

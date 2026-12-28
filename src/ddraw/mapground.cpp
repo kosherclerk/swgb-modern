@@ -95,15 +95,15 @@ void Apply(uintptr_t game, uintptr_t rule, uintptr_t make, uintptr_t seen) {
     uint8_t first[8] = {0xA1, 0, 0, 0, 0, 0x53, 0x56, 0x57}, second[7];      // mov eax,[game]; push ebx, esi, edi
     memcpy(first + 1, &g, 4);
     static const uint8_t see[] = {0x8B, 0x44, 0x24, 0x08, 0x8B, 0x49, 0x08};
-    if (!PatchCheck(rule, first, sizeof(first)) || IsBadReadPtr((void*)make, 32) || !PatchCheck(seen, see, sizeof(see))) { LOG("ground of network maps: not recognised"); return; }
+    if (!PatchCheck(rule, first, sizeof(first)) || IsBadReadPtr((void*)make, 32) || !PatchCheck(seen, see, sizeof(see))) { LOG("ground of network maps: not recognised"); Patched("ground of network maps", false); return; }
     memcpy(second, (void*)make, sizeof(second));                              // push -1; push handler
     static const uint8_t rest[] = {0x64, 0xA1, 0, 0, 0, 0, 0x50, 0x64, 0x89, 0x25, 0, 0, 0, 0, 0x81, 0xEC, 0x0C, 0x01};
-    if (second[0] != 0x6A || second[1] != 0xFF || second[2] != 0x68 || !PatchCheck(make + 7, rest, sizeof(rest))) { LOG("ground of network maps: not recognised"); return; }
+    if (second[0] != 0x6A || second[1] != 0xFF || second[2] != 0x68 || !PatchCheck(make + 7, rest, sizeof(rest))) { LOG("ground of network maps: not recognised"); Patched("ground of network maps", false); return; }
     g_game = (const uint8_t* const*)game;
     g_seen = (SeenFn)seen;
     g_rule = (RuleFn)HookFunction(rule, first, sizeof(first), (void*)&RuleHook);
     if (g_rule) g_make = (MakeFn)HookFunction(make, second, sizeof(second), (void*)&MakeHook);
-    LOG("ground of network maps: %s", g_make ? "ok" : "failed");
+    LOG("ground of network maps: %s", Patched("ground of network maps", g_make) ? "ok" : "failed");
 }
 
 } } // namespace
