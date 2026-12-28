@@ -10,4 +10,5 @@ bool ShownPart(RECT& part);   // the game draws only this part of the battlefiel
 void BeforePicture(); // a whole picture is about to be copied to the screen
 void PictureCopied(); // ... and was, with the surfaces still locked
 void TraceCamera();   // at every screen copy ([Debug] CameraTrace)
+void TraceShown();    // at every picture taken for the screen, with the surfaces locked
 } }

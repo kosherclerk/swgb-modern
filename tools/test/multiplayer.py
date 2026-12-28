@@ -313,6 +313,35 @@ def rule(folder='Game', exe='battlegrounds_x1.exe', own=False):
 def rule_ef(): with_ef(lambda: rule('EF', 'battlegrounds_x2.exe', True))
 
 
+def scroll(folder='Game', exe='battlegrounds_x1.exe'):
+    """the map scrolls evenly for both players. The game doesn't wait for the screen here, so what counts are the
+    pictures that the presenter took (shown.csv). They moved 32, 16, 32, 16 pixels, and half as fast again"""
+    def shown(i):
+        rows = [l.split(',') for l in open(os.path.join(HOME, str(i + 1), folder, 'shown.csv')).read().splitlines()]
+        return [(float(r[0]), int(r[1]), int(r[2])) for r in rows if len(r) == 3]
+    with Match(dict(Debug__CameraTrace=1), dict(ALL, Debug__CameraTrace=1), exe=(exe,) * 2, folder=folder) as m:
+        m.room(); m.start(0); m.play(8)
+        for i, p in enumerate(m.both):
+            middle = 'move(%s)' % spot(1920, 880)
+            ways = {'mouse right': ('move(%s)' % spot(3839, 980), middle), 'mouse left': ('move(%s)' % spot(0, 980), middle), 'key down': ('key(0x28, True)', 'key(0x28, False)'), 'key up': ('key(0x26, True)', 'key(0x26, False)')}
+            other = {'mouse right': 'mouse left', 'mouse left': 'mouse right', 'key down': 'key up', 'key up': 'key down'}
+            for name in ways:
+                for again_ in range(3):                        # a busy PC can be late for once, and the edge of the map can be near
+                    if again_: p('(%s, time.sleep(.8), %s, time.sleep(.3))' % ways[other[name]])
+                    start = len(shown(i)); p('(%s, time.sleep(.8), %s, time.sleep(.3))' % ways[name]); r = shown(i)[start:]
+                    steps = [max(abs(b[1] - a[1]), abs(b[2] - a[2])) for a, b in zip(r, r[1:])]; moving = [n for n, d in enumerate(steps) if d]
+                    if not moving: usual = same = speed = 0; continue
+                    cut = steps[moving[0]:moving[-1] + 1]; usual = max(set(cut), key=cut.count); same = cut.count(usual) / len(cut)
+                    speed = 1000 * sum(cut) / (r[moving[-1] + 1][0] - r[moving[0]][0])
+                    if usual and same > .9: break
+                check('player %d, %s: %d pictures, %d pixels in %.0f%% of them, %.0f pixels per second' % (i + 1, name, len(moving), usual, same * 100, speed),
+                      len(moving) >= 30 and usual and same > .9 and 780 < speed < 1050, steps)
+        m.look(); m.same(3)
+
+
+def scroll_ef(): with_ef(lambda: scroll('EF', 'battlegrounds_x2.exe'))
+
+
 def crowd(players, computers, seconds=30, least=12, **match):
     """8 players on a map made for them. Each has other settings than the one before"""
     some = [ALL, FEW, dict(Enhancements__HDText=1), dict(Zoom__Enabled=1)]
@@ -555,7 +584,7 @@ def again():
         check('autosave works again when playing alone', re.search(r'^autosave \d', m.log(0), re.M), m.log(0)[-600:])
 
 
-SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, lost, begins, difference, saved, vanished, host, again, rule, rule_ef, ef)}
+SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, lost, begins, difference, saved, vanished, host, again, rule, rule_ef, scroll, scroll_ef, ef)}
 
 
 if __name__ == '__main__':

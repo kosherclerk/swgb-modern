@@ -145,7 +145,7 @@ public sealed class ModLibrary
     {
         var top = rel.Split(Path.DirectorySeparatorChar)[0].ToLowerInvariant();
         if (rel.Contains(Path.DirectorySeparatorChar)) return top.StartsWith("swgbmodern") || top is "crashdumps" or "savegame" or "screenshots" or "logs" or "ailog";
-        return top.StartsWith("swgbmodern") || Installer.Copies.Any(top.EndsWith) || top == "battlegrounds_x1.exe.manifest" || top == CdMusicFile.OwnName || top is "camera.csv" || top == RecordName;
+        return top.StartsWith("swgbmodern") || Installer.Copies.Any(top.EndsWith) || top == "battlegrounds_x1.exe.manifest" || top == CdMusicFile.OwnName || top is "camera.csv" or "shown.csv" || top == RecordName;
     }
 
     /// <summary>

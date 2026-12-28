@@ -463,6 +463,7 @@ void Presenter::Run() {
         const int64_t t0 = Ticks();
         bool have = SnapshotPrimary(frame);
         stats.snapshot += Ticks() - t0;
+        InterlockedIncrement(&taken_);
         SetEvent(consumedEvent_);
         if (!r || (!have && !BlankFrame(frame))) continue;
 

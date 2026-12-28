@@ -79,6 +79,7 @@ Two to eight hidden copies of the game play against each other on one PC. They r
 | `base`, `ef` | The base game and Expanding Fronts |
 | `gungans` | A map on which [the Gungan bug](Multiplayer.md#gungans) puts the players out of sync |
 | `rule` | [The same camera for all](Multiplayer.md#the-same-camera-for-all), with three different screen sizes |
+| `scroll`, `scroll_ef` | The map must move by the same distance in every picture that reaches the screen. Also in Expanding Fronts. |
 | `lost` | A message gets lost. The game must not stop for long. |
 | `away` | A player switches to another program for a while. The others must not have to wait. |
 | `saved` | Saving a network game, leaving, loading it and playing on |

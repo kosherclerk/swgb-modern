@@ -64,7 +64,7 @@ ingame = [('panels of all civilizations, Clone Campaigns', game('panels.py', 'ba
           ("GOG's old version", game('versions.py', 'gog')), ('Steam version (stand-in)', game('versions.py', 'steam')),
           ('4 GB option', game('fourgb.py')), ('4 GB option, base game', game('fourgb.py', 'Battlegrounds.exe')),
           ('driver that crashes at the start', game('safestart.py')), *(('network game: ' + n, game('multiplayer.py', *a)) for n, *a in (
-              ('the same camera for all', 'rule'), ('8 players', 'eight'), ('4 players and 4 computers', 'four'), ('2 players and 6 computers', 'two'), ('a player who vanishes', 'vanished'), ('the host vanishes', 'host'), ('leaving and playing again', 'again'),
+              ('the same camera for all', 'rule'), ('even scrolling', 'scroll'), ('8 players', 'eight'), ('4 players and 4 computers', 'four'), ('2 players and 6 computers', 'two'), ('a player who vanishes', 'vanished'), ('the host vanishes', 'host'), ('leaving and playing again', 'again'),
               ('saved and loaded', 'saved'), ('base game, Gungans', 'base', 'gungans'), ('short turns', 'fast', 'fastline'), ('short turns, everyone with the mod', 'fastall'), ('a bad line', 'line'), ('lost messages', 'lost'), ('the start on a bad line', 'begins'),
               ('a player who is away', 'away'), ('all options against none', 'settings'), ('without the mod', 'unmodded'), ('4 GB and Steam', 'versions'), ('differences are noticed', 'difference'))),
           ('partial updates', game('partial.py', 'd3d11')), ('partial updates in the other renderers', game('partial.py', 'd3d12', 'vulkan', 'd3d10', 'opengl', 'software')),
@@ -73,7 +73,8 @@ if WINE: ingame.append(('on the screen under Wine', game('onwine.py')))
 ef = 'battlegrounds_x2.exe'
 has_ef = os.path.exists(os.path.join(os.environ.get('SWGB_GAME') or os.path.join(here, '..', '..', '..', '_test_ef', 'Game'), ef))
 eftests = [('Expanding Fronts: ' + n, game(*a)) for n, a in (
-    ('smooth fog', ('fog.py', ef)), ('zoom', ('zoom.py', ef, 0)), ('zoom with HD text', ('zoom.py', ef, 1)), ('zoom and menus', ('dialog.py', ef)), ("zoom at EF's resolution", ('efzoom.py', ef, 0)), ("zoom at EF's resolution, HD text", ('efzoom.py', ef, 1)), ('battle that starts zoomed out', ('zoomstart.py', ef)), ('zoom keys', ('zoomkeys.py', ef)), ('only the picture', ('picture.py', ef)), ('network game: the same camera for all', ('multiplayer.py', 'rule_ef')), ("zoom keys at EF's resolution", ('zoomkeys.py', ef, 'own')), ('saved game backups', ('savebackup.py', ef)),
+    ('camera, fog pattern', ('camera.py', ef, 0)), ('camera, smooth fog, 75 Hz', ('camera.py', ef, 1, 'auto', 75)), ('camera, 144 Hz', ('camera.py', ef, 0, 'auto', 144)), ("camera at EF's resolution", ('camera.py', ef, 0, 'own')),
+    ('smooth fog', ('fog.py', ef)), ('zoom', ('zoom.py', ef, 0)), ('zoom with HD text', ('zoom.py', ef, 1)), ('zoom and menus', ('dialog.py', ef)), ("zoom at EF's resolution", ('efzoom.py', ef, 0)), ("zoom at EF's resolution, HD text", ('efzoom.py', ef, 1)), ('battle that starts zoomed out', ('zoomstart.py', ef)), ('zoom keys', ('zoomkeys.py', ef)), ('only the picture', ('picture.py', ef)), ('network game: the same camera for all', ('multiplayer.py', 'rule_ef')), ('network game: even scrolling', ('multiplayer.py', 'scroll_ef')), ("zoom keys at EF's resolution", ('zoomkeys.py', ef, 'own')), ('saved game backups', ('savebackup.py', ef)),
     ('only the visible part is drawn', ('zoomview.py', ef, 1)), ('hint while zoomed', ('hint.py', ef)),
     ('tooltip while zoomed', ('tooltip.py', ef)), ('technology tree', ('techtree.py', ef, 1)), ('HD text', ('hdtext.py', ef)),
     ('4 GB option', ('fourgb.py', ef)), ('names and chat while typing', ('inputline.py', ef)), ('Save Game with zoom', ('savezoom.py', ef, 1)), ('first attack', ('firstattack.py', ef)), ('network game', ('multiplayer.py', 'ef')),
@@ -245,14 +246,15 @@ elif games:
     last = [t for t in games if (t[1][1].endswith(('fog.py', 'efzoom.py')) or 'own' in t[1]) and t in eftests]
     # and these measure when each picture comes: not beside the busy ones (software renderer)
     timed = [t for t in games if t[1][1].endswith(('camera.py', 'rate.py'))]
+    timed_own = [t for t in timed if t in last]; timed = [t for t in timed if t not in last]; last = [t for t in last if t not in timed_own]
     turns = [t for t in games if 'fast' in t[1]]      # and these how long the turns get, which is longer beside any other match
-    first = sorted((t for t in games if t not in last + timed + turns), key=lambda t: -('renderers' in t[1][1] or 'partial' in t[1][1]))     # the long ones first
+    first = sorted((t for t in games if t not in last + timed + timed_own + turns), key=lambda t: -('renderers' in t[1][1] or 'partial' in t[1][1]))     # the long ones first
     with_ef = any(t in eftests for t in games)
     lan = contextlib.nullcontext()
     if any(t[1][1].endswith('multiplayer.py') for t in games): import multiplayer; lan = multiplayer.Lan()
     try:
       with lan:
-        for part, values in ((timed, {}), (turns, {}), (first, {}), (last, {'Resolution Patch Enabled': 1})):
+        for part, values in ((timed, {}), (timed_own, {'Resolution Patch Enabled': 1}), (turns, {}), (first, {}), (last, {'Resolution Patch Enabled': 1})):
             if not part: continue
             if with_ef: gamelib.EfRegistry.set(values)
             # network games: only the way into the battle must be one after another (multiplayer.Door)

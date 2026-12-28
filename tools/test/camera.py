@@ -1,15 +1,18 @@
 """Camera movement test in the real game: every displayed frame of a scroll must
 move the picture by the same number of pixels, and only in the scroll direction.
 Uses the exact view positions the DLL records ([Debug] CameraTrace), so it needs
-no guessing from screenshots.   usage: camera.py [smoothfog 0|1] [renderer] [hz]
-hz: as on a monitor that fast (VSync off, limited to that many pictures)"""
+no guessing from screenshots.   usage: camera.py [program] [smoothfog 0|1] [renderer] [hz] [own]
+hz: as on a monitor that fast (VSync off, limited to that many pictures)
+own: Expanding Fronts sets the size of the game itself"""
 import os
 import sys
 import time
 from collections import Counter
 
-from gamelib import GAME, SH, SW, Session, key, move
+from gamelib import GAME, SH, SW, Session, key, move, program
 
+exe = program(); own = 'own' in sys.argv
+if own: sys.argv.remove('own')
 fog = int(sys.argv[1]) if len(sys.argv) > 1 else 0
 renderer = sys.argv[2] if len(sys.argv) > 2 else 'auto'
 hz = int(sys.argv[3]) if len(sys.argv) > 3 else 0
@@ -29,7 +32,7 @@ def rows():
 
 
 failed = 0
-with Session(Enhancements__SmoothFog=fog, Display__Renderer=renderer, Debug__CameraTrace=1, **fast) as s:
+with Session(exe=exe, ef={'Resolution Patch Enabled': 1} if own else None, dlls=os.environ.get('DLLS'), Enhancements__SmoothFog=fog, Display__Renderer=renderer, Debug__CameraTrace=1, **fast) as s:
     s.campaign()
     mid = (SW // 2, SH // 2 - 200)
     move(*mid); time.sleep(.5)
@@ -59,7 +62,7 @@ with Session(Enhancements__SmoothFog=fog, Display__Renderer=renderer, Debug__Cam
             if d == common[0]: continue
             n = next((n for n in range(2, 9) if d == (common[0][0] * n, common[0][1] * n)), 0)
             (late if n and g > usual * (n - .5) else odd).append((d, round(g)))
-        ok = len(body) >= 20 and len(odd) <= len(body) // (20 if hz else 25) and len(late) <= len(body) // 10
+        ok = len(body) >= 20 and common[0] != (0, 0) and len(odd) <= len(body) // (20 if hz else 25) and len(late) <= len(body) // 10
         if hz and body and abs(sum(gaps) / len(gaps) - 1000 / hz) > 1000 / hz * .1: ok = False   # fewer pictures than wanted
         failed += not ok
         print('%-5s %-16s %2d frames, %.1f ms, step %s, different: %d %s late: %d %s' % ('ok' if ok else 'FAIL', name, len(body), sum(gaps) / max(1, len(gaps)), common[0], len(odd), dict(Counter(odd).most_common(4)) if odd else '', len(late), dict(Counter(late).most_common(4)) if late else ''))

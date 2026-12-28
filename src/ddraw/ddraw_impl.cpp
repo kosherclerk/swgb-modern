@@ -690,6 +690,7 @@ bool SnapshotPrimary(Frame& out) {
     auto& st = State();
     DDSurface* p = st.primary;
     if (!p || !p->bits_) return false;
+    Patches::TraceShown();
     TextOverlay::Latch();   // the texts of exactly this picture
     Zoom::Latch();
     bool resized = out.width != p->w_ || out.height != p->h_;

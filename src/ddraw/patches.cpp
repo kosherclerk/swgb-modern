@@ -154,11 +154,35 @@ void ApplyFrameRate(const ExeLayout& L) {
 float g_scrollStart = 0.1f, g_scrollScale = 0.80f;
 volatile float g_framePeriod = 1000.0f / 60;   // ms between displayed game frames
 int g_viewStep = 1;                   // px
+int g_screenPictures = 1;             // on the screen, for each of the game (SetDisplayRate)
 
-extern "C" float __cdecl SwgbmScrollDistance(float ratio, int intervalMs) {
-    const double elapsed = (double)ratio * intervalMs;
-    if (intervalMs <= 0 || elapsed < g_framePeriod * 0.6) return 0;   // once per frame: not moved, the time keeps counting
-    const double frames = std::max(1.0, std::min(floor(70.0 / g_framePeriod), floor(elapsed / g_framePeriod + 0.5)));
+// In a network game with short turns, the game doesn't wait for the screen: it runs several
+// times for each picture, and the clock doesn't tell which of them is shown. A move after
+// every 10 ms gave steps of 32, 16, 32, 16 px, and the map scrolled half as fast again. So
+// there the pictures that the presenter took are counted. Returns for how many of them the
+// map has to move.
+int PicturesSinceMove(int routine, double elapsed) {
+    static struct { LONG taken; DWORD asked; } state[3];
+    auto& s = state[routine];
+    const LONG taken = Presenter::Get().Taken();
+    const DWORD now = GetTickCount(), before = s.asked;
+    s.asked = now;
+    if (now - before > 100) {                                    // a new scroll: the engine made its first step just now.
+        s.taken = taken;                                         // Or a slow PC: then the last step is long ago
+        return elapsed > 100 ? (int)(elapsed / g_framePeriod) : 0;
+    }
+    const int n = (taken - s.taken) / g_screenPictures;
+    s.taken += n * g_screenPictures;
+    return n;
+}
+
+extern "C" float __cdecl SwgbmScrollDistance(float ratio, int intervalMs, int routine) {
+    const double elapsed = (double)ratio * intervalMs, most = floor(70.0 / g_framePeriod);
+    if (intervalMs <= 0) return 0;
+    double frames;
+    if (Presenter::Get().Hurried()) frames = std::min(most, (double)PicturesSinceMove(routine, elapsed));
+    else frames = elapsed < g_framePeriod * 0.6 ? 0 : std::max(1.0, std::min(most, floor(elapsed / g_framePeriod + 0.5)));
+    if (frames <= 0) return 0;                                    // once per frame: not moved, the time keeps counting
     const double px = 96.0 * g_scrollScale * g_framePeriod / intervalMs;
     const double step = std::max(1.0, floor(px / g_viewStep + 0.5)) * g_viewStep;
     g_scrollStart = (float)(step / 96.0);   // the first frame of a scroll moves the same
@@ -261,6 +285,34 @@ void ApplyViewRounding(const ExeLayout& L) {
     Patched("view position", n == 2 && flat);
 }
 
+// Expanding Fronts rounds the camera to quarters of a tile: 24 or 12 px, where smooth scrolling
+// needs steps of 16. efpatch.dll does that in two places, after this DLL was loaded:
+//  - 0x4C2050, in the function that sets a player's camera. It starts with a copy of its
+//    beginning now, which goes on after EF's jump. This has to be so for all who call it:
+//    after the technology tree, the game sets the camera to where it is, and the map moved
+//    by a few pixels when only the scroll routines were exact.
+//  - 0x60BD51, where the map view reads the camera. If it is not on a line through the middle
+//    of a tile, EF puts it there, which would make the map jump back while scrolling. The three
+//    instructions that EF replaced are made here, in front of its jump.
+bool ExactCamera() {
+    const uintptr_t set = 0x4C2010, read = 0x60BD4B;
+    static const uint8_t setIs[] = {0xA1, 0xE0, 0x35, 0x6A, 0x00, 0x8B, 0xD1, 0x8B, 0x80, 0x14, 0x16, 0x00, 0x00, 0x8B, 0x48, 0x04, 0x85, 0xC9, 0x7E, 0x2C,
+                                    0x8B, 0x88, 0x2C, 0x05, 0x00, 0x00, 0x85, 0xC9, 0x74, 0x22, 0x8B, 0x44, 0x24, 0x0C, 0x85, 0xC0, 0x75, 0x1A,
+                                    0x8B, 0x8A, 0x8C, 0x00, 0x00, 0x00, 0x8A, 0x41, 0x29, 0x84, 0xC0, 0x75, 0x0D, 0xA1, 0x98, 0x36, 0x6A, 0x00, 0x85, 0xC0,
+                                    0x0F, 0x84, 0x58, 0x01, 0x00, 0x00, 0xD9, 0x44, 0x24, 0x04, 0xD8, 0x1D, 0xA4, 0x45, 0x65, 0x00};
+    static const uint8_t readIs[] = {0xD8, 0xAF, 0x7C, 0x01, 0x00, 0x00, 0x89, 0x86, 0x3C, 0x01, 0x00, 0x00, 0x8B, 0x46, 0x14, 0x8B, 0x8F, 0x7C, 0x01, 0x00, 0x00};
+    if (!PatchCheck(set, setIs, sizeof(setIs)) || !PatchCheck(read, readIs, sizeof(readIs))) return false;
+    Cave exact;
+    exact.copy(set, 0x3A);                     // its short jumps end inside this copy
+    exact.raw({0x0F, 0x84}); exact.to(0x4C21A8);
+    exact.copy(set + 0x40, 10);
+    exact.jmp(set + 0x4A);
+    Cave view;
+    view.copy(read, sizeof(readIs));
+    view.jmp(read + sizeof(readIs));
+    return exact.From(set, 5) && view.From(read, 6);
+}
+
 void ApplySmoothScroll(const ExeLayout& L) {
     if (!CfgBool("Fixes", "SmoothScroll", true)) return;
     g_scrollScale = std::clamp(CfgInt("Fixes", "ScrollSpeedPct", 80) / 100.0f, 0.25f, 4.0f);
@@ -280,12 +332,13 @@ void ApplySmoothScroll(const ExeLayout& L) {
         static const uint8_t fldStart[] = {0xD9, 0x05};
         const uintptr_t m = st.calc, fldSt0 = m + st.len - 3;   // "fld st0; call" ends the pattern
         if (!m || !PatchCheck(m, st.bytes, st.len) || !PatchCheck(m + st.firstStep, fldStart, 2)) continue;
-        // push interval; push ratio (st0); call; result in st0; on to the clamp
+        // push which routine; push interval; push ratio (st0); call; result in st0; on to the clamp
         Cave c;
-        c.raw({0xFF, 0x74, 0x24, (uint8_t)st.interval});   // push dword [esp+interval]
+        c.raw({0x6A, (uint8_t)(&st - sites)});
+        c.raw({0xFF, 0x74, 0x24, (uint8_t)(st.interval + 4)});   // push dword [esp+interval]
         c.raw({0x83, 0xEC, 0x04, 0xD9, 0x1C, 0x24});       // sub esp,4; fstp dword [esp]
         c.call((uintptr_t)&SwgbmScrollDistance);
-        c.raw({0x83, 0xC4, 0x08});                         // add esp,8
+        c.raw({0x83, 0xC4, 0x0C});                         // add esp,12
         c.jmp(m + st.clamp);
         uint32_t startAddr = (uint32_t)(uintptr_t)&g_scrollStart;
         // replaces "fld st0; call ftol"
@@ -892,7 +945,8 @@ void ApplyFirstAttack() {
 bool g_ownTurns = false;
 
 // Expanding Fronts is the Clone Campaigns program; efpatch.dll changes it in memory
-// after this DLL is loaded. EF keeps its frame rate and everything else it changes.
+// after this DLL is loaded. EF keeps its frame rate and nearly everything else it changes:
+// see ExactCamera for the exception.
 // It never touches the sprite blitter, so smooth fog works. Its "Resolution patch"
 // writes to the same places as widescreen here: with that on, the screen size is
 // EF's. With it off, EF leaves all of them alone (compared in memory, EF 1.5.5).
@@ -904,12 +958,18 @@ void ApplyExpandingFronts(const ExeLayout& L) {
     LOG("engine patches for Expanding Fronts, screen size: %s", own ? "EF's own" : "this mod's");
     ApplyFirstAttack();
     ApplyFtol(L);
+    if (CfgBool("Fixes", "SmoothScroll", true)) {
+        ApplySmoothScroll(L);
+        ApplyViewRounding(L);
+        LOG("Expanding Fronts, exact camera: %s", Patched("exact camera", ExactCamera()) ? "ok" : "not recognised");
+    }
     WatchScreens(L);
     ApplyMapView(L);
     ApplyAutoSave(L);
     NetLog::Apply(L.game, L.rand);
     MapGround::Apply(L.game, L.groundRule, L.mapMaker, L.seen);   // EF has its own netturn.cpp: turns from 34 ms, and it goes on in the background
     Camera::Apply(L.chatSend, L.chatShow, true);
+    g_trace = CfgBool("Debug", "CameraTrace", false);
     Effects::InstallEngineHooks(L.blitter, L.blitState);
     if (!own) { ApplyScreenSize(L); return; }
     Zoom::Wait();
@@ -927,14 +987,17 @@ namespace Patches {
 // a fixed 16 ms, a picture every 13.3 ms (75 Hz) or 13.9 ms (144 Hz) came too early for a
 // step each second time: only 38 of 75 pictures showed something new.
 void SetDisplayRate(int hz) {
-    const int fps = CfgInt("Fixes", "GameFPS", 60);
-    if (!g_viewInterval || hz < 30 || fps <= 20 || fps > 240) return;
+    int fps = CfgInt("Fixes", "GameFPS", 60);
+    if (hz < 30) return;
+    if (fps <= 20 || fps > 240) fps = 60;                          // the original's rate: only for scrolling
     int every = std::max(1, (int)(hz / (fps * 0.95)));
     while (hz / every > 165) every++;
     const float period = 1000.0f * every / hz;
     const uint32_t ms = (uint32_t)period;
-    if (period == g_framePeriod && ms == *g_viewInterval) return;
+    g_screenPictures = every;
+    if (period == g_framePeriod && (!g_viewInterval || ms == *g_viewInterval)) return;
     g_framePeriod = period;
+    if (!g_viewInterval) { LOG("scrolling: %.0f steps per second at %d Hz", 1000 / period, hz); return; }   // Expanding Fronts has its own frame rate
     PatchBytes(g_viewInterval, &ms, 4);
     float step = period;
     while (step < 9.5f) step += period;
@@ -987,20 +1050,38 @@ bool Patches::ShownPart(RECT& part) {
     return g_view && Zoom::On() && OnBattlefield() && ViewPlace(g_view, all, part, need) && !EqualRect(&part, &all);
 }
 void Patches::BeforePicture() { PaintUnderDialog(); }
-void Patches::PictureCopied() {
-    if (g_wholeDrawn) Zoom::Drawn({0, 0, 0, 0});
-    g_wholeDrawn = false;
-}
 
-void Patches::TraceCamera() {
-    if (!g_trace || !SwgbmMapView || !OnBattlefield()) return;     // after a battle the view is freed memory
-    static FILE* f = _wfopen((GameDir() + L"\\camera.csv").c_str(), L"w");
-    static LARGE_INTEGER q = [] { LARGE_INTEGER x; QueryPerformanceFrequency(&x); return x; }();
+// [Debug] CameraTrace=1, for tools/test: where the map view is in every picture that the game
+// copies to the screen (camera.csv), and in every one that the presenter takes from there
+// (shown.csv). They differ when the game doesn't wait for the screen, in network games.
+static const uint8_t* TracedView() {
+    const uint8_t* view = SwgbmMapView ? SwgbmMapView : g_view;    // the second without smooth scrolling
+    return g_trace && Patches::OnBattlefield() ? view : nullptr;   // after a battle the view is freed memory
+}
+static void Trace(FILE* f, int x, int y) {
+    static LARGE_INTEGER q = [] { LARGE_INTEGER n; QueryPerformanceFrequency(&n); return n; }();
     if (!f) return;
     LARGE_INTEGER t;
     QueryPerformanceCounter(&t);
-    fprintf(f, "%.2f,%d,%d\n", t.QuadPart * 1000.0 / q.QuadPart, At<int>(SwgbmMapView, 0xF8), At<int>(SwgbmMapView, 0xFC));
+    fprintf(f, "%.2f,%d,%d\n", t.QuadPart * 1000.0 / q.QuadPart, x, y);
     fflush(f);
+}
+static struct { bool any; int x, y; } g_copied;                    // the picture on the primary surface, under its lock
+void Patches::TraceCamera() {
+    const uint8_t* view = TracedView();
+    if (!view) return;
+    static FILE* f = _wfopen((GameDir() + L"\\camera.csv").c_str(), L"w");
+    Trace(f, At<int>(view, 0xF8), At<int>(view, 0xFC));
+}
+void Patches::TraceShown() {
+    if (!g_copied.any) return;
+    static FILE* f = _wfopen((GameDir() + L"\\shown.csv").c_str(), L"w");
+    Trace(f, g_copied.x, g_copied.y);
+}
+void Patches::PictureCopied() {
+    if (const uint8_t* view = TracedView()) g_copied = {true, At<int>(view, 0xF8), At<int>(view, 0xFC)};
+    if (g_wholeDrawn) Zoom::Drawn({0, 0, 0, 0});
+    g_wholeDrawn = false;
 }
 
 } // namespace swgbm

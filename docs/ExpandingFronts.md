@@ -24,7 +24,7 @@ EF's resolution patch and SWGB Modern's widescreen change the same parts of the 
 | Off | SWGB Modern sets the resolution. Widescreen, zoom and the full-height technology tree work as they do in Clone Campaigns. |
 | On (EF's default) | EF sets the resolution and uses its own redrawn panel. You can zoom in, but not out past 100%. |
 
-If EF sets the resolution, the launcher asks once what you want when you click Play. To switch later, click *EF settings...* on the Play tab and choose *Widescreen and zoom at 60 fps*. The frame rate always comes from EF's own 60 FPS option.
+If EF sets the resolution, the launcher asks once what you want when you click Play. To switch later, click *EF settings...* on the Play tab and choose *Widescreen and zoom at 60 fps*. The frame rate always comes from EF's own 60 FPS option. Scrolling is smooth with and without it.
 
 **The same view in multiplayer.** In EF, a player with a larger monitor sees more of the map. SWGB Modern can give everyone [the same camera](Settings.md#the-same-camera-for-all-players). This works with both settings above.
 
@@ -98,7 +98,8 @@ The first time you open EF or its Configurator, it shows "Preparing game files..
 - It detects EF by the `.patch` section, so a renamed `battlegrounds_x1.exe` (the GameRanger setup) also works.
 - It applies its graphics, audio, input, DPI and volume features, and smooth fog. It reads the engine's screen and pause state for the mouse lock and the Alt+Tab menu, but never changes it.
 - If `Resolution Patch Enabled` is 0 in EF's registry settings, it also applies widescreen, the full zoom and the technology tree fix. A comparison of EF's program in memory with Clone Campaigns showed that EF leaves all of those places unchanged in that case. With the setting on, it changes most of them.
-- It never changes EF's frame rate, scrolling or game speed.
+- It never changes EF's frame rate or game speed.
+- It makes scrolling smooth. EF's 60 FPS option doesn't do that: the map still jumps by 48 pixels, about 20 times per second. EF also rounds the position of the camera to quarters of a tile, and sometimes moves it to the middle of a tile. While `SmoothScroll` is on, the mod skips both, as the camera needs its exact position.
 - EF marks its window thread as DPI-unaware, which made Windows enlarge and crop the image on scaled displays. SWGB Modern creates the game window as per-monitor DPI aware to avoid this.
 - Its crash dumps are turned off, because EF has its own crash reporter.
 
