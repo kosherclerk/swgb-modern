@@ -402,7 +402,7 @@ DWORD WINAPI MixThread(void*) { g_eng.Run(); return 0; }
 
 void Engine::Start() {
     if (InterlockedCompareExchange(&running, 1, 0) != 0) return;
-    std::string q = CfgStr("Audio", "Resampler", "sinc");
+    std::string q = CfgWord("Audio", "Resampler", {"sinc", "cubic", "linear"});
     quality = q == "linear" ? Quality::Linear : q == "cubic" ? Quality::Cubic : Quality::Sinc;
     userVolume = std::max(0, std::min(200, CfgInt("Audio", "Volume", 100))) / 100.0f;
     limiter = CfgBool("Audio", "Limiter", true);

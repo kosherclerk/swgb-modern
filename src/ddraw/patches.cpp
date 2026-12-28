@@ -795,7 +795,7 @@ void __cdecl AutoSaveTick(const uint8_t* game) {
 }
 
 void ApplyAutoSave(const ExeLayout& L) {
-    double minutes = atof(CfgStr("Fixes", "AutoSaveMinutes", "0").c_str());
+    const double minutes = CfgFloat("Fixes", "AutoSaveMinutes", 0);
     if (!(minutes > 0)) return;
     const uintptr_t at = L.autoSave;
     auto is = [&](int offset, std::initializer_list<uint8_t> bytes) { return PatchCheck(at + offset, bytes.begin(), bytes.size()); };

@@ -51,13 +51,23 @@ public sealed class IniFile
             int eq = t.IndexOf('=');
             if (eq > 0 && string.Equals(t[..eq].Trim(), key, StringComparison.OrdinalIgnoreCase))
             {
-                string v = t[(eq + 1)..];
-                int c = v.IndexOfAny(new[] { ';', '#' });
-                if (c >= 0) v = v[..c];
-                return v.Trim();
+                string v = t[(eq + 1)..].TrimStart();
+                return v[..Comment(v)].Trim();
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// Where the comment after a value begins, or the end. Names of folders may have ; and # in them, so in a path
+    /// only one with spaces around it counts. common.cpp does the same; tools/test/settings.txt has the cases.
+    /// </summary>
+    private static int Comment(string v)
+    {
+        bool Space(int at) => at >= v.Length || v[at] is ' ' or '\t';       // or the end
+        for (int i = 0; i < v.Length; i++)
+            if (v[i] is ';' or '#' && (v.AsSpan(0, i).IndexOfAny('\\', '/') < 0 || Space(i - 1) && Space(i + 1))) return i;
+        return v.Length;
     }
 
     public string GetString(string section, string key, string def) => Get(section, key) ?? def;
@@ -66,8 +76,8 @@ public sealed class IniFile
     {
         string? v = Get(section, key);
         if (string.IsNullOrEmpty(v)) return def;
-        return v == "1" || v.StartsWith("t", StringComparison.OrdinalIgnoreCase) || v.StartsWith("y", StringComparison.OrdinalIgnoreCase) ||
-               v.Equals("on", StringComparison.OrdinalIgnoreCase);
+        if ("1tTyY".Contains(v[0]) || v.Equals("on", StringComparison.OrdinalIgnoreCase)) return true;
+        return !"0fFnN".Contains(v[0]) && !v.Equals("off", StringComparison.OrdinalIgnoreCase) && def;
     }
 
     public void Set(string section, string key, string value)
@@ -87,9 +97,8 @@ public sealed class IniFile
             if (eq > 0 && t[0] is not (';' or '#') && string.Equals(t[..eq].Trim(), key, StringComparison.OrdinalIgnoreCase))
             {
                 // keep an inline comment if present
-                string old = _lines[i];
-                int c = old.IndexOf(';', old.IndexOf('='));
-                _lines[i] = $"{key}={value}" + (c >= 0 ? "   " + old[c..].Trim() : "");
+                string old = t[(eq + 1)..].TrimStart(), comment = old[Comment(old)..].Trim();
+                _lines[i] = $"{key}={value}" + (comment != "" ? "   " + comment : "");
                 return;
             }
         }

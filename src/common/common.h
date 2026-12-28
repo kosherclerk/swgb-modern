@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <string>
+#include <initializer_list>
 
 namespace swgbm {
 
@@ -28,14 +29,15 @@ const std::wstring& GameDir();
 const std::wstring& LogDir();     // logs, crash dumps and captures: <game>\SWGBModern\logs, or [Debug] LogFolder
 std::wstring ConfigPath();     // <GameDir>\SWGBModern.ini
 
-bool        PictureOnly();      // see common.cpp
 const char* Version();         // of the mod, with the commit: 2.1.1 (3f18fbc)
 
 // Settings. A value that can't be used counts as not set, and the log says so.
+bool        PictureOnly();      // see common.cpp
 int         CfgInt(const char* section, const char* key, int def);
 float       CfgFloat(const char* section, const char* key, float def);
 std::string CfgStr(const char* section, const char* key, const char* def);
 bool        CfgBool(const char* section, const char* key, bool def);
+std::string CfgWord(const char* section, const char* key, std::initializer_list<const char*> words);   // the first one is the default
 
 // A key with modifiers, written like ctrl+shift+f12.
 struct Shortcut {
@@ -47,8 +49,7 @@ Shortcut CfgShortcut(const char* section, const char* key, const char* def);
 void Log(const char* fmt, ...);
 bool LogEnabled();
 
-// Identification of the host executable so engine patches are only applied
-// to binaries we know byte-for-byte.
+// Which program this is, by its header. The bytes at each place are compared before a patch.
 enum class GameExe { Unknown, BaseGame, CloneCampaigns, ExpandingFronts };
 GameExe     DetectExe();
 const char* ExeName(GameExe e);

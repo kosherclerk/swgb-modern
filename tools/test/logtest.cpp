@@ -6,8 +6,52 @@
 #include <string.h>
 using namespace swgbm;
 
+// settings.txt: the value, what it means as text, as a number and as on or off
+static int Settings(const char* table) {
+    FILE* f = fopen(table, "rb");
+    if (!f) return printf("FAIL  no %s\n", table), 1;
+    int wrong = 0, rows = 0;
+    char line[512];
+    while (fgets(line, sizeof(line), f)) {
+        std::string s = line;
+        while (!s.empty() && strchr("\r\n", s.back())) s.pop_back();
+        if (s.starts_with("# ") || s.find('|') == s.npos) continue;
+        std::string part[4];
+        for (int i = 3; i > 0; i--) {                   // from the end
+            const size_t at = s.rfind('|');
+            part[i] = s.substr(at + 1); s.resize(at);
+            while (part[i].starts_with(' ')) part[i].erase(0, 1);
+            while (part[i].ends_with(' ')) part[i].pop_back();
+        }
+        while (s.ends_with(' ')) s.pop_back();
+        part[0] = s;
+        FILE* ini = _wfopen((GameDir() + L"\\SWGBModern.ini").c_str(), L"wb");
+        fprintf(ini, "[A]\r\nk=%s\r\n[Debug]\r\nLog=1\r\nLogFolder=%ls\r\n", part[0].c_str(), GameDir().c_str());
+        fclose(ini);
+        const std::string text = CfgStr("A", "k", ""), number = std::to_string(CfgInt("A", "k", 7)), on = CfgBool("A", "k", true) ? "on" : "off";
+        rows++;
+        if (text != part[1] || number != part[2] || on != part[3]) wrong++, printf("FAIL  setting '%s' means %s | %s | %s\n", part[0].c_str(), text.c_str(), number.c_str(), on.c_str());
+    }
+    fclose(f);
+    FILE* ini = _wfopen((GameDir() + L"\\SWGBModern.ini").c_str(), L"wb");
+    fprintf(ini, "[A]\r\nk=Vulkan\r\nm=vulcan\r\nf=0.5\r\n");
+    fclose(ini);
+    if (CfgWord("A", "k", {"auto", "vulkan"}) != "vulkan" || CfgWord("A", "m", {"auto", "vulkan"}) != "auto" || CfgFloat("A", "f", 7) != 0.5f || CfgFloat("A", "m", 7) != 7) wrong++, printf("FAIL  words and fractions\n");
+    // each value that is not valid is in the log, once
+    int said = 0, word = 0;
+    if (FILE* l = _wfopen((GameDir() + L"\\SWGBModern.log").c_str(), L"rb")) {
+        while (fgets(line, sizeof(line), l)) { said += strstr(line, "[A] k=60fps, using 7") != nullptr; word += strstr(line, "[A] m=vulcan, using auto") != nullptr; }
+        fclose(l);
+    }
+    if (said != 1 || word != 1) wrong++, printf("FAIL  in the log %d and %d times\n", said, word);
+    if (rows < 20) wrong++;
+    printf("%s  %d kinds of settings, %d wrong\n", wrong ? "FAIL" : "ok  ", rows, wrong);
+    return wrong;
+}
+
 int main(int argc, char** argv) {
     enum { kLines = 20000 };
+    if (argc > 2) { DeleteFileW((GameDir() + L"\\SWGBModern.log").c_str()); return Settings(argv[2]); }
     if (argc > 1) {
         LogEnabled();
         for (int i = 0; i < kLines; i++) LOG("writer %s line %05d %.*s.", argv[1], i, i % 60, "------------------------------------------------------------");

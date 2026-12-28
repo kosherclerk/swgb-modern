@@ -99,6 +99,15 @@ try
         Check("zoom: the start is within reach", set.GetInt("Zoom", "MaxOut", 0) == 50);
         Check("zoom set by hand", ZoomSettings.Load(IniFile.FromText("x", "[Zoom]\r\nEnabled=1\r\nMaxOut=50\r\nMaxIn=abc\r\n")) == new ZoomSettings(50, 125, 100));
     }
+    // ---- the settings file: the same meaning here and in the DLLs
+    foreach (var row in File.ReadLines("tools/test/settings.txt").Where(l => !l.StartsWith("# ") && l.Contains('|')).Select(l => l.Split(" | ") is { Length: 4 } a ? a : ["", "", .. l.Split('|')[^2..]]))
+    {
+        var f = IniFile.FromText("x", "[A]\r\nk=" + row[0]); string means = $"{f.GetString("A", "k", "")} | {f.GetInt("A", "k", 7)} | {(f.GetBool("A", "k", true) ? "on" : "off")}", want = $"{row[1]} | {row[2].Trim()} | {row[3].Trim()}";
+        if (means != want) Check($"setting '{row[0]}' is {means}, not {want}", false);
+    }
+    var edited = IniFile.FromText(P("edited.ini"), "[A]\r\np=D:\\Games;old ; mine\r\nn=1;two\r\nq=D:\\Games #1\r\n"); foreach (var k in new[] { "p", "n", "q" }) edited.Set("A", k, "5"); edited.Save();
+    Check("settings: a comment stays when a value changes: " + Read(P("edited.ini")).ReplaceLineEndings(" "), Read(P("edited.ini")).ReplaceLineEndings("\n").Contains("p=5   ; mine\nn=5   ;two\nq=5\n"));
+    Check("settings: every kind of value", IniFile.FromText("x", "[A]\nk=maybe").GetBool("A", "k", false) == false);
     // ---- installing into a game folder and leaving it
     {
         var g = P("Inst"); var inst = new Installer(g); string dd = P("Inst", "ddraw.dll"), man = P("Inst", "SWGBModern", "manifest.json");

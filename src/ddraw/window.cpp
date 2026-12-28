@@ -524,7 +524,7 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_TIMER && wp == kFocusTimer) { TakeFocus(); return 0; }
     if (msg == WM_TIMER && wp == kLockTimer) { KeepMonitorSize(); NoticeSwitch(); ApplyCursorClip(); Window::PlaceLines(); return 0; }
     if (msg == WM_APP + 0x5157) { // settings changed on disk
-        g_windowed = CfgStr("Display", "Mode", "borderless") == "windowed";
+        g_windowed = CfgWord("Display", "Mode", {"borderless", "windowed"}) == "windowed";
         g_lockCursor = CfgBool("Display", "LockCursor", true);
         if (const std::string now = PlaceSetting(); now != g_placeSetting) { g_own = {}; g_placeSetting = now; }
         PlaceOrLater();
@@ -630,7 +630,7 @@ void Window::InstallHooks() {
     // Sharp output on scaled (125%/150%) desktops: opt into per-monitor DPI.
     if (auto fn = (BOOL(WINAPI*)(HANDLE))GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetProcessDpiAwarenessContext"))
         fn((HANDLE)-4 /*PER_MONITOR_AWARE_V2*/);
-    g_windowed = CfgStr("Display", "Mode", "borderless") == "windowed";
+    g_windowed = CfgWord("Display", "Mode", {"borderless", "windowed"}) == "windowed";
     g_lockCursor = CfgBool("Display", "LockCursor", true);
     g_placeSetting = PlaceSetting();
     g_idleFix = CfgBool("Fixes", "IdleCPU", true);

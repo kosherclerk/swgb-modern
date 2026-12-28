@@ -138,8 +138,10 @@ Viewport Presenter::ComputeViewport(int cw, int ch, int gw, int gh) {
     return {(cw - w) / 2, (ch - h) / 2, w, h};
 }
 
+static std::string RendererSetting() { return CfgWord("Display", "Renderer", {"auto", "d3d11", "d3d12", "d3d10", "vulkan", "opengl", "software", "gdi"}); }
+
 std::unique_ptr<Renderer> Presenter::CreateBackend(RendererGuard& guard) {
-    std::string want = CfgStr("Display", "Renderer", "auto");
+    std::string want = RendererSetting();
     std::vector<std::string> order;
     if (want != "auto") order.push_back(want);
     for (const char* b : {"d3d11", "opengl", "d3d12", "vulkan", "d3d10", "software"})
@@ -201,13 +203,13 @@ static bool OnXWayland() {
 }
 
 void Presenter::LoadOptions(PresentOptions& opt, int& maxFps) {
-    const std::string filter = CfgStr("Display", "Filter", "auto");
+    const std::string filter = CfgWord("Display", "Filter", {"auto", "nearest", "sharp", "bilinear", "bicubic", "lanczos", "sharpbilinear", "linear", "smooth", "smooth4x"});
     opt.filter = ParseFilter(filter);
     autoFilter_ = filter == "auto";
     opt.vsync = CfgBool("Display", "VSync", true);
     opt.whole = false;
-    scaleMode_ = (LONG)ParseScale(CfgStr("Display", "ScaleMode", "aspect"));
-    rendererName_ = CfgStr("Display", "Renderer", "auto");
+    scaleMode_ = (LONG)ParseScale(CfgWord("Display", "ScaleMode", {"aspect", "integer", "stretch"}));
+    rendererName_ = RendererSetting();
     maxFps = CfgInt("Display", "MaxFPS", 0);
     MONITORINFOEXW mi = {};
     mi.cbSize = sizeof(mi);
@@ -411,7 +413,7 @@ Overlay* Presenter::AddInput(Overlay* texts, bool textsChanged, const Viewport& 
 
 void Presenter::Run() {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
-    RendererGuard guard(GameDir() + L"\\SWGBModern.start", CfgStr("Display", "Renderer", "auto"));
+    RendererGuard guard(GameDir() + L"\\SWGBModern.start", RendererSetting());
     std::unique_ptr<Renderer> r = CreateBackend(guard);
     backendName_ = r ? r->Name() : "none";
     PresentOptions opt;

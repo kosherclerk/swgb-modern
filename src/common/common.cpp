@@ -1,9 +1,9 @@
 #include "common.h"
 #include <stdarg.h>
 #include <stdlib.h>
+#include <errno.h>
+#include <math.h>
 #include <algorithm>
-
-namespace swgbm {
 #include <vector>
 #if __has_include("swgbm_version.h")
 #include "swgbm_version.h"         // from build.sh
@@ -11,10 +11,12 @@ namespace swgbm {
 #define SWGBM_VERSION "without a version"
 #endif
 
-const std::wstring& GameDir() {
-    static std::wstring dir = [] {
+namespace swgbm {
+
 const char* Version() { return SWGBM_VERSION; }
 
+const std::wstring& GameDir() {
+    static std::wstring dir = [] {
         wchar_t buf[MAX_PATH * 2];
         DWORD n = GetModuleFileNameW(nullptr, buf, (DWORD)(sizeof(buf) / sizeof(buf[0])));
         std::wstring s(buf, n);
@@ -62,16 +64,38 @@ bool PictureOnly() {
     return only;
 }
 
+// "value ; comment". Names of folders may have both signs in them, so in a path only one with
+// spaces around it begins a comment. The launcher's IniFile does the same; tools/test/settings.txt has the cases.
+static void CutComment(std::wstring& w) {
+    for (size_t i = 0; i < w.size(); i++) {
+        if (w[i] != L';' && w[i] != L'#') continue;
+        auto space = [&](size_t at) { return at >= w.size() || w[at] == L' ' || w[at] == L'\t'; };       // or the end
+        if (w.find_first_of(L"\\/") < i && !(space(i - 1) && space(i + 1))) continue;
+        w.resize(i);
+        return;
+    }
+}
+
+// Each one is said once, however often it is read.
+static void Invalid(const char* section, const char* key, const std::string& value, const std::string& used) {
+    static SRWLOCK lock = SRWLOCK_INIT;
+    static std::vector<std::string> said;
+    const std::string line = std::string("[") + section + "] " + key + "=" + value;
+    AcquireSRWLockExclusive(&lock);
+    const bool again = std::find(said.begin(), said.end(), line) != said.end();
+    if (!again) said.push_back(line);
+    ReleaseSRWLockExclusive(&lock);
+    if (!again) LOG("setting not valid: %s, using %s", line.c_str(), used.c_str());
+}
+
 std::string CfgStr(const char* section, const char* key, const char* def) {
     if (const char* off = OffForPicture(section, key)) if (PictureOnly()) return off;
     wchar_t buf[512];
     GetPrivateProfileStringW(Widen(section).c_str(), Widen(key).c_str(), Widen(def).c_str(), buf, 512,
                              ConfigPath().c_str());
     FromUtf8(buf);
-    // strip inline comments ("value ; comment")
     std::wstring w(buf);
-    size_t c = w.find_first_of(L";#");
-    if (c != std::wstring::npos) w = w.substr(0, c);
+    CutComment(w);
     while (!w.empty() && (w.back() == L' ' || w.back() == L'\t')) w.pop_back();
     char out[512 * 3];   // UTF-8 needs up to three bytes per character
     return WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, out, sizeof(out), nullptr, nullptr) > 0 ? out : "";
@@ -80,20 +104,39 @@ std::string CfgStr(const char* section, const char* key, const char* def) {
 int CfgInt(const char* section, const char* key, int def) {
     std::string s = CfgStr(section, key, "");
     if (s.empty()) return def;
-    return atoi(s.c_str());
+    char* end;
+    errno = 0;
+    const long v = strtol(s.c_str(), &end, 10);
+    if (!*end && !errno) return v;
+    Invalid(section, key, s, std::to_string(def));
+    return def;
 }
 
 float CfgFloat(const char* section, const char* key, float def) {
     std::string s = CfgStr(section, key, "");
     if (s.empty()) return def;
-    return (float)atof(s.c_str());
+    char* end;
+    const float v = strtof(s.c_str(), &end);
+    if (!*end && isfinite(v)) return v;
+    Invalid(section, key, s, std::to_string(def));
+    return def;
 }
 
 bool CfgBool(const char* section, const char* key, bool def) {
     std::string s = CfgStr(section, key, "");
     if (s.empty()) return def;
-    char c = s[0];
-    return c == '1' || c == 't' || c == 'T' || c == 'y' || c == 'Y' || (s.size() > 1 && (s[1] == 'n' || s[1] == 'N'));
+    if (strchr("1tTyY", s[0]) || !_stricmp(s.c_str(), "on")) return true;
+    if (strchr("0fFnN", s[0]) || !_stricmp(s.c_str(), "off")) return false;
+    Invalid(section, key, s, def ? "1" : "0");
+    return def;
+}
+
+std::string CfgWord(const char* section, const char* key, std::initializer_list<const char*> words) {
+    const std::string s = CfgStr(section, key, "");
+    if (s.empty()) return *words.begin();
+    for (const char* w : words) if (!_stricmp(s.c_str(), w)) return w;
+    Invalid(section, key, s, *words.begin());
+    return *words.begin();
 }
 
 const std::wstring& LogDir() {
@@ -132,6 +175,7 @@ static int g_logState = -1; // -1 unknown, 0 off, 1 on
 
 bool LogEnabled() {
     if (g_logState < 0) {
+        g_logState = 0;                // a value that is not valid would ask here again
         g_logState = CfgBool("Debug", "Log", false) ? 1 : 0;
         if (g_logState) {
             InitializeCriticalSection(&g_logLock);

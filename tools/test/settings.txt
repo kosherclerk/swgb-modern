@@ -1,0 +1,28 @@
+# What a line in SWGBModern.ini means, read by the DLLs (logtest.cpp) and by the launcher (mods).
+# value in the file | as text | as a number, 7 if it isn't one | as on or off, on if it is neither
+60 | 60 | 60 | on
+60 ; as on the monitor | 60 | 60 | on
+60;as on the monitor | 60 | 60 | on
+60 # as on the monitor | 60 | 60 | on
+-5 | -5 | -5 | on
+0 | 0 | 0 | off
+1 | 1 | 1 | on
+abc | abc | 7 | on
+60fps | 60fps | 7 | on
+1e3 | 1e3 | 7 | on
+0.5 | 0.5 | 7 | off
+99999999999 | 99999999999 | 7 | on
+ | | 7 | on
+; nothing but a comment | | 7 | on
+true | true | 7 | on
+False | False | 7 | off
+yes | yes | 7 | on
+no | no | 7 | off
+ON | ON | 7 | on
+off | off | 7 | off
+D:\Games #1\logs | D:\Games #1\logs | 7 | on
+D:\Games;old\logs ; two | D:\Games;old\logs | 7 | on
+D:\Games\#1 | D:\Games\#1 | 7 | on
+D:\logs ; | D:\logs | 7 | on
+D:/Games#1/logs # three | D:/Games#1/logs | 7 | on
+\\.\DISPLAY2 ; the left one | \\.\DISPLAY2 | 7 | on

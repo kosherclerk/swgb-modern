@@ -50,7 +50,7 @@ std::vector<std::string> Split(const std::string& s, char sep) {
 // "center" keeps the 1280 panel centred instead.
 struct PanelGeom { bool stretch; int zoneL, zoneR; };
 PanelGeom Geom() {
-    return {CfgStr("Widescreen", "PanelStyle", "stretch") != "center", CfgInt("Widescreen", "PanelZoneLeft", 436),
+    return {CfgWord("Widescreen", "PanelStyle", {"stretch", "center"}) != "center", CfgInt("Widescreen", "PanelZoneLeft", 436),
             CfgInt("Widescreen", "PanelZoneRight", 690)};
 }
 
@@ -191,7 +191,7 @@ std::string FitScreenArt(const uint8_t* data, size_t size, const ScreenArt& art,
     if (pal.empty()) return std::string();
     SlpFrame& o = fr[0];
     int w = W, h = H;
-    if (!art.whole && CfgStr("Display", "ScaleMode", "aspect") != "stretch") { w = std::min(W, H * 4 / 3); h = std::min(H, W * 3 / 4); }
+    if (!art.whole && CfgWord("Display", "ScaleMode", {"aspect", "integer", "stretch"}) != "stretch") { w = std::min(W, H * 4 / 3); h = std::min(H, W * 3 / 4); }
     const int x0 = (W - w) / 2, y0 = (H - h) / 2;
     std::vector<int16_t> cache(1 << 18, -1);   // colour (6 bits each) -> nearest palette entry
     auto nearest = [&](int r, int g, int b) {
