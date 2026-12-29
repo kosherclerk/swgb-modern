@@ -1,23 +1,28 @@
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace SWGBModern.Core;
 
 public sealed record ReleaseInfo(string Tag, Version Version, string Notes, string DownloadUrl, string PageUrl, DateTime Published = default, string Sha256 = "");
 
 /// <summary>Checks GitHub Releases and replaces the launcher executable in place.</summary>
-public static class Updater
+public static partial class Updater
 {
     /// <summary>GitHub "owner/repo" the launcher updates from.</summary>
     public const string Repository = "kosherclerk/swgb-modern";
     public static string AssetName => OperatingSystem.IsWindows() ? "SWGBModern.exe" : "SWGBModern-linux-x64";
 
+    /// <summary>For tests: answers in place of GitHub.</summary>
+    public static HttpMessageHandler? Server { get; set; }
+
     private static HttpClient Http()
     {
-        var c = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        var c = new HttpClient(Server ?? new HttpClientHandler(), Server == null) { Timeout = TimeSpan.FromSeconds(30) };
         c.DefaultRequestHeaders.UserAgent.ParseAdd("SWGBModern-Launcher");
         c.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return c;
@@ -28,17 +33,77 @@ public static class Updater
 
     public static Version Current => typeof(Updater).Assembly.GetName().Version ?? new Version(0, 0, 0);
 
+    /// <summary>
+    /// GitHub's API answers only 60 requests per hour from one address, which everybody behind it shares: an office, a VPN,
+    /// some internet providers. Its web pages have no such limit. So they say what the newest version is, and only for a
+    /// newer one the API is asked. If it refuses, the same facts come from the web pages too.
+    /// </summary>
     public static async Task<ReleaseInfo?> LatestAsync()
     {
         using var http = Http();
-        var json = await http.GetStringAsync($"https://api.github.com/repos/{Repository}/releases/latest");
-        using var doc = JsonDocument.Parse(json);
-        var root = doc.RootElement;
-        string tag = root.GetProperty("tag_name").GetString() ?? "";
+        string page;
+        using (var r = await http.SendAsync(new HttpRequestMessage(HttpMethod.Head, $"{Site}/releases/latest")))
+        {
+            r.EnsureSuccessStatusCode();
+            page = r.RequestMessage?.RequestUri?.ToString() ?? "";       // it leads to the page of the newest version
+        }
+        if (!page.StartsWith($"{Site}/releases/tag/", StringComparison.OrdinalIgnoreCase)) return null;
+        string tag = page[(page.LastIndexOf('/') + 1)..];
         if (!Version.TryParse(tag.TrimStart('v', 'V'), out var ver)) return null;
-        var (url, sha) = Asset(root);
-        return new ReleaseInfo(tag, ver, root.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "",
-                               url, root.TryGetProperty("html_url", out var h) ? h.GetString() ?? "" : "", Sha256: sha);
+        var found = new ReleaseInfo(tag, ver, "", "", page);
+        if (!IsNewer(found)) return found;
+        try
+        {
+            using var doc = JsonDocument.Parse(await Api(http, $"releases/tags/{tag}"));
+            var (url, sha) = Asset(doc.RootElement);
+            return found with { Notes = doc.RootElement.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "", DownloadUrl = url, Sha256 = sha };
+        }
+        catch (HttpRequestException refused)
+        {
+            LauncherLog.Write($"update: GitHub's API didn't answer ({refused.Message}), using its web pages");
+            string sums = "", feed = "";
+            try { sums = await http.GetStringAsync($"{Site}/releases/download/{tag}/{SumsName}"); } catch (HttpRequestException) { }
+            if (Sum(sums) is not { } sha) throw;                        // nothing is installed that can't be checked
+            try { feed = await http.GetStringAsync($"{Site}/releases.atom"); } catch (HttpRequestException) { }
+            return found with { Notes = FeedNotes(feed, tag) is { Length: > 0 } notes ? notes : page, DownloadUrl = $"{Site}/releases/download/{tag}/{AssetName}", Sha256 = sha };
+        }
+    }
+
+    private const string Site = "https://github.com/" + Repository;
+    /// <summary>A file of each release with the SHA-256 of its other files, as sha256sum writes it.</summary>
+    private const string SumsName = "SHA256SUMS";
+
+    private static string? Sum(string sums) => sums.Split('\n').Select(l => l.Trim().Split(' ', 2))
+        .FirstOrDefault(l => l.Length == 2 && l[0].Length == 64 && l[1].TrimStart(' ', '*') == AssetName)?[0];
+
+    [GeneratedRegex(@"<entry>.*?</entry>", RegexOptions.Singleline)] private static partial Regex Entry { get; }
+    [GeneratedRegex(@"<content[^>]*>(.*?)</content>", RegexOptions.Singleline)] private static partial Regex Content { get; }
+    [GeneratedRegex(@"<[^>]+>")] private static partial Regex Mark { get; }
+
+    /// <summary>The notes of a version from the feed of all releases, as plain text.</summary>
+    private static string FeedNotes(string feed, string tag)
+    {
+        var entry = Entry.Matches(feed).Select(m => m.Value).FirstOrDefault(e => e.Contains($"/releases/tag/{tag}\""));
+        if (entry == null) return "";
+        string html = WebUtility.HtmlDecode(Content.Match(entry).Groups[1].Value);
+        return WebUtility.HtmlDecode(Mark.Replace(html.Replace("<li>", "- ").Replace("<h3>", "\n").Replace("<p>", "\n"), "")).Trim();
+    }
+
+    /// <summary>An answer of GitHub's API. When it refuses because of its limit, the error says so, and until when.</summary>
+    private static async Task<string> Api(HttpClient http, string what)
+    {
+        using var r = await http.GetAsync($"https://api.github.com/repos/{Repository}/{what}");
+        if (r.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
+        {
+            string First(string name) => r.Headers.TryGetValues(name, out var v) ? v.First() : "";
+            if (First("X-RateLimit-Remaining") == "0")
+            {
+                var until = long.TryParse(First("X-RateLimit-Reset"), out var t) ? DateTimeOffset.FromUnixTimeSeconds(t).LocalDateTime : DateTime.Now.AddHours(1);
+                throw new HttpRequestException(F($"GitHub allows only a limited number of requests per hour from one network, and yours has reached that limit. Please try again after {until:t}, or download the file from the project page."), null, r.StatusCode);
+            }
+        }
+        r.EnsureSuccessStatusCode();
+        return await r.Content.ReadAsStringAsync();
     }
 
     /// <summary>The launcher download of a release and the SHA-256 GitHub states for it.</summary>
@@ -60,8 +125,7 @@ public static class Updater
     public static async Task<List<ReleaseInfo>> AllAsync()
     {
         using var http = Http();
-        var json = await http.GetStringAsync($"https://api.github.com/repos/{Repository}/releases?per_page=100");
-        using var doc = JsonDocument.Parse(json);
+        using var doc = JsonDocument.Parse(await Api(http, "releases?per_page=100"));
         var list = new List<ReleaseInfo>();
         foreach (var r in doc.RootElement.EnumerateArray())
         {

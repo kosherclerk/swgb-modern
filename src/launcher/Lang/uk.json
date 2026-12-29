@@ -293,6 +293,7 @@
  " Yours is the original file, the other player's is changed.": " У вас оригінальний файл, а в іншого гравця змінений.",
  " The other player has the original file, yours is changed.": " В іншого гравця оригінальний файл, а у вас змінений.",
  "This release doesn't include {0}.": "Цей випуск не містить {0}.",
+ "GitHub allows only a limited number of requests per hour from one network, and yours has reached that limit. Please try again after {0:t}, or download the file from the project page.": "GitHub дозволяє лише обмежену кількість запитів на годину з однієї мережі, і у вашій мережі цей ліміт вичерпано. Спробуйте ще раз після {0:t} або завантажте файл зі сторінки проєкту.",
  "GitHub didn't provide a checksum for this release, so the download can't be verified. Nothing was changed.": "GitHub не надав контрольної суми цього випуску, тому завантажений файл неможливо перевірити. Нічого не змінено.",
  "Could not find the launcher executable.": "Не вдалося знайти програму лаунчера.",
  "The download is corrupted. Nothing was changed. Please try again.": "Завантажений файл пошкоджено. Нічого не змінено. Спробуйте ще раз.",

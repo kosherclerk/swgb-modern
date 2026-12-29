@@ -293,6 +293,7 @@
  " Yours is the original file, the other player's is changed.": " Ty masz oryginalny plik, a drugi gracz zmieniony.",
  " The other player has the original file, yours is changed.": " Drugi gracz ma oryginalny plik, a ty zmieniony.",
  "This release doesn't include {0}.": "To wydanie nie zawiera {0}.",
+ "GitHub allows only a limited number of requests per hour from one network, and yours has reached that limit. Please try again after {0:t}, or download the file from the project page.": "GitHub pozwala tylko na ograniczoną liczbę zapytań na godzinę z jednej sieci, a w twojej sieci ten limit został osiągnięty. Spróbuj ponownie po {0:t} albo pobierz plik ze strony projektu.",
  "GitHub didn't provide a checksum for this release, so the download can't be verified. Nothing was changed.": "GitHub nie podał sumy kontrolnej tego wydania, więc nie można sprawdzić pobranego pliku. Niczego nie zmieniono.",
  "Could not find the launcher executable.": "Nie znaleziono programu launchera.",
  "The download is corrupted. Nothing was changed. Please try again.": "Pobrany plik jest uszkodzony. Niczego nie zmieniono. Spróbuj ponownie.",

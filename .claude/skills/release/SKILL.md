@@ -28,6 +28,8 @@ from the user's own request. If they gave no version number, propose one.
      `build/out` and run `py -3.15 tools/test/run.py quick` and `run.py camera hdtext`.
    - The draft's third file, `ddraw-v<version>.map.gz`, names the functions in crash
      dumps of this version. Unpack it and run `check_personal.py` on it too.
+   - `sha256sum -c SHA256SUMS` in the folder of the downloaded files. The launcher needs
+     this file for updates where GitHub's API doesn't answer.
 6. Publish: `gh release edit v<version> --draft=false --latest --notes-file <notes>`
 7. Compare each asset's `digest` from `gh release view v<version> --json assets`
    with the `sha256sum` of the files checked in step 5.

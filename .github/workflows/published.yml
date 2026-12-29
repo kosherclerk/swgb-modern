@@ -48,6 +48,11 @@ jobs:
           have=sha256:$(sha256sum download/SWGBModern.exe | cut -d' ' -f1)
           echo "$TAG: GitHub says $want, downloaded $have"
           [ "$want" = "$have" ]
+      - name: Checksum file of the launcher
+        if: github.event_name == 'release'
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/SHA256SUMS" | grep SWGBModern.exe > download/sums
+          cd download && sha256sum -c sums
       - name: The launcher offers this version
         if: github.event_name == 'release' && !github.event.release.prerelease
         env:

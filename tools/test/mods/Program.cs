@@ -487,6 +487,19 @@ try
         && !GameProcess.IsGame("Z:\\home\\b\\Game\\battlegrounds_x1.exe\0", "/home/b/Game", programs) && !GameProcess.IsGame("bash\0", "/home/a/Game", programs) && !GameProcess.IsGame("", null, programs));
     foreach (var dir in new[] { P("Home", "Games", "SWGB"), P("Home", ".wine", "drive_c", "GOG Games", "Saga", "Game"), P("Home", ".local", "share", "Steam", "steamapps", "common", "STAR WARS - Galactic Battlegrounds Saga", "Game") }) Text(Path.Combine(dir, "Battlegrounds.exe"), "x");
     Check("games in a Linux home folder", GameLocator.Installs(GameLocator.OnLinux(P("Home"))).Count == 3);
+    // updates, against a GitHub of our own
+    var hub = new Hub(); Updater.Server = hub; LauncherLog.Folder = P("log"); Directory.CreateDirectory(P("log"));
+    hub.Newest = "v" + Updater.Current.ToString(3);
+    Check("up to date: without a question to GitHub's API", await Updater.LatestAsync() is { } own4 && !Updater.IsNewer(own4) && hub.Asked.Count == 1);
+    hub.Newest = "v99.0.0"; string page99 = $"https://github.com/{Updater.Repository}/releases/tag/v99.0.0", file99 = $"https://github.com/{Updater.Repository}/releases/download/v99.0.0/{Updater.AssetName}";
+    Check("a newer version, from the API", await Updater.LatestAsync() is { Tag: "v99.0.0", Notes: "### New\n- **One**" } api && api.DownloadUrl == file99 && api.Sha256 == new string('a', 64) && api.PageUrl == page99);
+    hub.Limited = true;
+    Check("the same beyond the API's limit", await Updater.LatestAsync() is { } web && Updater.IsNewer(web) && web.DownloadUrl == file99 && web.Sha256 == new string('b', 64) && web.Notes == "New\n\n- One & \"two\"\n- Three");
+    hub.Feed = false; Check("without notes: where they are", await Updater.LatestAsync() is { } bare && bare.Notes == page99 && bare.Sha256.Length == 64);
+    async Task<string> Refused(Func<Task> ask) { try { await ask(); return ""; } catch (HttpRequestException e) { return e.Message; } }
+    hub.Sums = false; Check("without a checksum: nothing to install, and why", (await Refused(Updater.LatestAsync)).Contains("limited number of requests per hour"));
+    Check("the list of versions says why it is empty", (await Refused(Updater.AllAsync)).Contains($"after {DateTimeOffset.FromUnixTimeSeconds(Hub.Until).LocalDateTime:t}"));
+    Updater.Server = null;
     Check("facts about the PC", GameProcess.Facts(stuckExe).Contains("DirectPlay"));
 }
 finally
@@ -500,3 +513,28 @@ return bad;
 [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern nint LoadLibraryExW(string file, nint reserved, uint flags);
 [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool FreeLibrary(nint module);
 [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int LoadStringW(nint module, uint id, char[] text, int size);
+
+/// <summary>GitHub, as far as the launcher asks it.</summary>
+sealed class Hub : HttpMessageHandler
+{
+    public const long Until = 1798546301;
+    public string Newest = ""; public bool Limited, Feed = true, Sums = true; public readonly List<string> Asked = [];
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage ask, CancellationToken stop)
+    {
+        string url = ask.RequestUri!.ToString(), site = $"https://github.com/{Updater.Repository}/releases"; Asked.Add(url);
+        HttpResponseMessage Say(string? text) => new(text == null ? System.Net.HttpStatusCode.NotFound : System.Net.HttpStatusCode.OK) { Content = new StringContent(text ?? ""), RequestMessage = ask };
+        if (url.StartsWith("https://api.github.com/"))
+        {
+            if (!Limited) return Task.FromResult(Say($$"""{"body":"### New\n- **One**","assets":[{"name":"{{Updater.AssetName}}","browser_download_url":"{{site}}/download/{{Newest}}/{{Updater.AssetName}}","digest":"sha256:{{new string('a', 64)}}"}]}"""));
+            var no = new HttpResponseMessage(System.Net.HttpStatusCode.Forbidden) { ReasonPhrase = "rate limit exceeded", RequestMessage = ask };
+            no.Headers.Add("X-RateLimit-Remaining", "0"); no.Headers.Add("X-RateLimit-Reset", Until.ToString()); return Task.FromResult(no);
+        }
+        if (url == site + "/latest") { ask.RequestUri = new Uri($"{site}/tag/{Newest}"); return Task.FromResult(Say("")); }      // where GitHub leads to
+        if (url == site + ".atom" && Feed)
+            return Task.FromResult(Say($"<feed><entry><link href=\"{site}/tag/v1.0.0\"/><content type=\"html\">old</content></entry>\n<entry><link href=\"{site}/tag/{Newest}\"/><content type=\"html\">&lt;h3&gt;New&lt;/h3&gt;\n&lt;ul&gt;\n&lt;li&gt;&lt;strong&gt;One&lt;/strong&gt; &amp;amp; &amp;quot;two&amp;quot;&lt;/li&gt;\n&lt;li&gt;Three&lt;/li&gt;\n&lt;/ul&gt;</content></entry></feed>"));
+        if (url == $"{site}/download/{Newest}/SHA256SUMS" && Sums)
+            return Task.FromResult(Say($"{new string('c', 64)} *other.gz\n{new string('b', 64)} *{Updater.AssetName}\n"));
+        return Task.FromResult(Say(null));
+    }
+}

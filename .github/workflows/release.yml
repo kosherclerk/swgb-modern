@@ -41,8 +41,10 @@ jobs:
           # for tools/crashinfo.py: names the functions in crash dumps of exactly this build
           map="ddraw-${GITHUB_REF_NAME//[^A-Za-z0-9.]/-}.map.gz"
           gzip -9 -c build/out/ddraw.map > "$map"
+          # for the launcher: it checks its updates with this where GitHub's API doesn't answer
+          (cd dist && sha256sum SWGBModern.exe SWGBModern-linux-x64) > SHA256SUMS
           if [ "$GITHUB_REF_TYPE" = tag ]; then
-            gh release create "$GITHUB_REF_NAME" dist/SWGBModern.exe dist/SWGBModern-linux-x64 "$map" --draft --verify-tag --title "SWGB Modern ${GITHUB_REF_NAME#v}" --notes "Notes are still to be written."
+            gh release create "$GITHUB_REF_NAME" dist/SWGBModern.exe dist/SWGBModern-linux-x64 "$map" SHA256SUMS --draft --verify-tag --title "SWGB Modern ${GITHUB_REF_NAME#v}" --notes "Notes are still to be written."
           else
-            gh release create test-build dist/SWGBModern.exe dist/SWGBModern-linux-x64 "$map" --draft --target "$GITHUB_SHA" --title "Test build, do not publish" --notes "Made by hand to test the workflow. Can be deleted."
+            gh release create test-build dist/SWGBModern.exe dist/SWGBModern-linux-x64 "$map" SHA256SUMS --draft --target "$GITHUB_SHA" --title "Test build, do not publish" --notes "Made by hand to test the workflow. Can be deleted."
           fi
