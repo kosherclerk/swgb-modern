@@ -87,7 +87,7 @@ The engine has no zoom. The mod lets the game draw a picture that is large enoug
 
 **Saving time.** Drawing the large picture takes longer. While the zoom is changing, the game draws all of it. About 1.5 seconds after it stops, the mod makes the game's map view as small as the part you can see.
 
-**Menus.** The game draws its menus and dialogs into the battlefield. While one is open, the zoom goes to 100%, and it returns when you close it.
+**Menus.** The game draws its menus and dialogs into the battlefield. While one is open, the zoom goes to 100%, and it returns when you close it. Between a menu and its submenu, the game shows the battlefield without any window for a moment. The mod therefore waits a quarter of a second before the zoom returns, so the picture stays still. The line you type into is a Windows control of its own. It is hidden while the zoom changes, because it can't move in step with the picture.
 
 **Full-screen pages.** Save Game and the scenario editor would fill the entire large picture, with tiny text or with buttons outside of the visible part. The mod gives these pages the size of your screen instead (`0x4B7970`) and shows only that part of the picture.
 

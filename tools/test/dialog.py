@@ -3,11 +3,9 @@ is open the wheel does nothing and the view is at 100%; closing it brings the
 zoom back. A button's label stays in its button on the way there, and moving the
 cursor over the OK button must not take its letters apart.
 usage: dialog.py [program] [folder with another build's DLLs]"""
-import os
 import sys
-import time
 
-from gamelib import GAME, Session, click, grab, key, move, wheel, program, logged
+from gamelib import *
 
 exe = program()
 
@@ -60,6 +58,12 @@ def zoom_to(steps):
     move(*s.game(1050, 600)); time.sleep(.6)
 
 
+def line():
+    """the line to type in: its place, and whether anything of it is seen"""
+    h = C.c_void_p(struct.unpack_from('<I', Agent.memory, 320)[0]); r = (C.c_long * 4)(); part = (C.c_long * 4)()
+    user.GetWindowRect(h, r); return tuple(r), user.GetWindowRgnBox(h, part) != 1       # NULLREGION
+
+
 def objectives(): click(*s.game(1868, 937))
 
 
@@ -80,6 +84,26 @@ with Session(exe=exe, dlls=sys.argv[1] if len(sys.argv) > 1 else None, Display__
         check(same(view(), zoomed), 'chat line: zoomed %s as before, the wheel does nothing' % name)
         key(0x1B); time.sleep(.5)
         zoom_to(-steps)
+
+    # A window that opens from the menu: the game shows the bare battlefield in between, and the view turned
+    # around there. And the line to type in is not seen until it is where it belongs.
+    zoom_to(3); zoomed = view()
+    for what, y in (('quit', 403), ('options', 570)):
+        key(0x79); s.screen('Game Screen / Menu Dialog'); time.sleep(.8); still = view(); seen = len(s.log())
+        click(*s.game(968, y if 'x2' in exe else y + 16)); film = []; end = time.time() + 1
+        while time.time() < end: film.append(view())
+        came = re.findall(r'screen: (.*)', s.log()[seen:])
+        moved = sum(not same(p, still) for p in film)
+        check(len(came) == 2 and came[0].strip() == 'Game Screen' and not moved, 'menu, %s: the view stays, %d of %d pictures moved %s' % (what, moved, len(film), came))
+        key(0x1B); time.sleep(1.2); check(same(view(), zoomed), '... closed: zoomed in again')
+    if BACKGROUND:
+        click(*s.game(1868, 965)); typing(); places, end = [], time.time() + 1
+        while time.time() < end: places.append(line()); time.sleep(.004)
+        shown = [p[0] for p in places if p[1]]
+        check(not places[0][1] and len(shown) > 20 and len(set(shown)) == 1, 'chat window: its line is seen only in its place: %s' % sorted(set(shown)))
+        key(0x1B); time.sleep(1.2)
+        key(0x0D); typing(); time.sleep(.3); at = line(); check(at[1], 'chat line: seen'); text('HI'); time.sleep(.2); check(line() == at, '... and stays'); key(0x1B); time.sleep(.5)
+    zoom_to(-3)
 
     zoom_to(1)
     x0, y0 = s.game(690, 708); x1, y1 = s.game(840, 784)

@@ -116,8 +116,18 @@ void MapChildRect(int& x, int& y, int& w, int& h) {
 
 // What the game asked for. The engine makes the line of a new screen while the old one is
 // still shown, which can have another scale (zoom), and the player can resize the window.
-struct Line { HWND h; int x, y, w, h_; HFONT font; };
+struct Line { HWND h; int x, y, w, h_; HFONT font; bool hidden; };
 std::vector<Line> g_lines;
+
+constexpr UINT_PTR kLineTimer = 0x515A;   // see Window::PlaceLines
+
+// Without a region nothing of the control is seen, but the player can type into it.
+void HideLine(Line& l) {
+    if (l.hidden) return;
+    l.hidden = true;
+    SetWindowRgn(l.h, CreateRectRgn(0, 0, 0, 0), TRUE);
+    pSetTimer(g_hwnd, kLineTimer, 15, nullptr);
+}
 
 Line* FindLine(HWND h) {
     for (Line& l : g_lines) if (l.h == h) return &l;
@@ -436,10 +446,11 @@ BOOL WINAPI H_MoveWindow(HWND h, int x, int y, int cx, int cy, BOOL rp) {
 HWND WINAPI H_CreateWindowExA(DWORD ex, LPCSTR cls, LPCSTR name, DWORD style, int x, int y, int w, int h, HWND parent,
                               HMENU menu, HINSTANCE inst, LPVOID param) {
     if (g_hwnd && parent == g_hwnd && (style & WS_CHILD) && x != (int)CW_USEDEFAULT) {
-        Line line = {nullptr, x, y, w, h, nullptr};
+        Line line = {nullptr, x, y, w, h, nullptr, false};
         MapChildRect(x, y, w, h);
         line.h = pCreateWindowExA(ex, cls, name, style, x, y, w, h, parent, menu, inst, param);
         std::erase_if(g_lines, [&](const Line& l) { return l.h == line.h || !IsWindow(l.h); });
+        if (line.h && Zoomed()) HideLine(line);
         if (line.h) g_lines.push_back(line);
         return line.h;
     }
@@ -522,7 +533,8 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     }
     if (msg == WM_TIMER && InputLine::OnTimer(wp)) return 0;
     if (msg == WM_TIMER && wp == kFocusTimer) { TakeFocus(); return 0; }
-    if (msg == WM_TIMER && wp == kLockTimer) { KeepMonitorSize(); NoticeSwitch(); ApplyCursorClip(); Window::PlaceLines(); return 0; }
+    if (msg == WM_TIMER && wp == kLockTimer) { KeepMonitorSize(); NoticeSwitch(); ApplyCursorClip(); Window::PlaceLines(); if (Zoom::AfterMenu()) Presenter::Get().FrameReady(false); return 0; }
+    if (msg == WM_TIMER && wp == kLineTimer) { Window::PlaceLines(); return 0; }
     if (msg == WM_APP + 0x5157) { // settings changed on disk
         g_windowed = CfgWord("Display", "Mode", {"borderless", "windowed"}) == "windowed";
         g_lockCursor = CfgBool("Display", "LockCursor", true);
@@ -682,18 +694,31 @@ void Window::Relayout() { ApplyWindowMode(); }
 HWND Window::Hwnd() { return g_hwnd; }
 bool Window::IsActive() { return g_active; }
 
+// While the zoom moves to a new window, a line would jump after it and lie over other
+// texts: it is a window of its own, and can't move in the same picture as the rest. So
+// it is hidden on the way, for about 0.3 seconds, and shown in its place at the end.
 void Window::PlaceLines() {
-    for (const Line& l : g_lines) {
+    const bool moving = Zoomed() && Zoom::Animating();
+    if (!moving) KillTimer(g_hwnd, kLineTimer);
+    for (Line& l : g_lines) {
         RECT r;
         if (!IsGameChild(l.h) || !pGetWindowRect(l.h, &r)) continue;
+        if (moving) { HideLine(l); continue; }
         POINT p = {r.left, r.top};
         pScreenToClient(g_hwnd, &p);
         int x = l.x, y = l.y, w = l.w, h = l.h_;
         MapChildRect(x, y, w, h);
-        if (x == p.x && y == p.y && w == r.right - r.left && h == r.bottom - r.top) continue;
-        pSetWindowPos(l.h, nullptr, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
-        if (l.font) pSendMessageA(l.h, WM_SETFONT, (WPARAM)ScaledFont(l.font), TRUE);
+        if (x != p.x || y != p.y || w != r.right - r.left || h != r.bottom - r.top) {
+            pSetWindowPos(l.h, nullptr, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+            if (l.font) pSendMessageA(l.h, WM_SETFONT, (WPARAM)ScaledFont(l.font), TRUE);
+        }
+        if (l.hidden) { l.hidden = false; SetWindowRgn(l.h, nullptr, TRUE); }
     }
+}
+
+bool Window::LineHidden(HWND h) {
+    const Line* l = FindLine(h);
+    return l && l->hidden;
 }
 
 void Window::ClientToGame(int& x, int& y) {

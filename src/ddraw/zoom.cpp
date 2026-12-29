@@ -27,6 +27,7 @@ double g_holdUntil = 0;            // detent: notches before this time are ignor
 volatile float g_z = 1, g_target = 1;
 bool g_menu = false;               // see SetMenu
 float g_kept = 1;                  // the player's zoom while a menu is open
+double g_backAt = 0;               // see AfterMenu; 0: nothing to bring back
 double g_lastAnim = 0;
 volatile float g_zCopied = 0;      // how far out the game's last picture reaches (Zoom::Drawn)
 volatile float g_zDrawn = 0;       // the same for the picture being presented
@@ -60,6 +61,7 @@ float Home() { return g_zLimit > 0 ? (float)g_zLimit : 1.0f; }
 void UseLimit() {
     g_zLimit = g_area ? std::max(ForArea(g_area), g_zMin) : 0;
     g_kept = g_area ? Home() : std::clamp(g_start, Least(), Most());
+    g_backAt = 0;
     g_target = g_menu ? 1.0f : g_kept;
     LOG("zoom: %s, %.0f%%-%.0f%%", g_area ? "the same view for all players" : "no limit", Least() * 100, Most() * 100);
 }
@@ -140,14 +142,23 @@ float Zoom::Current() { return g_on ? g_z : 1.0f; }
 
 void Zoom::SetMenu(bool open, bool keepView) {
     if (!g_on) { g_menu = open; return; }
-    if (!g_menu) g_kept = g_target;
+    if (!g_menu && !g_backAt) g_kept = g_target;
     g_menu = open;
-    g_target = open && !keepView ? 1.0f : g_kept;
+    if (open) { g_backAt = 0; g_target = keepView ? g_kept : 1.0f; }
+    else if (g_target != g_kept) g_backAt = Seconds() + 0.25;
+}
+
+bool Zoom::AfterMenu(bool now) {
+    if (!g_backAt || (!now && Seconds() < g_backAt)) return false;
+    g_backAt = 0;
+    g_target = g_kept;
+    return true;
 }
 
 bool Zoom::OnWheel(int notches) {
     if (!g_on || !notches || Least() >= Most()) return false;
     if (g_menu) return true;
+    AfterMenu(true);
     double now = Seconds();
     if (now < g_holdUntil) return true;     // resting
     float from = g_target;
@@ -174,7 +185,7 @@ bool Zoom::OnKey(UINT vk) {
     auto down = [](int k) { return (GetKeyState(k) & 0x8000) != 0; };
     // Shift may be held as well: on some keyboards the plus needs it
     auto is = [&](const Shortcut& s) { return s.vk && s.vk == vk && s.ctrl == down(VK_CONTROL) && s.alt == down(VK_MENU) && (!s.shift || down(VK_SHIFT)); };
-    if (is(g_keyReset)) { g_target = Home(); g_lastChange = Seconds(); return true; }
+    if (is(g_keyReset)) { AfterMenu(true); g_target = Home(); g_lastChange = Seconds(); return true; }
     if (is(g_keyIn)) return OnWheel(1);
     return is(g_keyOut) && OnWheel(-1);
 }
@@ -202,7 +213,7 @@ bool Zoom::Animating() { return g_on && g_z != g_target; }
 RECT Zoom::Needed() {
     const RECT all = Allowed();
     // in a menu the zoom goes to 100% only for a while
-    if (!g_on || g_menu || g_z != g_target || Seconds() - g_lastChange < 1.5) return all;
+    if (!g_on || g_menu || g_backAt || g_z != g_target || Seconds() - g_lastChange < 1.5) return all;
     // Two pixels more on each side for the smoothing filters. Even sizes and
     // offsets keep the middle, where the camera is, on the same pixel.
     const int x = std::max(0, (int)((g_bw - g_dw / g_z) * 0.5f) - 2) & ~7;

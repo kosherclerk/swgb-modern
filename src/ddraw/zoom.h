@@ -54,6 +54,11 @@ float Current();
 // goes to 100%, or its buttons could end up behind the panel. Closing it brings
 // the player's zoom back. keepView: only the wheel is off (the chat line).
 void SetMenu(bool open, bool keepView);
+// Between a menu and the window it opens, the game shows the bare battlefield for a
+// picture or two. The view would start to go back and turn around, so it waits a
+// quarter of a second after a menu. Called often; true when the view starts to go
+// back. now: without the wait, the player zooms.
+bool AfterMenu(bool now = false);
 // wheel: +1 per notch towards zooming in, -1 out; returns true if consumed
 bool OnWheel(int notches);
 // The same from the keyboard ([Zoom] KeyIn, KeyOut, KeyReset), only on the open battlefield;

@@ -1,6 +1,7 @@
 #include "inputline.h"
 #include "hook.h"
 #include "presenter.h"
+#include "window.h"
 
 // The lines to type in are Windows' own EDIT controls on top of the game's window.
 // Under Wine on Wayland the renderer's picture lies over everything that is drawn into the
@@ -71,7 +72,7 @@ void Update() {
     std::vector<InputBox> boxes;
     for (HWND h = GetWindow(g_game, GW_CHILD); h; h = GetWindow(h, GW_HWNDNEXT)) {
         RECT r;
-        if (!IsWindowVisible(h) || !IsEdit(h) || !GetClientRect(h, &r) || r.right <= 0 || r.bottom <= 0) continue;
+        if (Window::LineHidden(h) || !IsWindowVisible(h) || !IsEdit(h) || !GetClientRect(h, &r) || r.right <= 0 || r.bottom <= 0) continue;
         HDC dc = canvas.Dc(r.right, r.bottom);
         if (!dc) continue;
         SendMessageA(h, WM_ERASEBKGND, (WPARAM)dc, 0);

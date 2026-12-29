@@ -1028,6 +1028,7 @@ void TrackScreen() {
     if (g_game) NetLog::Watch(*g_game, OnBattlefield());
     if (g_game && *g_game) Camera::Look(*g_game, OnBattlefield());
     if (g_game) Presenter::Get().Hurry((g_ownTurns || NetTurn::Short()) && NetLog::NetworkGame(*g_game));
+    if (Zoom::AfterMenu()) Presenter::Get().FrameReady(false);
     const char *name = ScreenName(), *dialog = DialogName();
     if (!name) return;
     if (!dialog) dialog = "";
