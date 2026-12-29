@@ -15,7 +15,7 @@ public abstract class LauncherDialog : Window
 {
     protected static IBrush Of(string key) => (IBrush)Application.Current!.FindResource(key)!;
     protected static TextBlock Line(string s, string brush = "Text", double above = 0, bool bold = false) =>
-        new() { Text = s, TextWrapping = TextWrapping.Wrap, Foreground = Of(brush), Margin = new Thickness(0, above, 0, 0), FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal };
+        new() { Text = s, TextWrapping = TextWrapping.Wrap, LineHeight = 19, Foreground = Of(brush), Margin = new Thickness(0, above, 0, 0), FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal };
 
     protected LauncherDialog(string title, double width)
     {

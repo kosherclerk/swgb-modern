@@ -103,7 +103,7 @@ public sealed class SavesDialog : LauncherDialog
             {
                 var row = new StackPanel();
                 row.Children.Add(new TextBlock { Text = v.Multiplayer ? F($"{v.Name} (multiplayer)") : v.Name });
-                row.Children.Add(new TextBlock { Text = F($"saved {v.Saved:g}, {v.Size / 1024.0:0} KB"), Foreground = Of("Muted"), FontSize = 12 });
+                row.Children.Add(new TextBlock { Text = F($"saved {v.Saved:g}, {v.Size / 1024.0:0} KB"), Foreground = Of("Muted"), FontSize = 13 });
                 list.Items.Add(new ListBoxItem { Content = row, Tag = v });
             }
             list.IsVisible = list.Items.Count > 0;

@@ -4,7 +4,9 @@ using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Primitives;
 using Avalonia.Markup.Xaml;
+using Avalonia.Media;
 using Avalonia.Threading;
 using SWGBModern.Core;
 
@@ -139,7 +141,17 @@ public sealed class App : Application
     /// <summary>Null in the tests, which show the windows without a desktop.</summary>
     public static IClassicDesktopStyleApplicationLifetime? Desktop => Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime;
 
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    /// <summary>For tests: how to smooth text, whatever the system says.</summary>
+    public static bool? ColoredText { get; set; }
+
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+        // Avalonia always smooths text in the three colors of a pixel. Where the system smooths in gray, that shows as colored edges.
+        // This event comes for windows, lists and tooltips before they are drawn. A later one has no effect.
+        TemplatedControl.TemplateAppliedEvent.AddClassHandler<TopLevel>((window, _) =>
+            TextOptions.SetTextRenderingMode(window, ColoredText ?? SystemInfo.ColoredText() ? TextRenderingMode.SubpixelAntialias : TextRenderingMode.Antialias));
+    }
 
     public override void OnFrameworkInitializationCompleted()
     {

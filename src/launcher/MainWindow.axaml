@@ -4,7 +4,7 @@
         xmlns:local="using:SWGBModern"
         xmlns:core="using:SWGBModern.Core"
         x:DataType="local:MainViewModel"
-        Title="SWGB Modern" Width="860" Height="700" MinWidth="760" MinHeight="600"
+        Title="SWGB Modern" Width="920" Height="700" MinWidth="800" MinHeight="600"
         WindowStartupLocation="CenterScreen">
   <Grid>
     <Grid.RowDefinitions>
@@ -92,7 +92,7 @@
                 <DataTemplate x:DataType="core:GameExecutable">
                   <StackPanel>
                     <TextBlock Text="{Binding Name}"/>
-                    <TextBlock Text="{Binding Kind}" Foreground="{StaticResource Muted}" FontSize="12"/>
+                    <TextBlock Text="{Binding Kind}" Foreground="{StaticResource Muted}" FontSize="13"/>
                   </StackPanel>
                 </DataTemplate>
               </ListBox.ItemTemplate>

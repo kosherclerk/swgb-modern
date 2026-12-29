@@ -7,6 +7,8 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Logging;
+using System.Runtime.InteropServices;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -66,12 +68,36 @@ public static class WindowTest
             var errors = new Errors();
             AppBuilder.Configure<App>().UseSkia().UseHarfBuzz().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
             Logger.Sink = errors;
+            TextTest();
             foreach (var language in args.Length > 2 ? args[2..] : [.. Lang.All.Select(l => l.Code)]) One(game, language);
             foreach (var e in errors.All.Distinct().Take(20)) Console.WriteLine("      " + e);
             Check($"no failed bindings ({errors.All.Count})", errors.All.Count == 0);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
         return _bad;
+    }
+
+    /// <summary>White text on black: with the system's gray smoothing no pixel may have a color.</summary>
+    private static void TextTest()
+    {
+        foreach (var colored in new[] { true, false })
+        {
+            App.ColoredText = colored;
+            var w = new Window { Width = 300, Height = 60, Background = Brushes.Black, Content = new TextBlock { Text = "Smooth scrolling", Foreground = Brushes.White } };
+            w.Show(); Settle();
+            using var frame = w.CaptureRenderedFrame()!; using var pixels = frame.Lock();
+            int color = 0, lit = 0;
+            for (int y = 0; y < pixels.Size.Height; y++)
+                for (int x = 0; x < pixels.Size.Width; x++)
+                {
+                    int p = Marshal.ReadInt32(pixels.Address, y * pixels.RowBytes + x * 4), r = p & 255, g = p >> 8 & 255, b = p >> 16 & 255;
+                    if (r + g + b > 0) lit++;
+                    if (r != g || g != b) color++;
+                }
+            Check($"text smoothed in {(colored ? "color" : "gray")}: {color} of {lit} pixels have a color", lit > 100 && color > 0 == colored);
+            w.Close();
+        }
+        App.ColoredText = null;
     }
 
     /// <summary>The size of the game: what the choices mean for the game's settings, and that settings of 2.1.0 mean the same as before.</summary>

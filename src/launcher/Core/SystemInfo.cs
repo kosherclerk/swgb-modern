@@ -20,6 +20,13 @@ public static class SystemInfo
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string szDevice;
     }
 
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] private static extern bool SystemParametersInfo(int action, int param, out int value, int flags);
+
+    /// <summary>Whether the system smooths text in the three colors of a pixel (ClearType). Linux desktops smooth in gray by default, and so does Wine there.</summary>
+    public static bool ColoredText() => OperatingSystem.IsWindows()
+        && SystemParametersInfo(0x4A, 0, out int smooth, 0) && smooth != 0          // SPI_GETFONTSMOOTHING
+        && SystemParametersInfo(0x200A, 0, out int type, 0) && type == 2;           // SPI_GETFONTSMOOTHINGTYPE, FE_FONTSMOOTHINGCLEARTYPE
+
     public sealed record Monitor(string Device, int W, int H, int Hz, bool Primary, int Number);
 
     /// <summary>Connected monitors (physical resolution), primary first.</summary>

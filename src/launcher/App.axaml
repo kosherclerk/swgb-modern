@@ -8,7 +8,7 @@
     <SolidColorBrush x:Key="Panel2" Color="#1E2532"/>
     <SolidColorBrush x:Key="Line" Color="#2C3546"/>
     <SolidColorBrush x:Key="Text" Color="#E6E9EF"/>
-    <SolidColorBrush x:Key="Muted" Color="#8C96A8"/>
+    <SolidColorBrush x:Key="Muted" Color="#A3ADBE"/>
     <SolidColorBrush x:Key="Accent" Color="#F2B630"/>
     <SolidColorBrush x:Key="AccentDark" Color="#C98F12"/>
     <!-- values of the Fluent theme that differ here -->
@@ -30,19 +30,20 @@
     <Style Selector="Window">
       <Setter Property="Background" Value="{StaticResource Bg}"/>
       <Setter Property="Foreground" Value="{StaticResource Text}"/>
-      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontSize" Value="14"/>
       <Setter Property="FontFamily" Value="Segoe UI, fonts:Inter#Inter"/>
     </Style>
 
     <Style Selector="TextBlock.hint">
       <Setter Property="Foreground" Value="{StaticResource Muted}"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontSize" Value="13"/>
       <Setter Property="TextWrapping" Value="Wrap"/>
+      <Setter Property="LineHeight" Value="18"/>
       <Setter Property="Margin" Value="0,2,0,10"/>
     </Style>
     <Style Selector="TextBlock.section">
       <Setter Property="Foreground" Value="{StaticResource Accent}"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontSize" Value="13"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Margin" Value="0,14,0,6"/>
     </Style>
@@ -54,7 +55,7 @@
     <Style Selector="CheckBox, RadioButton">
       <Setter Property="Foreground" Value="{StaticResource Text}"/>
       <Setter Property="Margin" Value="0,4,0,2"/>
-      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontSize" Value="14"/>
       <Setter Property="MinHeight" Value="0"/>
     </Style>
 
@@ -69,7 +70,7 @@
       <Setter Property="Background" Value="{StaticResource Panel2}"/>
       <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
       <Setter Property="Foreground" Value="{StaticResource Text}"/>
-      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontSize" Value="14"/>
       <Style Selector="^:pointerover /template/ Border#Background">
         <Setter Property="Background" Value="{StaticResource Panel2}"/>
         <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
@@ -107,7 +108,7 @@
 
     <Style Selector="ToolTip">
       <Setter Property="FontFamily" Value="Segoe UI, fonts:Inter#Inter"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontSize" Value="13"/>
       <Setter Property="MaxWidth" Value="700"/>
       <Setter Property="Background" Value="{StaticResource Panel2}"/>
       <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
@@ -189,7 +190,7 @@
       <Setter Property="Padding" Value="0,4,0,0"/>
     </Style>
     <Style Selector="TabItem">
-      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontSize" Value="14"/>
       <Setter Property="FontWeight" Value="Normal"/>
       <Setter Property="MinHeight" Value="0"/>
       <Setter Property="Padding" Value="16,9"/>
