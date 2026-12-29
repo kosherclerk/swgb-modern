@@ -230,10 +230,13 @@ class Match:
     def same(self, least):
         check('the same world on %s PCs, compared %d times' % ('both' if len(self.both) == 2 else 'all %d' % len(self.both), len(self.turns)), not self.wrong and len(self.turns) >= least, self.wrong[:6])
         check('the engine agrees', all(s['good'] and s['bad_turn'] == b for s, b in zip(self.states, self.before)), self.states)
-        # each player changes to the same turns as the host, and at the same time
-        until = min(s['turn'] for s in self.states)
-        all_ = [[l for l in re.findall(r'turns of (\d+) ms from turn (\d+)', self.log(i)) if int(l[1]) < until] for i, p in enumerate(self.both) if not p('s.wrapper')]
-        for one in all_[1:]: check('the same turn lengths', all_[0] == one, (all_[0][:9], one[:9]))
+        # each player takes every new length that the host sends; the last one may still be on its way. The turns are
+        # not compared: the log notes short ones a little late
+        until = min(s['turn'] for s in self.states) - 10
+        all_ = [re.findall(r'turns of (\d+) ms from turn (\d+)', self.log(i)) for i, p in enumerate(self.both) if not p('s.wrapper')]
+        for one in all_[1:]:
+            n = min(len(all_[0]), len(one))
+            check('the same turn lengths', [l[0] for l in all_[0][:n]] == [l[0] for l in one[:n]] and all(int(l[1]) > until for l in all_[0][n:] + one[n:]), (all_[0][:9], one[:9]))
 
     def log(self, i): return '\n'.join(l.split('] ', 1)[-1] for l in self.both[i]('s.log()').splitlines())
 
