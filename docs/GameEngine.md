@@ -178,6 +178,7 @@ These are bugs in the original programs. The mod fixes or avoids all of them.
 
 | Bug | Cause |
 |---|---|
+| The game can crash when a match starts, about once in 1,600 starts | The game shuffles the 8 players for random teams. If the random number is 32767, the highest one, it writes past the end of its list and overwrites the address it has to return to. |
 | Matches with Gungans can be out of sync from the first second | [Gungan ground is placed too early](Multiplayer.md#gungans) |
 | The map scrolls by itself | Undefined bits in the state of a key, see [Text and input](#text-and-input) |
 | Shadows can get dark spots | When only part of a picture is redrawn, the engine can draw part of a shadow twice. A shadow darkens what is below it, so that part gets too dark. |

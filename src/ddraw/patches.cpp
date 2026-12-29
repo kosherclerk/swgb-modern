@@ -74,12 +74,13 @@ struct ExeLayout {
     uintptr_t rand;                        // see netlog.cpp
     uintptr_t chatSend, chatShow;          // see camera.cpp
     uintptr_t ftol;                        // see ftol.h
+    uintptr_t shuffle;                     // start of a match: first of the two calls of rand() that mix the players
     uint32_t layoutTableId;                // "Resolution Specific Rects" table
     std::vector<ImmSite> sites;            // 1280x1024 mode identification
 };
 
 const ExeLayout kCloneCampaigns = {
-    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x6a3684, 0x5efa13, 0x463922, 0x4d2a40, 0x4d2b40, 0x6691a4, 0x557c10, 0x5c9df0, 0x615430, 0x4b7970, 0x425e93, 0x447fc0, 0x432e50, 0x4fdaf1, 0x632bdd, 0x438140, 0x42d5e0, 0x632bac, 53290,
+    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x6a3684, 0x5efa13, 0x463922, 0x4d2a40, 0x4d2b40, 0x6691a4, 0x557c10, 0x5c9df0, 0x615430, 0x4b7970, 0x425e93, 0x447fc0, 0x432e50, 0x4fdaf1, 0x632bdd, 0x438140, 0x42d5e0, 0x632bac, 0x519e91, 53290,
     {
         {0x45a364, 0x500, 'W'},                          // in-game mode select from config
         {0x45acb9, 0x500, 'W'}, {0x45acbe, 0x400, 'H'},  // options screen apply
@@ -93,7 +94,7 @@ const ExeLayout kCloneCampaigns = {
     }};
 
 const ExeLayout kBaseGame = {
-    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x6a0fd4, 0x5ebcb3, 0x462ef2, 0x4d2540, 0x4d2640, 0x6660c8, 0x555cf0, 0x5c63b0, 0x611790, 0x4b7450, 0x425603, 0x447690, 0x4325b0, 0x4fc67e, 0x62ee6d, 0x4378a0, 0x42cd30, 0x62ee3c, 50006,
+    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x6a0fd4, 0x5ebcb3, 0x462ef2, 0x4d2540, 0x4d2640, 0x6660c8, 0x555cf0, 0x5c63b0, 0x611790, 0x4b7450, 0x425603, 0x447690, 0x4325b0, 0x4fc67e, 0x62ee6d, 0x4378a0, 0x42cd30, 0x62ee3c, 0x518651, 50006,
     {
         {0x459a04, 0x500, 'W'},
         {0x45a359, 0x500, 'W'}, {0x45a35e, 0x400, 'H'},
@@ -899,6 +900,31 @@ void ApplyFtol(const ExeLayout& L) {
     LOG("faster number conversion: %s", Patched("number conversion", ok) ? "ok" : "skipped");
 }
 
+// At the start of a match (0x519BF0) the game mixes the 8 places of its room, to give out
+// random teams: ten times it swaps two entries of a list on its stack, both chosen with
+// "8 * rand() / 32767". The highest number of rand() is 32767, and gives entry 8, behind the
+// list. That is the function's return address: it was swapped with the number of a place,
+// and the game jumped to address 0 to 7. One start in about 1600 crashed like that. For
+// these two calls the highest number is now one less, which gives entry 7. All other
+// numbers stay the same, so the teams are what they would have been.
+int(__cdecl* g_shuffleRand)() = nullptr;
+int __cdecl ShuffleRand() { return std::min(g_shuffleRand(), 0x7FFE); }
+
+void ApplyShuffle(const ExeLayout& L) {
+    const uintptr_t first = L.shuffle, second = first + 0x2A;
+    const auto calls = [&](uintptr_t at) {
+        static const uint8_t after[] = {0x0F, 0xAF, 0xF0, 0xB8, 0x03, 0x00, 0x01, 0x80};      // imul esi,eax; mov eax,the number for "/ 32767"
+        const uint8_t call = 0xE8;
+        return PatchCheck(at, &call, 1) && at + 5 + At<int32_t>((void*)at, 1) == L.rand && PatchCheck(at + 5, after, sizeof(after));
+    };
+    bool ok = calls(first) && calls(second);
+    if (ok) {
+        g_shuffleRand = (int(__cdecl*)())L.rand;
+        ok = PatchJump(first, (void*)&ShuffleRand, 5, true) && PatchJump(second, (void*)&ShuffleRand, 5, true);
+    }
+    LOG("crash at the start of a match: %s", Patched("start of a match", ok) ? "fixed" : "not recognised");
+}
+
 void ApplyEngine(const ExeLayout& L) {
     LOG("engine patches for %s", L.name);
     ApplyFtol(L);
@@ -908,6 +934,7 @@ void ApplyEngine(const ExeLayout& L) {
     ApplyScreens(L);
     ApplyMapView(L);
     ApplyAutoSave(L);
+    ApplyShuffle(L);
     NetLog::Apply(L.game, L.rand);
     MapGround::Apply(L.game, L.groundRule, L.mapMaker, L.seen);
     NetTurn::Apply(L.loop, L.turnCalc, L.turnEnd);
@@ -966,6 +993,7 @@ void ApplyExpandingFronts(const ExeLayout& L) {
     WatchScreens(L);
     ApplyMapView(L);
     ApplyAutoSave(L);
+    ApplyShuffle(L);
     NetLog::Apply(L.game, L.rand);
     MapGround::Apply(L.game, L.groundRule, L.mapMaker, L.seen);   // EF has its own netturn.cpp: turns from 34 ms, and it goes on in the background
     Camera::Apply(L.chatSend, L.chatShow, true);

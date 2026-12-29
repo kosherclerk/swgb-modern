@@ -10,6 +10,7 @@ import os
 import re
 import random
 import socket
+import struct
 import subprocess
 import sys
 import time
@@ -230,13 +231,16 @@ class Match:
     def same(self, least):
         check('the same world on %s PCs, compared %d times' % ('both' if len(self.both) == 2 else 'all %d' % len(self.both), len(self.turns)), not self.wrong and len(self.turns) >= least, self.wrong[:6])
         check('the engine agrees', all(s['good'] and s['bad_turn'] == b for s, b in zip(self.states, self.before)), self.states)
-        # each player takes every new length that the host sends; the last one may still be on its way. The turns are
-        # not compared: the log notes short ones a little late
-        until = min(s['turn'] for s in self.states) - 10
-        all_ = [re.findall(r'turns of (\d+) ms from turn (\d+)', self.log(i)) for i, p in enumerate(self.both) if not p('s.wrapper')]
-        for one in all_[1:]:
-            n = min(len(all_[0]), len(one))
-            check('the same turn lengths', [l[0] for l in all_[0][:n]] == [l[0] for l in one[:n]] and all(int(l[1]) > until for l in all_[0][n:] + one[n:]), (all_[0][:9], one[:9]))
+        # Each player takes every new length that the host sends. The last one may still be on its way, and who is left
+        # alone after a match goes on with lengths of its own. The turns are not compared: the log notes short ones a little late
+        logs = [[(re.findall(r'turns of (\d+) ms from turn (\d+)', part), re.search(r'network game: over at turn (\d+)', part)) for part in self.log(i).split('network game: started')[1:]]
+                for i, p in enumerate(self.both) if not p('s.wrapper')]
+        for one in logs[1:]:
+            check('as many matches in both logs', len(one) == len(logs[0]), (len(logs[0]), len(one)))
+            for n, ((x, end_x), (y, end_y)) in enumerate(zip(logs[0], one)):
+                until = min([int(e.group(1)) for e in (end_x, end_y) if e] or [s['turn'] for s in self.states]) - 10
+                k = min(len(x), len(y))
+                check('the same turn lengths' + (', match %d' % (n + 1) if len(one) > 1 else ''), [l[0] for l in x[:k]] == [l[0] for l in y[:k]] and all(int(l[1]) > until for l in x[k:] + y[k:]), (until, x[:9], y[:9]))
 
     def log(self, i): return '\n'.join(l.split('] ', 1)[-1] for l in self.both[i]('s.log()').splitlines())
 
@@ -296,6 +300,39 @@ def gungans():
         with Match(ALL, b, exe=('Battlegrounds.exe',) * 2) as m:
             m.room(); m.start(number=4); m.play(8); m.same(2)
             check('the own building got its ground after the map', 'then the ground under 1 of 1 own buildings' in m.log(0), m.log(0)[-600:])
+
+
+class Unlucky:
+    """gives the start of a match the highest random number, 32767, as the first one for mixing the players"""
+    PLACES = {'battlegrounds_x1.exe': (0x519E7F, 0x519EED, 0x632BF2), 'Battlegrounds.exe': (0x51863F, 0x5186AD, 0x62EE82)}      # before and after the mixing; the end of rand()
+
+    def __init__(self, p, exe):
+        before, after, end = self.PLACES[exe.replace('_x2', '_x1')]; old = p('n.read(%d, 6)' % after)
+        assert p('n.read(%d, 5)' % before) == b'\xBD\x0A\0\0\0' and old[:2] == b'\x8B\x0D' and p('n.read(%d, 9)' % end) == bytes.fromhex('C1F81025FF7F0000C3')
+        p('setattr(n, "page", C.c_void_p(kernel.VirtualAllocEx(C.c_void_p(n.h), None, C.c_size_t(4096), 0x3000, 0x40)).value)')
+        self.p = p; page = self.page = p('n.page'); flag, used = (struct.pack('<I', page + x) for x in (0x800, 0x804))
+        put = lambda at, code: p('n.write(%d, %r)' % (at, code))
+        to = lambda at, target, op: bytes([op]) + struct.pack('<i', target - at - 5)
+        put(page, b'\xC7\x05' + flag + b'\1\0\0\0' + b'\xBD\x0A\0\0\0\xC3')                 # flag = 1; mov ebp,10
+        put(page + 0x40, b'\xC7\x05' + flag + b'\0\0\0\0' + old + b'\xC3')                     # flag = 0; what was there
+        put(page + 0x80, b'\x83\x3D' + flag + b'\0\x74\x16' + b'\xC7\x05' + flag + b'\0\0\0\0' + b'\xFF\x05' + used + b'\xB8\xFF\x7F\0\0\xC3' + bytes.fromhex('C1F81025FF7F0000C3'))
+        put(before, to(before, page, 0xE8)); put(after, to(after, page + 0x40, 0xE8) + b'\x90'); put(end, to(end, page + 0x80, 0xE9))
+
+    def used(self): return self.p('n.u(%d)' % (self.page + 0x804))
+
+
+def unlucky(exe='battlegrounds_x1.exe', folder='Game'):
+    """A fault of the original game: with the highest random number, mixing the players for random teams went past the end of
+    its list and the game crashed, about once in 1600 starts (ApplyShuffle in src/ddraw/patches.cpp)"""
+    with Match(ALL, FEW, exe=(exe,) * 2, folder=folder) as m:
+        m.room(); all_ = [Unlucky(p, exe) for p in m.both]; m.start(); m.play(8); m.same(2)
+        check('the highest number came, and the match started', any(u.used() for u in all_), [u.used() for u in all_])
+
+
+def unlucky_base(): unlucky('Battlegrounds.exe')
+
+
+def unlucky_ef(): with_ef(lambda: unlucky('battlegrounds_x2.exe', 'EF'))
 
 
 def with_ef(play):
@@ -632,7 +669,7 @@ def again():
         check('autosave works again when playing alone', re.search(r'^autosave \d', m.log(0), re.M), m.log(0)[-600:])
 
 
-SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, lost, begins, overlap, difference, saved, vanished, host, again, rule, rule_ef, scroll, scroll_ef, ef)}
+SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, lost, begins, overlap, difference, unlucky, unlucky_base, unlucky_ef, saved, vanished, host, again, rule, rule_ef, scroll, scroll_ef, ef)}
 
 
 if __name__ == '__main__':
