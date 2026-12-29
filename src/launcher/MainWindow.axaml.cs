@@ -237,9 +237,7 @@ public partial class MainWindow : Window
                 _vm.Status = F($"SWGB Modern {_vm.Version} is up to date.");
                 return;
             }
-            var r = await MessageDialog.Show(this, F($"SWGB Modern {rel.Tag} is available (you have {_vm.Version}).\n\n{Trim(rel.Notes)}\n\nUpdate now?"),
-                                    T("Update available"), Buttons.YesNo);
-            if (r != Answer.Yes) { _vm.Status = F($"Update {rel.Tag} is available."); return; }
+            if (!await new UpdateDialog(rel, _vm.Version).ShowDialog<bool>(this)) { _vm.Status = F($"Update {rel.Tag} is available."); return; }
             _vm.Status = T("Downloading update...");
             await Updater.DownloadAndRestartAsync(rel, new Progress<double>(p => _vm.Status = F($"Downloading update... {p:P0}")), Quit);
         }
@@ -277,7 +275,6 @@ public partial class MainWindow : Window
         finally { _vm.Generating = false; }
     }
 
-    private static string Trim(string s) => s.Length > 600 ? s[..600] + "..." : s;
     private static void Shell(string target) => Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
     private async Task Error(string what, Exception ex)
     {

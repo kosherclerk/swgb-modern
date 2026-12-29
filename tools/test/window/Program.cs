@@ -205,6 +205,27 @@ public static class WindowTest
         Dialog(w, new LinuxDialog(starting: false, linux with { NoWine = false, System = Distro.From("ID=void\nPRETTY_NAME=\"Void Linux\"", false) }), $"{language} linux unknown play");
         Dialog(w, new LinuxDialog(starting: false, linux with { NoWine = false, NoDirectPlay = false }), $"{language} linux ready");
         Environment.SetEnvironmentVariable("WINEPREFIX", prefix);
+        // the update window shows all notes to scroll through, and its buttons stay in sight, also when it is small
+        string notes = "### New\n" + string.Concat(Enumerable.Range(1, 40).Select(n => $"- **Point {n}:** a longer sentence about it, see [the page](https://example.com/{n}).\n")) + "The last line";
+        foreach (int height in (int[])[560, 300])
+        {
+            var update = new UpdateDialog(new("v9.9.9", new Version(9, 9, 9), notes, "x", "x"), vm.Version) { Height = height };
+            update.Opened += (_, _) => Dispatcher.UIThread.Post(() =>
+            {
+                Settle();
+                var view = update.GetVisualDescendants().OfType<NotesView>().Single();
+                var scroll = view.GetVisualDescendants().OfType<ScrollViewer>().First();
+                Check($"{language} update, {height}: all notes, without Markdown", view.Notes.EndsWith("The last line") && view.Notes.Contains("\u2022 Point 40: a longer sentence about it, see the page.") && view.Notes.StartsWith("New"));
+                scroll.ScrollToEnd(); Settle();
+                var text = view.GetVisualDescendants().OfType<SelectableTextBlock>().Single();
+                double end = text.TranslatePoint(new Point(0, text.Bounds.Height), view)!.Value.Y;
+                Check($"{language} update, {height}: the last line can be reached", scroll.Extent.Height > scroll.Viewport.Height && end <= view.Bounds.Height + .5);
+                Check($"{language} update, {height}: the buttons are in sight", update.GetVisualDescendants().OfType<Button>().Where(b => b.Content is string)
+                    .All(b => b.TranslatePoint(new Point(0, b.Bounds.Height), update)!.Value.Y <= update.Bounds.Height));
+                scroll.ScrollToHome();
+            });
+            Dialog(w, update, $"{language} update {height}");
+        }
         Dialog(w, new VersionsDialog([new("v2.0.8", new Version(2, 0, 8), "## New\n- **One** thing\n- Another", "x", "x", new DateTime(2026, 12, 20)), new("v2.0.7", new Version(2, 0, 7), "Older", "x", "x")], vm.Version), $"{language} versions");
         Dialog(w, new ModDialog(vm.ModPrograms, GameVariant.CloneCampaigns, "Files: 3, 12 MB, from\n    /somewhere", "A mod", vm.Mods), $"{language} mod");
 
