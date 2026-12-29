@@ -113,9 +113,9 @@ The first answer to the question "may this unit attack that one?" can be wrong. 
 
 ### Shorter turns on bad connections
 
-This was a bug in the mod, in versions 2.1.2 to 2.1.4. After the start of a match, the host sometimes changed the turn length twice in quick succession. The game can only remember one upcoming change and ignores the next one (`0x4479A0`). If messages to a player were delayed at that moment, both changes arrived together, and that player continued with a different turn length than the others.
+This was a bug in the mod, in versions 2.1.2 to 2.1.4. After the start of a match, the host sometimes changed the turn length twice in quick succession. The game can [only remember one upcoming change](GameEngine.md#turns) and ignores the next one (`0x4479A0`). If messages to a player were delayed at that moment, both changes arrived together, and that player continued with a different turn length than the others.
 
-Since version 2.1.5, the host waits until all players have started using the last change before it sends a new one. Only the host needs the new version for this.
+Since version 2.1.5, the host waits until all players have started using the last change before it sends a new one. The turn number in each player's messages shows how far that player is. Only the host needs the new version for this.
 
 ### Finding the cause
 

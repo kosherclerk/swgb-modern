@@ -14,7 +14,7 @@ This page explains each feature. Some topics have a page of their own:
 - [Multiplayer](Multiplayer.md): faster orders, lost messages, the same camera for all, and out-of-sync games
 - [Color pipeline](ColorPipeline.md): image formats, palettes and drawing functions
 
-**On this page:** [Picture size](#picture-size) · [Smooth motion](#smooth-motion) · [Zoom](#zoom) · [HD text](#hd-text) · [Smooth fog](#smooth-fog) · [Sound and videos](#sound-and-videos) · [Shorter waiting times](#shorter-waiting-times) · [Saved games](#saved-games) · [Mouse and keyboard](#mouse-and-keyboard) · [Launcher](#launcher) · [Linux](#linux) · [Game versions](#game-versions) · [Safety](#safety)
+**On this page:** [Picture size](#picture-size) · [Smooth motion](#smooth-motion) · [Zoom](#zoom) · [HD text](#hd-text) · [Smooth fog](#smooth-fog) · [Sound and videos](#sound-and-videos) · [Shorter waiting times](#shorter-waiting-times) · [Saved games](#saved-games) · [Mouse and keyboard](#mouse-and-keyboard) · [Launcher](#launcher) · [Linux](#linux) · [Game versions](#game-versions) · [Crash at the start of a match](#crash-at-the-start-of-a-match) · [Safety](#safety)
 
 ## Picture size
 
@@ -207,11 +207,18 @@ The GOG and Steam versions have the same data and the same game code. They diffe
 - **GOG's old version** also works from GOG Galaxy or a shortcut after the launcher has set it up. For this, it adds `battlegrounds_x1.exe.manifest` and the folder `SWGBModern.Music`, which make Windows load the corrected file. If you had tried to start the game before, restart Windows once.
 - **The 4 GB option doesn't work with the Steam version**, because its copy protection doesn't accept a changed program. In our test at 4K with all enhancements, a mission used about 1.3 of the 2 GB that are available without the option, so you don't lose much. It does work with Expanding Fronts, which has its own program.
 
+## Crash at the start of a match
+
+The original game can crash [when it shuffles the players](GameEngine.md#the-crash-at-the-start-of-a-match), about once in 1,600 starts. The cause is one single random number, the highest one.
+
+Since version 2.1.5, the mod fixes this in the base game, Clone Campaigns and Expanding Fronts. For the two calculations of the shuffle, it replaces the highest random number, 32767, with 32766. All other numbers stay the same, so teams and civilizations are the same as without the mod. The simulation of the battle isn't changed.
+
 ## Safety
 
 - **Game files.** The mod only adds files. If there is already another `ddraw.dll` or `dsound.dll`, the launcher makes a backup, and *Uninstall...* restores it. If you installed several of them over time, it keeps them all in `SWGBModern\backup` and restores the last one.
 - **Power loss.** Settings and DLLs are written to a temporary file first and then swapped in. An interruption can't leave a half-written file.
 - **Updates.** The launcher downloads updates only from this project's GitHub releases, over HTTPS, and checks their SHA-256 hash. GitHub's API answers only 60 requests per hour from one network, so the launcher asks GitHub's normal web pages for the newest version first. It uses the API only for the details of a newer version. If the API refuses, the launcher takes the notes from the release feed and the checksum from the file `SHA256SUMS` of that release. The old launcher is renamed to `SWGBModern.exe.old` and only deleted once the new one has started.
+- **Version numbers.** The launcher compares all four numbers of a version: 2.1.5 is followed by the hotfix 2.1.5.1, and that by 2.1.6. A test build like 2.1.5-test.3 counts as older than 2.1.5. Launchers up to 2.1.4 compare only three numbers, so they don't offer a hotfix of their own version, such as 2.1.4.1.
 - **Renderers.** If a renderer keeps crashing or failing, the mod stops using it for a while. See [Rendering](Rendering.md#when-a-renderer-fails).
 - **Crash dumps.** If the game crashes or runs out of memory, the mod saves a dump to `SWGBModern\logs\crash dumps`. It keeps the 10 newest and never uploads them.
 - **Testing.** Both DLLs are tested with random calls in all six renderers, with tools that find memory errors (AddressSanitizer and UndefinedBehaviorSanitizer). See [Building and testing](Development.md#testing).

@@ -6,7 +6,7 @@ This page describes the game without the mod. To see what the mod does with this
 
 > Numbers like `0x4FDAF1` are memory addresses in the Clone Campaigns 1.1 program, unless the text says otherwise. The program is always loaded at the same place in memory, so the addresses are the same on every PC. The base game has the same code at other addresses.
 
-**On this page:** [Programs and files](#programs-and-files) · [Screens](#screens) · [Drawing](#drawing) · [Time and speed](#time-and-speed) · [Text and input](#text-and-input) · [Sound](#sound) · [Saved games and hotkeys](#saved-games-and-hotkeys) · [Multiplayer](#multiplayer) · [Known bugs](#known-bugs)
+**On this page:** [Programs and files](#programs-and-files) · [Screens](#screens) · [Drawing](#drawing) · [Time and speed](#time-and-speed) · [Text and input](#text-and-input) · [Sound](#sound) · [Saved games and hotkeys](#saved-games-and-hotkeys) · [Multiplayer](#multiplayer) · [Data in memory](#data-in-memory) · [Known bugs](#known-bugs)
 
 ## Programs and files
 
@@ -62,6 +62,8 @@ The technology tree has artwork and row spacing for 600, 768 and 1024 lines. At 
 The CPU draws everything into an 8-bit image, in which each pixel is a number from 0 to 255. A palette says which color each number stands for. [Color pipeline](ColorPipeline.md) describes the image formats, the palettes and the drawing functions.
 
 **Only changes are redrawn.** The battlefield keeps two lists, one with the objects in the current picture and one with those in the last picture. It compares them and redraws only the areas that changed. When the camera moves, the engine shifts the existing picture and draws only the new strips at the edges.
+
+**An object can disappear at the lower edge.** A bird flies high above the ground, so it can be visible while the ground below it is outside the picture. When the whole picture is drawn again, for example after a menu was open, the bird can be missing, although it was there before. We saw this at the lower edge at 2744x1436, in the base game and in Clone Campaigns. It didn't happen in the few tries at the original's sizes, and we don't know the exact cause. It is harmless.
 
 **The comparison often fails.** Some bytes in these lists are never set, so they contain whatever was in memory before. If they differ, the engine considers every object changed and redraws all of them in every picture. This often happens from the second mission on.
 
@@ -133,6 +135,16 @@ The PCs don't send each other the positions of units. They only send **orders**,
 
 Even the random numbers must be the same. The whole program shares one random number generator. If one PC draws a single extra random number during the simulation, the worlds become different.
 
+### Starting a match
+
+When the match begins, the game replaces everything that was left to chance in the room (`0x519BF0`). The room has 8 places, and for each place the game remembers a team and a civilization:
+
+1. **It shuffles the places.** It swaps two random places, ten times. This decides in which order the players get a random team. This step had [a bug that crashed the game](#the-crash-at-the-start-of-a-match).
+2. **Random teams.** Team number 6 means "random". With fewer than 4 players, a random team becomes "no team". Otherwise, the game first makes sure that there are two teams, and then puts each player in the smallest team.
+3. **Random civilizations.** Civilization number 30 means "random". The game picks one and tries up to 100 times to find one that isn't taken yet. If everyone chose "random", all players should get different ones. If somebody chose a civilization, only players of the same team should.
+
+Steps 2 and 3 are read from the program's code. We have only tested the shuffle.
+
 ### Turns
 
 The game is divided into short **turns**. An order that you give in one turn is carried out two turns later on all PCs. This leaves time for the order to reach everyone. If the orders of one player are missing, everyone waits.
@@ -145,6 +157,8 @@ The player who created the game is the **host**. The host's PC decides how long 
 The shortest possible turn is 9 steps of 30 ms, or 270 ms, no matter how fast the connection is. An order therefore takes between 270 and 540 ms, even on a local network.
 
 Every match also starts with turns of 900 ms. The host looks at the connection for the first time after 18 turns, and then shortens the turns gradually. For about the first 16 seconds, everything moves in jerks.
+
+**A new length doesn't take effect right away.** The host sends it to all players together with the turn in which it begins, which is two turns later. Each PC remembers only **one** upcoming change. If another one arrives before the first has begun, the game ignores the second one without an error (`0x4479A0`). In the original this doesn't normally happen, because there are always many long turns between two changes. If it does happen, the PCs continue with different turn lengths and go [out of sync](#out-of-sync).
 
 A turn contains one step more than its length suggests. With 9 steps, this makes multiplayer games run 11% faster than the speed setting says.
 
@@ -172,17 +186,58 @@ The checksums round the position of every unit to whole tiles. A difference can 
 - **Switching to another program:** the game of that player only takes one step every 50 ms (`0x428E80`). That can be too slow for the turns, and then everyone waits.
 - **A PC that disappears:** if a player's game crashes or loses its connection, the others have to wait. In a test in which the host's game was ended suddenly, the match continued after about 72 seconds.
 
+## Data in memory
+
+The mod and its tests read these places. All of them are for Clone Campaigns, and Expanding Fronts uses the same ones. In the base game, the pointer to the game is at `0x6A0FD4`, and the rest is the same.
+
+| Where | What |
+|---|---|
+| `0x6A3684` | Pointer to the **game** |
+| Game `+1B4h` | Pointer to the **network** part |
+| Game `+420h` | Pointer to the **world** of the current battle. It is empty in the menus. |
+| Game `+9B7h` | Number of places in the room |
+| Game `+9C4h` | The team of each place, one byte each. 6 is random. |
+| Game `+13F4h` | The civilization of each place, one byte each. 30 is random. |
+| World `+10h` | Time of the battle. It stands still while the game is paused. |
+| World `+48h`, `+4Ch` | Number of players, and the list of players. The first one owns the animals and plants. |
+| Player `+78h` | The player's units: `+4` is the list, `+8` is their number |
+| Player `+178h`, `+17Ch` | Position of the player's camera on the map |
+| Unit `+48h`, `+4Ch`, `+50h` | Position on the map and height above it. Birds fly at a height of 9. |
+| Network `+10C8h` | The current turn |
+| Network `+2040h` + 4 × player | The last turn for which this player's orders have arrived |
+| Network `+15FCh` | Pointer to the turn lengths. There, `+140h` is the turn at which the next length begins, or 0. |
+
 ## Known bugs
 
 These are bugs in the original programs. The mod fixes or avoids all of them.
 
 | Bug | Cause |
 |---|---|
-| The game can crash when a match starts, about once in 1,600 starts | The game shuffles the 8 players for random teams. If the random number is 32767, the highest one, it writes past the end of its list and overwrites the address it has to return to. |
+| The game can crash when a match starts, about once in 1,600 starts | It writes past the end of a list, see [below](#the-crash-at-the-start-of-a-match) |
 | Matches with Gungans can be out of sync from the first second | [Gungan ground is placed too early](Multiplayer.md#gungans) |
 | The map scrolls by itself | Undefined bits in the state of a key, see [Text and input](#text-and-input) |
 | Shadows can get dark spots | When only part of a picture is redrawn, the engine can draw part of a shadow twice. A shadow darkens what is below it, so that part gets too dark. |
 | The interface doesn't fit at other resolutions | The layout, the panel and the technology tree only support three sizes, see [Screens](#screens) |
 | Wrong colors after Alt+Tab | Windows and other programs can change the 256-color palette while the game is in the background |
+
+### The crash at the start of a match
+
+[When a match starts](#starting-a-match), the game shuffles the 8 places of the room. It keeps them in a list with the entries 0 to 7 and picks an entry with this calculation:
+
+```
+entry = 8 × random number ÷ 32767
+```
+
+The random number is between 0 and 32767. For all numbers except the highest, the result is 0 to 7. For 32767 it is 8, and there is no entry 8. The memory behind the list holds the address at which the program has to continue after the shuffle. The game swaps this address with the number of a place, and then jumps to address 0 to 7, where there is no program.
+
+- **How often:** each start uses 20 random numbers, so it happens about once in 1,600 starts.
+- **How it looks:** the game closes at the waiting screen, right before the battle. The error is `c0000005` at an address from `00000000` to `00000007`.
+- **Where:** `0x519E91` and `0x519EBB` in Clone Campaigns and Expanding Fronts, `0x518651` and `0x51867B` in the base game.
+
+The game calculates many other random choices in the same way. We haven't checked if the highest number causes problems there too.
+
+[How the mod fixes it](HowItWorks.md#crash-at-the-start-of-a-match)
+
+### Expanding Fronts
 
 Expanding Fronts has a bug of its own that can cause out-of-sync games. See [Why network games lost sync](ExpandingFronts.md#why-network-games-lost-sync).

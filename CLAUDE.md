@@ -45,6 +45,10 @@ disassembly. When a comment explains one, keep it: nothing else records it.
   plays two copies against each other on this PC and compares their worlds.
 - The repository is public. Keep user names, local user paths and e-mail
   addresses out of files, commits and release notes.
+- Document what you learn, in the same change: how the game works in
+  `docs/GameEngine.md`, what the mod does in the other pages of `docs/`. Give the
+  addresses, and say what was only read from the code and not tried. No release
+  goes out while a finding of its version is missing there.
 - Commit locally when work is done. Push or release only when the user asks,
   because the launcher offers every release to players as an update.
 - If you notice other work worth doing, list it at the end and leave it alone.

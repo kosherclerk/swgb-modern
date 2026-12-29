@@ -14,6 +14,10 @@
 
 The update keeps the previous launcher until the new one has started. Look for `SWGBModern.exe.old` in the launcher's folder. Delete the new `SWGBModern.exe`, rename `SWGBModern.exe.old` to `SWGBModern.exe` and start it. Then please [report the problem](#reporting-a-bug).
 
+## The update check fails with "403 (rate limit exceeded)"
+
+GitHub answers only 60 requests per hour from one network, and launchers up to 2.1.4 need one for every check. Everyone in your network, or behind the same VPN, shares this limit. Try again an hour later, or download the newest version from the [release page](../../../releases/latest). Since 2.1.5, the check doesn't use up this limit. Only *Choose version...* still can.
+
 ## The mod won't install
 
 Windows protects `Program Files`. Run the launcher once as administrator, or move the game to another folder. Make sure the game is closed.
