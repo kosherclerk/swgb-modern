@@ -66,6 +66,7 @@ class Lan:
     KEY = r'Software\LucasArts Entertainment Company LLC\Star Wars Galactic Battlegrounds%s\1.0'
     GAMES = '', ': Clone Campaigns', ': Expanding Fronts'
     NAMES = 'Default SWGB Multiplayer Service', 'MP Game Speed'
+    TCP = 'Local (LAN) TCP/IP Connection'
     KEPT = os.path.join(gamelib.OUT, 'net_settings.json')
 
     @classmethod
@@ -86,7 +87,7 @@ class Lan:
         if os.environ.get('SWGB_NET'): return               # run.py does it for all matches
         self.restore()
         with open(self.KEPT, 'w') as f: json.dump([(g, n, self.read(g, n)) for g in self.GAMES for n in self.NAMES], f)
-        for g in self.GAMES: self.write(g, self.NAMES[0], ('Local (LAN) TCP/IP Connection', winreg.REG_SZ))
+        for g in self.GAMES: self.write(g, self.NAMES[0], (self.TCP, winreg.REG_SZ))
 
     def __exit__(self, *exc):
         if not os.environ.get('SWGB_NET'): self.restore()
@@ -590,7 +591,12 @@ def again():
             check('both players are back in the main menu', left and leave(m.b))
             check('the end is in the log', m.log(0).count('network game: over at turn') == n, [l for l in m.log(0).splitlines() if 'network game' in l])
         check('nobody waited for a player who had left', 'waiting for' not in m.log(1), [l for l in m.log(1).splitlines() if 'network game' in l])
-        m.a('s.campaign()'); time.sleep(9)
+        # The menu still shows the network games. If the click on Single Player got lost there, campaign() would click
+        # on the Internet connection, which the game keeps: no later match would find its players.
+        m.a('(s.player(), time.sleep(1), s.player(), time.sleep(.5))')
+        try: m.a('s.campaign()')
+        finally: Lan.write(': Clone Campaigns', Lan.NAMES[0], (Lan.TCP, winreg.REG_SZ))
+        time.sleep(9)
         check('autosave works again when playing alone', re.search(r'^autosave \d', m.log(0), re.M), m.log(0)[-600:])
 
 
