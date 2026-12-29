@@ -35,8 +35,11 @@ public sealed class Installer
 
     public Installer(string gameDir) { GameDir = gameDir; }
 
-    public static string Version =>
-        Assembly.GetExecutingAssembly().GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" + (v.Revision > 0 ? $" test {v.Revision}" : "") : "0.0.0";
+    /// <summary>As it was built: 2.1.5, 2.1.5.1 (a hotfix) or 2.1.5-test.3 (a test build).</summary>
+    public static string FullVersion { get; } =
+        Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0";
+    /// <summary>For people: "2.1.5 test 3".</summary>
+    public static string Version => FullVersion.Replace("-test.", " test ");
 
     public static byte[]? Payload(string name)
     {

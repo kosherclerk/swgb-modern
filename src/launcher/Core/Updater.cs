@@ -31,8 +31,6 @@ public static partial class Updater
     /// <summary>The first stable release. The list of versions starts here.</summary>
     public static readonly Version Baseline = new(2, 0, 0);
 
-    public static Version Current => typeof(Updater).Assembly.GetName().Version ?? new Version(0, 0, 0);
-
     /// <summary>
     /// GitHub's API answers only 60 requests per hour from one address, which everybody behind it shares: an office, a VPN,
     /// some internet providers. Its web pages have no such limit. So they say what the newest version is, and only for a
@@ -58,13 +56,13 @@ public static partial class Updater
             var (url, sha) = Asset(doc.RootElement);
             return found with { Notes = doc.RootElement.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "", DownloadUrl = url, Sha256 = sha };
         }
-        catch (HttpRequestException refused)
+        catch (Exception refused) when (refused is HttpRequestException or TaskCanceledException)
         {
             LauncherLog.Write($"update: GitHub's API didn't answer ({refused.Message}), using its web pages");
             string sums = "", feed = "";
-            try { sums = await http.GetStringAsync($"{Site}/releases/download/{tag}/{SumsName}"); } catch (HttpRequestException) { }
+            try { sums = await http.GetStringAsync($"{Site}/releases/download/{tag}/{SumsName}"); } catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { }
             if (Sum(sums) is not { } sha) throw;                        // nothing is installed that can't be checked
-            try { feed = await http.GetStringAsync($"{Site}/releases.atom"); } catch (HttpRequestException) { }
+            try { feed = await http.GetStringAsync($"{Site}/releases.atom"); } catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { }
             return found with { Notes = FeedNotes(feed, tag) is { Length: > 0 } notes ? notes : page, DownloadUrl = $"{Site}/releases/download/{tag}/{AssetName}", Sha256 = sha };
         }
     }
@@ -141,13 +139,22 @@ public static partial class Updater
         return list.OrderByDescending(x => x.Version).ToList();
     }
 
-    public static bool SameVersion(ReleaseInfo r) =>
-        new Version(r.Version.Major, r.Version.Minor, Math.Max(0, r.Version.Build)) ==
-        new Version(Current.Major, Current.Minor, Math.Max(0, Current.Build));
+    public static bool SameVersion(ReleaseInfo r) => Order(r.Version, Installer.FullVersion) == 0;
+    public static bool IsNewer(ReleaseInfo r) => Order(r.Version, Installer.FullVersion) > 0;
 
-    public static bool IsNewer(ReleaseInfo r) =>
-        new Version(r.Version.Major, r.Version.Minor, Math.Max(0, r.Version.Build)) >
-        new Version(Current.Major, Current.Minor, Math.Max(0, Current.Build));
+    /// <summary>
+    /// Above 0 if the release is newer than the running launcher. All four numbers count: 2.1.5, then the hotfix 2.1.5.1,
+    /// then 2.1.6. A test build like 2.1.5-test.3 comes before the release with its number. Up to 2.1.4, launchers
+    /// compared three numbers only, so they don't see a hotfix of their own version.
+    /// </summary>
+    public static int Order(Version release, string running)
+    {
+        int test = running.IndexOf('-');
+        if (!Version.TryParse(test < 0 ? running : running[..test], out var own)) return 1;
+        int order = Four(release).CompareTo(Four(own));
+        return order == 0 && test >= 0 ? 1 : order;
+        static Version Four(Version v) => new(v.Major, v.Minor, Math.Max(0, v.Build), Math.Max(0, v.Revision));
+    }
 
     /// <summary>
     /// Downloads the given launcher (newer or older) next to the current one,

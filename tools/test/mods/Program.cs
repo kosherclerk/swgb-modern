@@ -11,6 +11,19 @@ string Snapshot(string dir) => string.Join("\n", Directory.EnumerateFileSystemEn
     .Select(p => File.Exists(p) ? $"{p} {new FileInfo(p).Length} {File.GetLastWriteTimeUtc(p).Ticks} {File.GetAttributes(p)}" : p));
 var quiet = new Progress<double>();
 
+// A complete update, by a copy of this program: it downloads itself with one more byte, takes that file's place and starts it.
+if (args.Length == 2 && args[0] == "update")
+{
+    string me = Environment.ProcessPath!; LauncherLog.Folder = Path.GetDirectoryName(me)!;
+    byte[] next = [.. File.ReadAllBytes(me), 1]; var server = new Hub { Newest = "v99.0.0", Launcher = next, Fault = args[1] }; Updater.Server = server;
+    try { await Updater.DownloadAndRestartAsync((await Updater.LatestAsync())!, null, () => Console.WriteLine("quit")); return 0; }
+    catch (Exception e) { Console.WriteLine(e.GetType().Name + ": " + e.Message); return 1; }
+}
+if (args.Length == 1 && args[0] == "--updated")
+{
+    Updater.CleanupAfterUpdate(); string me = Environment.ProcessPath!;
+    File.WriteAllText(Path.Combine(Path.GetDirectoryName(me)!, "updated.txt"), $"{new FileInfo(me).Length} {File.Exists(me + ".old")}"); return 0;
+}
 if (args.Length == 2 && args[0] == "install") { new Installer(args[1]).Install(); return 0; }
 if (args.Length == 2 && args[0] == "uninstall") { new Installer(args[1]).Uninstall(true); return 0; }
 if (args.Length == 3 && args[0] == "restore") { SaveBackups.Restore(SaveBackups.List(args[1]).Single(v => Path.GetFileName(v.File) == args[2])); return 0; }
@@ -487,12 +500,18 @@ try
         && !GameProcess.IsGame("Z:\\home\\b\\Game\\battlegrounds_x1.exe\0", "/home/b/Game", programs) && !GameProcess.IsGame("bash\0", "/home/a/Game", programs) && !GameProcess.IsGame("", null, programs));
     foreach (var dir in new[] { P("Home", "Games", "SWGB"), P("Home", ".wine", "drive_c", "GOG Games", "Saga", "Game"), P("Home", ".local", "share", "Steam", "steamapps", "common", "STAR WARS - Galactic Battlegrounds Saga", "Game") }) Text(Path.Combine(dir, "Battlegrounds.exe"), "x");
     Check("games in a Linux home folder", GameLocator.Installs(GameLocator.OnLinux(P("Home"))).Count == 3);
+    foreach (var (release, running, order) in new[] { ("2.1.5", "2.1.5", 0), ("2.1.5", "2.1.5.0", 0), ("2.1.5.1", "2.1.5", 1), ("2.1.5.1", "2.1.5.1", 0), ("2.1.5.2", "2.1.5.1", 1), ("2.1.5.10", "2.1.5.9", 1),
+        ("2.1.5", "2.1.5.1", -1), ("2.1.6", "2.1.5.9", 1), ("2.1.5.9", "2.1.6", -1), ("2.2", "2.1.9", 1), ("2.2", "2.2.0", 0), ("2.1.5", "2.1.5-test.3", 1), ("2.1.5.1", "2.1.5-test.3", 1), ("2.1.4.7", "2.1.5-test.3", -1) })
+        Check($"{release} for a launcher {running}: {(order > 0 ? "newer" : order == 0 ? "the same" : "older")}", Math.Sign(Updater.Order(Version.Parse(release), running)) == order);
     // updates, against a GitHub of our own
     var hub = new Hub(); Updater.Server = hub; LauncherLog.Folder = P("log"); Directory.CreateDirectory(P("log"));
-    hub.Newest = "v" + Updater.Current.ToString(3);
+    hub.Newest = "v" + Installer.FullVersion;
     Check("up to date: without a question to GitHub's API", await Updater.LatestAsync() is { } own4 && !Updater.IsNewer(own4) && hub.Asked.Count == 1);
     hub.Newest = "v99.0.0"; string page99 = $"https://github.com/{Updater.Repository}/releases/tag/v99.0.0", file99 = $"https://github.com/{Updater.Repository}/releases/download/v99.0.0/{Updater.AssetName}";
     Check("a newer version, from the API", await Updater.LatestAsync() is { Tag: "v99.0.0", Notes: "### New\n- **One**" } api && api.DownloadUrl == file99 && api.Sha256 == new string('a', 64) && api.PageUrl == page99);
+    hub.Silent = true;
+    Check("a newer version, when the API doesn't answer in time", (await Updater.LatestAsync())!.Sha256 == new string('b', 64));
+    hub.Silent = false;
     hub.Limited = true;
     Check("the same beyond the API's limit", await Updater.LatestAsync() is { } web && Updater.IsNewer(web) && web.DownloadUrl == file99 && web.Sha256 == new string('b', 64) && web.Notes == "New\n\n- One & \"two\"\n- Three");
     hub.Feed = false; Check("without notes: where they are", await Updater.LatestAsync() is { } bare && bare.Notes == page99 && bare.Sha256.Length == 64);
@@ -500,6 +519,7 @@ try
     hub.Sums = false; Check("without a checksum: nothing to install, and why", (await Refused(Updater.LatestAsync)).Contains("limited number of requests per hour"));
     Check("the list of versions says why it is empty", (await Refused(Updater.AllAsync)).Contains($"after {DateTimeOffset.FromUnixTimeSeconds(Hub.Until).LocalDateTime:t}"));
     Updater.Server = null;
+    UpdateTest.Run(root, Check);
     Check("facts about the PC", GameProcess.Facts(stuckExe).Contains("DirectPlay"));
 }
 finally
@@ -518,15 +538,24 @@ return bad;
 sealed class Hub : HttpMessageHandler
 {
     public const long Until = 1798546301;
-    public string Newest = ""; public bool Limited, Feed = true, Sums = true; public readonly List<string> Asked = [];
+    public byte[]? Launcher; public string Fault { set { fault = value; Limited = value == "limited"; } } string fault = "";
+    public string Newest = ""; public bool Limited, Silent, Feed = true, Sums = true; public readonly List<string> Asked = [];
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage ask, CancellationToken stop)
     {
         string url = ask.RequestUri!.ToString(), site = $"https://github.com/{Updater.Repository}/releases"; Asked.Add(url);
         HttpResponseMessage Say(string? text) => new(text == null ? System.Net.HttpStatusCode.NotFound : System.Net.HttpStatusCode.OK) { Content = new StringContent(text ?? ""), RequestMessage = ask };
+        string Sha(char other) => Launcher == null ? new string(other, 64) : Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Launcher));
+        if (Launcher != null && url.EndsWith("/" + Updater.AssetName))
+        {
+            if (fault == "missing") return Task.FromResult(Say(null));
+            byte[] sent = fault switch { "changed" => [.. Launcher[..^1], 2], "short" => Launcher[..^1000], _ => Launcher };
+            return Task.FromResult(new HttpResponseMessage { RequestMessage = ask, Content = fault == "broken" ? new StreamContent(new Breaks(Launcher)) : new ByteArrayContent(sent) });
+        }
         if (url.StartsWith("https://api.github.com/"))
         {
-            if (!Limited) return Task.FromResult(Say($$"""{"body":"### New\n- **One**","assets":[{"name":"{{Updater.AssetName}}","browser_download_url":"{{site}}/download/{{Newest}}/{{Updater.AssetName}}","digest":"sha256:{{new string('a', 64)}}"}]}"""));
+            if (Silent) return Task.FromException<HttpResponseMessage>(new TaskCanceledException());     // no answer in time
+            if (!Limited) return Task.FromResult(Say($$"""{"body":"### New\n- **One**","assets":[{"name":"{{Updater.AssetName}}","browser_download_url":"{{site}}/download/{{Newest}}/{{Updater.AssetName}}","digest":"sha256:{{Sha('a')}}"}]}"""));
             var no = new HttpResponseMessage(System.Net.HttpStatusCode.Forbidden) { ReasonPhrase = "rate limit exceeded", RequestMessage = ask };
             no.Headers.Add("X-RateLimit-Remaining", "0"); no.Headers.Add("X-RateLimit-Reset", Until.ToString()); return Task.FromResult(no);
         }
@@ -534,7 +563,34 @@ sealed class Hub : HttpMessageHandler
         if (url == site + ".atom" && Feed)
             return Task.FromResult(Say($"<feed><entry><link href=\"{site}/tag/v1.0.0\"/><content type=\"html\">old</content></entry>\n<entry><link href=\"{site}/tag/{Newest}\"/><content type=\"html\">&lt;h3&gt;New&lt;/h3&gt;\n&lt;ul&gt;\n&lt;li&gt;&lt;strong&gt;One&lt;/strong&gt; &amp;amp; &amp;quot;two&amp;quot;&lt;/li&gt;\n&lt;li&gt;Three&lt;/li&gt;\n&lt;/ul&gt;</content></entry></feed>"));
         if (url == $"{site}/download/{Newest}/SHA256SUMS" && Sums)
-            return Task.FromResult(Say($"{new string('c', 64)} *other.gz\n{new string('b', 64)} *{Updater.AssetName}\n"));
+            return Task.FromResult(Say($"{new string('c', 64)} *other.gz\n{Sha('b')} *{Updater.AssetName}\n"));
         return Task.FromResult(Say(null));
+    }
+}
+
+/// <summary>A connection that is lost in the middle.</summary>
+sealed class Breaks(byte[] all) : MemoryStream(all)
+{
+    public override int Read(Span<byte> to) => Position > Length / 2 ? throw new IOException("the connection was lost") : base.Read(to[..Math.Min(to.Length, 50000)]);
+    public override ValueTask<int> ReadAsync(Memory<byte> to, CancellationToken stop = default) { try { return new(Read(to.Span)); } catch (IOException e) { return ValueTask.FromException<int>(e); } }
+}
+
+static class UpdateTest
+{
+    public static void Run(string root, Action<string, bool> Check)
+    {
+        foreach (var fault in new[] { "none", "limited", "changed", "short", "broken", "missing" })
+        {
+            string folder = Path.Combine(root, "update-" + fault), exe = Path.Combine(folder, Path.GetFileName(Environment.ProcessPath!)); Directory.CreateDirectory(folder);
+            foreach (var f in Directory.EnumerateFiles(AppContext.BaseDirectory)) File.Copy(f, Path.Combine(folder, Path.GetFileName(f)));
+            long size = new FileInfo(exe).Length; File.WriteAllText(exe + ".old", "left behind by an earlier update");
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, ["update", fault]) { RedirectStandardOutput = true })!;
+            string told = p.StandardOutput.ReadToEnd().Trim(); p.WaitForExit();
+            string proof = Path.Combine(folder, "updated.txt"); bool works = fault is "none" or "limited";
+            for (int i = 0; works && i < 150 && !(File.Exists(proof) && new FileInfo(proof).Length > 0); i++) Thread.Sleep(100);
+            bool left = File.Exists(Path.Combine(folder, "SWGBModern.update.left"));
+            if (works) Check($"update{(fault == "limited" ? " beyond the API's limit" : "")}: the new launcher runs, the old one is gone", told == "quit" && !left && File.Exists(proof) && File.ReadAllText(proof) == $"{size + 1} False");
+            else Check($"update with a {fault} download: the old launcher stays ({told})", p.ExitCode == 1 && !left && !File.Exists(proof) && new FileInfo(exe).Length == size);
+        }
     }
 }

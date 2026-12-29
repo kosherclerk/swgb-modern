@@ -228,6 +228,7 @@ public partial class MainWindow : Window
     {
         if (_updating) { if (interactive) _vm.Status = T("An update check or download is already in progress."); return; }
         _updating = true;
+        string? installing = null;
         try
         {
             _vm.Status = T("Checking for updates...");
@@ -239,13 +240,15 @@ public partial class MainWindow : Window
             }
             if (!await new UpdateDialog(rel, _vm.Version).ShowDialog<bool>(this)) { _vm.Status = F($"Update {rel.Tag} is available."); return; }
             _vm.Status = T("Downloading update...");
+            installing = rel.Tag;
             await Updater.DownloadAndRestartAsync(rel, new Progress<double>(p => _vm.Status = F($"Downloading update... {p:P0}")), Quit);
         }
         catch (Exception ex)
         {
-            _vm.Status = T("Update check failed.");
+            _vm.Status = installing != null ? T("Installation failed.") : T("Update check failed.");
             LauncherLog.Write($"update: {ex.Message}");
-            if (interactive) await Error(T("Update check failed"), ex);
+            if (installing != null) await Error(F($"Could not install {installing}"), ex);
+            else if (interactive) await Error(T("Update check failed"), ex);
         }
         finally { _updating = false; }
     }

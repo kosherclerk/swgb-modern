@@ -6,7 +6,9 @@ description: Publish a new version of SWGB Modern on GitHub. Use when the user a
 # Release
 
 The launcher offers every GitHub release to players, so a release starts only
-from the user's own request. If they gave no version number, propose one.
+from the user's own request. If they gave no version number, propose one. A small
+fix for a release may have a fourth number, like 2.1.5.1. Only launchers from
+2.1.5 on offer it: older ones compare three numbers.
 
 1. `git status` is clean and `main` contains `origin/main`. `run.py all` has
    passed on this code, with its Expanding Fronts part; if not, run it first.

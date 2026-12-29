@@ -16,7 +16,7 @@ echo "#define SWGBM_VERSION \"$FULL\"" > $OBJ/swgbm_version.h
 CXXFLAGS="$CXXFLAGS -I$OBJ"
 # version <name> <what it does>: makes the resource with the properties of name.dll
 version() {
-  local n; n=$(echo "$VERSION.0.0.0" | cut -d. -f1-4 | tr . ,)
+  local n; n=$(echo "${VERSION%%-*}.0.0.0" | cut -d. -f1-4 | tr . ,)
   cat > $OBJ/$1.rc <<RC
 1 VERSIONINFO
 FILEVERSION $n
