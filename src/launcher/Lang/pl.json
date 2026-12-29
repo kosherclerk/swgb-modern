@@ -460,7 +460,7 @@
  "Install": "Zainstaluj",
  "Installing. Your system may ask for your password...": "Instalowanie. System może zapytać o hasło...",
  "Setting up DirectPlay. This can take a few minutes...": "Konfigurowanie DirectPlay. Może to potrwać kilka minut...",
- "Your Wine still can't run 32-bit programs. Your Linux distribution may have a separate package for that. The command below now includes it.": "To Wine nadal nie uruchamia programów 32-bitowych. Twój Linux może mieć do tego osobny pakiet, który jest teraz w poleceniu.",
+ "Your Wine still can't run 32-bit programs. Your Linux distribution may have a separate package for that. The installation now includes it. Please try again.": "To Wine nadal nie uruchamia programów 32-bitowych. Twój Linux może mieć do tego osobny pakiet, który zostanie teraz zainstalowany. Spróbuj ponownie.",
  "winetricks still wasn't found.": "Nadal nie znaleziono winetricks.",
  "The packages couldn't be installed. To see the reason, enter the command in a terminal or open \"wine setup.log\" in the logs folder.": "Nie udało się zainstalować pakietów. Wpisz polecenie w terminalu, aby zobaczyć przyczynę. Znajdziesz ją też w pliku „wine setup.log” w folderze dzienników.",
  "DirectPlay couldn't be installed. Check your internet connection and try again. You can find details in \"wine setup.log\" in the logs folder.": "Nie udało się zainstalować DirectPlay. Sprawdź połączenie z internetem i spróbuj ponownie. Więcej informacji zawiera plik „wine setup.log” w folderze dzienników.",

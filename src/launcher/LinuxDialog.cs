@@ -158,7 +158,7 @@ public sealed class LinuxDialog : LauncherDialog
             }
             Refresh();
             if (!MissesWine && !Play) { Ready = true; _busy = false; Close(); return; }
-            Stop(_now.NoWine ? T("Wine still wasn't found.") : _now.WineFails ? T("Your Wine still can't run 32-bit programs. Your Linux distribution may have a separate package for that. The command below now includes it.") : T("winetricks still wasn't found."));
+            Stop(_now.NoWine ? T("Wine still wasn't found.") : _now.WineFails ? T("Your Wine still can't run 32-bit programs. Your Linux distribution may have a separate package for that. The installation now includes it. Please try again.") : T("winetricks still wasn't found."));
         }
         catch (OperationCanceledException) { if (_stop.IsCancellationRequested) { _busy = false; Close(); } else { Refresh(); Stop(""); } }
         catch (Exception ex) { LauncherLog.Write("setup: " + ex); Refresh(); Stop(ex.Message); }
