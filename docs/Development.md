@@ -77,6 +77,7 @@ Two to eight hidden copies of the game play against each other on one PC. They r
 | `unmodded` | A player with the mod against one without it. Needs cnc-ddraw in `../_wrappers/Game_cnc`. |
 | `versions` | The 4 GB copy against the Steam version (stand-in) |
 | `base`, `ef` | The base game and Expanding Fronts |
+| `overlap` | Two changes of the turn length that arrive together must not put the players [out of sync](Multiplayer.md#shorter-turns-on-bad-connections) |
 | `gungans` | A map on which [the Gungan bug](Multiplayer.md#gungans) puts the players out of sync |
 | `rule` | [The same camera for all](Multiplayer.md#the-same-camera-for-all), with three different screen sizes |
 | `scroll`, `scroll_ef` | The map must move by the same distance in every picture that reaches the screen. Also in Expanding Fronts. |

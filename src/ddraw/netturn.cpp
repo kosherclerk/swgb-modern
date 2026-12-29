@@ -7,7 +7,7 @@
 //   net   +1Ch host   +10C8h turn   +10E0h own number   +1FB8h + 4i what player i is (2, 5: a
 //   person)   +2040h + 4i the last turn that player i has reached   +15FCh -> speed
 //   speed +108h -> net   +11Ch Buf   +124h steps left   +12Ch Gran   +140h a change is on its way
-//   +104h timer of the ms per picture   +23Ch it runs
+//   (the turn at whose end it begins, 0: none)   +104h timer of the ms per picture   +23Ch it runs
 // The original is never under 9 x 30 ms, however good the line is: 270 to 540 ms for each
 // order. And a game starts with 10 x 90 ms, first looks at it in turn 18, and then goes down
 // by only 250 ms at a time: about 16 s in which everything moves in jerks.
@@ -27,6 +27,10 @@
 //    sure: each PC with the mod sends its ms per picture (0x447FB0) in a way no other does,
 //    one of two values in each turn, 2 apart, and never over 30, which the original treats
 //    like 30. See Frame() and Received().
+//  - One change at a time. A PC on which a change is on its way drops the next one (0x4479A0), and
+//    goes on with other turns than the rest: the game is out of sync. With 10 long turns between two
+//    changes that never happens, but here they can follow each other closely, and a player whose
+//    messages were lost gets both at once. So the host waits until all have begun the last one: Calc().
 //
 // Switching away. The message loop waits for the next message (GetMessage) while the game
 // is not active (+30h). Only its 50 ms timer goes on (0x428E80), with one step each time. That
@@ -80,6 +84,7 @@ const double kPace = 0.9;                                          // real time 
 
 struct Match {
     uint32_t turn = 0, buf = 0, gran = 0;                          // the turn that runs now
+    uint32_t change = 0;                                           // the turn at whose end the last new length began
     double start = 0, length = 0, begun = 0;                       // when it had to start, its time, and when it did
     double seen = 0, early = 0;                                    // when all messages for it, and for the next one, were there
     bool all = false;                                              // everybody has this mod
@@ -141,6 +146,7 @@ void Look(const uint8_t* net, const uint8_t* speed) {
     const double now = Milliseconds();
     if (turn < m.turn) Forget();                                   // another game
     NetLost::Look(net);
+    if (const uint32_t change = At<uint32_t>(speed, 0x140)) m.change = change;     // also one of another host, who left
     if (turn != m.turn) {
         const double usual = End(net);
         // The loop comes here once per picture, so a turn begins up to a picture late. The next
@@ -232,7 +238,7 @@ int __fastcall Calc(uint8_t* speed, void* edx, uint32_t* gran, uint32_t* buf, in
     if (!Playing(net) || !send) return 0;
     const uint32_t me = std::min(At<uint32_t>(net, 0x10E0), 9u);
     Picture(m.pictures[me], g_frame(speed, nullptr));
-    if (At<uint32_t>(speed, 0x140)) return 0;
+    if (At<uint32_t>(speed, 0x140) || (m.change && !Reached(net, m.change + 1))) return 0;
     // Turns to look at before the next change. The first guess is often too long, and 20 long
     // turns would be eight seconds or more. So these may get shorter sooner, but not longer:
     // that takes more than one bad moment.
@@ -299,7 +305,7 @@ int __fastcall Calc(uint8_t* speed, void* edx, uint32_t* gran, uint32_t* buf, in
     if (At<uint32_t>(speed, 0x118)) {
         *(uint32_t*)(speed + 0x120) = b;
         *(uint32_t*)(speed + 0x130) = g;
-        *(uint32_t*)(speed + 0x140) = At<uint32_t>(net, 0x10C8) + At<uint8_t>(net, 0x1E74);
+        *(uint32_t*)(speed + 0x140) = m.change = At<uint32_t>(net, 0x10C8) + At<uint8_t>(net, 0x1E74);
         g_send(net, nullptr, b, g, 0);
     }
     return 1;

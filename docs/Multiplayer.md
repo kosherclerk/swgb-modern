@@ -97,7 +97,7 @@ In the original, a player's game slows down to one step every 50 ms when they sw
 
 A match goes out of sync when two PCs calculate different results. The usual reason is that the players have different game files. The launcher's *Multiplayer check...* turns the program and the data files into a short code. If the codes are the same, the files are the same.
 
-Two bugs can cause it even with identical files. The mod fixes both, but a player without the mod can still trigger them.
+Two bugs in the games can cause it even with identical files. The mod fixes both, but a player without the mod can still trigger them.
 
 ### Gungans
 
@@ -110,6 +110,12 @@ The mod waits until the map is finished before it places the ground (`0x557C10` 
 ### Expanding Fronts
 
 The first answer to the question "may this unit attack that one?" can be wrong. See [Why network games lost sync](ExpandingFronts.md#why-network-games-lost-sync).
+
+### Shorter turns on bad connections
+
+This was a bug in the mod, in versions 2.1.2 to 2.1.4. After the start of a match, the host sometimes changed the turn length twice in quick succession. The game can only remember one upcoming change and ignores the next one (`0x4479A0`). If messages to a player were delayed at that moment, both changes arrived together, and that player continued with a different turn length than the others.
+
+Since version 2.1.5, the host waits until all players have started using the last change before it sends a new one. Only the host needs the new version for this.
 
 ### Finding the cause
 

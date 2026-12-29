@@ -99,6 +99,11 @@ class Lan:
         os.remove(self.KEPT)
 
 
+class Gungans(Exception):
+    """A player without the mod got the Gungans. On some maps that game is out of sync from the start, also when nobody
+    has the mod (src/ddraw/mapground.cpp), so it says nothing: another match is played"""
+
+
 class Match:
     """a creates the game, b joins, and then the players in more (the settings of each)"""
     def __init__(self, a={}, b={}, exe=('battlegrounds_x1.exe',) * 2, folder='Game', line=None, more=()):
@@ -115,7 +120,7 @@ class Match:
         return self
 
     def __exit__(self, *exc):
-        if bad or exc and exc[0]: self.keep()
+        if bad or exc and exc[0] and exc[0] is not Gungans: self.keep()
         for p in self.both: p.__exit__()
         self.found()
 
@@ -198,6 +203,8 @@ class Match:
                 for i, q in enumerate(self.both): q("grab().save('no_battle_%d.png')" % (i + 1))
                 raise RuntimeError('the battle did not start: ' + p('n.screen()'))
         self.found()
+        for i, p in enumerate(self.both):                      # world +4Ch: the players, +A5h: the civilization
+            if p('s.wrapper') and p('n.read(n.u(n.u(n.u(n.u(n.at) + 0x420) + 0x4C) + %d) + 0xA5, 1)[0]' % (4 * i + 4)) == 2: raise Gungans
         for p in self.both: p('n.often()')
         self.before = [p('n.state()')['bad_turn'] for p in self.both]      # anything, until there is a difference
 
@@ -223,6 +230,10 @@ class Match:
     def same(self, least):
         check('the same world on %s PCs, compared %d times' % ('both' if len(self.both) == 2 else 'all %d' % len(self.both), len(self.turns)), not self.wrong and len(self.turns) >= least, self.wrong[:6])
         check('the engine agrees', all(s['good'] and s['bad_turn'] == b for s, b in zip(self.states, self.before)), self.states)
+        # each player changes to the same turns as the host, and at the same time
+        until = min(s['turn'] for s in self.states)
+        all_ = [[l for l in re.findall(r'turns of (\d+) ms from turn (\d+)', self.log(i)) if int(l[1]) < until] for i, p in enumerate(self.both) if not p('s.wrapper')]
+        for one in all_[1:]: check('the same turn lengths', all_[0] == one, (all_[0][:9], one[:9]))
 
     def log(self, i): return '\n'.join(l.split('] ', 1)[-1] for l in self.both[i]('s.log()').splitlines())
 
@@ -528,6 +539,24 @@ def begins():
     check('the first turns fit the line: %.0f ms' % ms, ms < 300, log)
 
 
+def overlap():
+    """the host changes the length of the turns twice in a row. The engine drops a change that arrives while the last one
+    hasn't begun, and that player goes on with other turns than the rest. So a player who gets the host's messages late,
+    just before the first change begins, must not miss the second one"""
+    pending = "(n.state()['turn'], n.u(n.u(n.u(n.u(n.at) + 0x1B4) + 0x15FC) + 0x140))"
+    with Match(ALL, FEW, line='150,0') as m:
+        m.room(); m.start(0)
+        first = 0; end = time.time() + 30
+        while time.time() < end:
+            turn, change = m.a(pending)
+            if change and turn == change - 1 and m.b(pending)[1] == change: first = change; break
+            time.sleep(.01)
+        m.a("struct.pack_into('<i', Agent.memory, 340, 1)"); time.sleep(1.2); m.a("struct.pack_into('<i', Agent.memory, 340, 0)")
+        check('the messages were held back before turn %d, in which the first change began' % first, first, m.log(0)[-900:])
+        m.play(8); m.same(3)
+        print('  the host changed the length %d times' % len(re.findall(r'turns of \d+ ms \(', m.log(0))))      # once, if its first guess was good
+
+
 def fast(line=None, all_=False):
     """FastTurns, against a player without the mod: orders are carried out sooner, soon after the start,
     and the game runs as fast as the original, not faster"""
@@ -600,7 +629,7 @@ def again():
         check('autosave works again when playing alone', re.search(r'^autosave \d', m.log(0), re.M), m.log(0)[-600:])
 
 
-SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, lost, begins, difference, saved, vanished, host, again, rule, rule_ef, scroll, scroll_ef, ef)}
+SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, lost, begins, overlap, difference, saved, vanished, host, again, rule, rule_ef, scroll, scroll_ef, ef)}
 
 
 if __name__ == '__main__':
@@ -611,8 +640,11 @@ if __name__ == '__main__':
     with Lan():
         for name in chosen:
             t = time.time(); print(name, flush=True)
-            try: SCENARIOS[name]()
-            except RuntimeError as e: check(name, False, e)
+            for _ in range(8):
+                try: SCENARIOS[name](); break
+                except Gungans: print('  the player without the mod has the Gungans: another match')
+                except RuntimeError as e: check(name, False, e); break
+            else: check(name + ': 8 times Gungans', False)
             print('  %.0f s' % (time.time() - t), flush=True)
     print('\n'.join(bad) if bad else 'ok')
     sys.exit(1 if bad else 0)

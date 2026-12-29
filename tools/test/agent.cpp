@@ -25,6 +25,7 @@ struct Shared {
     volatile LONG taken;             // 1: the picture is in the second mapping
     volatile uint32_t focus;         // the control that gets the keys (name and chat lines), 0: the game
     volatile LONG packets, bytes, streamed, streamedBytes;     // sent to other players: with sendto, and with send
+    volatile LONG stall;             // see Line()
 };
 static Shared* g;
 static HWND g_main;
@@ -405,6 +406,7 @@ static int WSAAPI hBind(SOCKET s, const sockaddr* a, int n) {
 // Every packet, the search for games in the local network included. SWGBM_LINE=<ms>,<percent>[,<ms>]:
 // a bad line, on which packets take that long, up to half as long again, and some get lost. With a
 // third number, everything that is sent so long after a lost one is lost too, as on real lines.
+// While stall is set, nothing gets through. All of it arrives afterwards.
 static decltype(&sendto) oSendTo;
 static int g_delay, g_loss, g_burst;
 static CRITICAL_SECTION g_line;
@@ -413,6 +415,7 @@ static Packet* g_packets;
 static DWORD WINAPI Line(void*) {
     for (;;) {
         Sleep(2);
+        if (g && g->stall) continue;
         EnterCriticalSection(&g_line);
         for (Packet** p = &g_packets; *p;) {
             Packet* q = *p;
