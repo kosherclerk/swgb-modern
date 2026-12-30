@@ -22,7 +22,7 @@ import netstate
 from peer import Peer
 
 ALL = dict(Enhancements__HDText=1, Enhancements__SmoothFog=1, Zoom__Enabled=1, Fixes__GameFPS=120, Fixes__AutoSaveMinutes='0.1')
-FEW = {'Fixes__GameFPS': 0, 'Display__Renderer': 'software', 'Display__GameWidth': 1024, 'Display__GameHeight': 768, 'Fixes__FastNetworkCheck': 0,
+FEW = {'Fixes__GameFPS': 0, 'Display__Renderer': 'software', 'Display__GameWidth': 1024, 'Display__GameHeight': 768, 'Fixes__FastNetworkCheck': 0, 'Fixes__LargeBattles': 0,
        'Fixes__PauseOnFocusLoss': 0, 'Display__LockCursor': 0}
 TOP = os.path.join(gamelib.ROOT, 'build', 'net') if gamelib.WINE else os.path.join(gamelib.ROOT, '..', '_test_net')
 HOME = os.path.join(TOP, os.environ.get('SWGB_NET', ''))                 # run.py plays several matches at once, each in a folder of its own

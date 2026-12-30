@@ -1,6 +1,7 @@
 #pragma once
 #include "../common/common.h"
 #include <initializer_list>
+#include <span>
 #include <vector>
 
 namespace swgbm {
@@ -37,6 +38,8 @@ private:
 // instructions, >= 5) to `hook`. Returns a callable trampoline to the
 // original (prologue + jump back), or null if the bytes do not match.
 void* HookFunction(uintptr_t addr, const uint8_t* prologue, size_t len, void* hook);
+// The first place in the program's code that looks like this; -1 matches any byte.
+uint8_t* FindCode(std::span<const int16_t> code);
 // Counts what was changed in the engine: its name, and whether that worked. Returns ok.
 // PatchSummary writes it to the log in one line, so that nobody has to look for what is missing.
 bool Patched(const char* name, bool ok);

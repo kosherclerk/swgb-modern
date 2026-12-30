@@ -1,4 +1,5 @@
 #include "hook.h"
+#include <algorithm>
 #include <string.h>
 
 namespace swgbm {
@@ -99,6 +100,14 @@ void* HookFunction(uintptr_t addr, const uint8_t* prologue, size_t len, void* ho
     original.jmp(addr + len);
     uint8_t* tramp = original.Place();
     return tramp && PatchJump(addr, hook, len) ? tramp : nullptr;
+}
+
+uint8_t* FindCode(std::span<const int16_t> code) {
+    auto base = (uint8_t*)GetModuleHandleW(nullptr);
+    const IMAGE_SECTION_HEADER* s = IMAGE_FIRST_SECTION((IMAGE_NT_HEADERS*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew));
+    const std::span<uint8_t> text(base + s->VirtualAddress, s->Misc.VirtualSize);
+    const auto at = std::ranges::search(text, code, [](uint8_t is, int16_t wanted) { return wanted < 0 || is == wanted; });
+    return at.empty() ? nullptr : at.data();
 }
 
 static int g_inPlace = 0;

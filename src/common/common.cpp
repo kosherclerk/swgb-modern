@@ -54,7 +54,8 @@ static const char* OffForPicture(const char* section, const char* key) {
         {"Enhancements", "HDText", "0"}, {"Enhancements", "SmoothFog", "0"}, {"Zoom", "Enabled", "0"}, {"Audio", "Enabled", "0"},
         {"Fixes", "Widescreen", "0"}, {"Fixes", "GameFPS", "0"}, {"Fixes", "SmoothScroll", "0"}, {"Fixes", "IsolateVolume", "0"},
         {"Fixes", "PauseOnFocusLoss", "0"}, {"Fixes", "AutoSaveMinutes", "0"}, {"Fixes", "SaveBackups", "0"},
-        {"Fixes", "FastTurns", "0"}, {"Fixes", "FastBattleStart", "0"}, {"Fixes", "FastNetworkCheck", "0"}};
+        {"Fixes", "FastTurns", "0"}, {"Fixes", "FastBattleStart", "0"}, {"Fixes", "FastNetworkCheck", "0"},
+        {"Fixes", "LargeBattles", "0"}};
     for (auto& o : off) if (!_stricmp(o.section, section) && !_stricmp(o.key, key)) return o.value;
     return nullptr;
 }

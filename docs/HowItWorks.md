@@ -150,6 +150,27 @@ The result is still an ordinary 8-bit picture. That's why scrolling, zoom and al
 | always on | Measures the processor's speed for 5 seconds at the first start | Uses the speed that Windows reports |
 | always on | Fades the colors of a screen that is already empty | Skips the fade |
 
+## Large battles
+
+Setting: `LargeBattles`
+
+In [very large battles](GameEngine.md#large-battles), the game needs most of a processor core. The mod replaces a few slow calculations with faster ones:
+
+| Calculation | Original | Mod |
+|---|---|---|
+| Kinds of ground a unit may stand on (251 kinds in Expanding Fronts) | About 400 ns | About 50 ns |
+| Distances while finding a way, for each tile | About 18 ns | About 6 ns |
+| [Cliffs between a unit and its target](GameEngine.md#large-battles) | About 800 ns | About 500 ns, less on open ground |
+| Three places where the processor waits for its own memory write | Waits | Doesn't wait |
+
+The results are exactly the same as in the original, so network games stay in sync with players who don't have the mod. A test compares millions of results with the original code. In real battles, 3.8 million answers about the ground and 6.3 million about cliffs were also compared, and none was different.
+
+The first and second change lower the load only a little, by 1 to 4 percentage points in the battles we measured.
+
+The change for cliffs matters most. Computer players choose the targets of all their units at once, about twice per second. In a battle with 7 computer players at Hardest, a frame with these calculations took 60 to 80 ms instead of 17 ms, so the game stuttered. In about 80 seconds of this battle, there were 80 such frames before the change and 2 after it. The average rose from 51 to 55 fps.
+
+We also tried calculating the world less often when a battle gets too slow. The load went down, but units moved less smoothly and fewer new pictures reached the screen. The mod therefore doesn't do this on its own. In Expanding Fronts, [you can choose it yourself](ExpandingFronts.md#low-frame-rate-in-large-battles).
+
 ## Saved games
 
 **Autosave.** Settings: `AutoSaveMinutes`, `AutoSaveFiles`. The engine has an [unused autosave](GameEngine.md#saved-games-and-hotkeys). The mod turns it on for single-player games and decides when it runs. It counts only the time you actually play, replaces the oldest file, and doesn't run while you watch a recorded game.

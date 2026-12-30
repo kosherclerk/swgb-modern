@@ -95,7 +95,42 @@ In single player, Expanding Fronts goes further. In our test, pressing plus on t
 
 A battle gets slower because the game has more to calculate, not because it has been running for a long time. We let eight computer players at Hardest fight each other in Expanding Fronts for 55 minutes on the game's clock, at speed 3.0. The game needed 20% of a processor core at the start and about 90% at the end. Memory use grew from 420 to 490 MB.
 
-A new start doesn't help by itself: the same battle, loaded from its autosave into a fresh game, needed the same time. In another large battle at Normal speed, the game itself needed about 70% of a core, and the mod's extras (HD text, smooth fog and zoom) about 7% more. The engine calculates everything on one processor core, so more cores don't help. A higher game speed makes it worse, because more has to be calculated per second.
+Restarting the original game doesn't help by itself: the same battle, loaded from its autosave into a fresh game, needed the same time. In another large battle at Normal speed, the game itself needed about 70% of a core, and the mod's extras (HD text, smooth fog and zoom) about 7% more. The engine calculates everything on one processor core, so more cores don't help. A higher game speed makes it worse, because more has to be calculated per second.
+
+If a restart does help, the cause isn't the size of the battle. The mod itself had [such a bug](HowItWorks.md#hd-text) up to version 2.1.5.
+
+**Where the time goes.** In two battles of this size, calculating the world took about half of the time of the game's thread, and drawing about a quarter. The rest was mostly waiting. No single part dominates, so there is no single place to fix. The largest parts were these:
+
+| Address | What it does | Share of the thread |
+|---|---|---|
+| `0x4BD6A0` | Finds a way for a unit, tile by tile. For each of the 8 tiles around one, it calculates three distances (`0x4BDE75`). | About 10% |
+| `0x651BC0` | Draws sprites | 3–7% |
+| `0x4B0CA0` | Collects the kinds of ground a unit may stand on. It checks a list with one number for each kind: 32 kinds in Clone Campaigns, 251 in Expanding Fronts. | Up to 6% in Expanding Fronts before the mod's change |
+| `0x61F110` | Updates what each player sees | 1–3% |
+
+**Long frames.** The average hides the worst part. In an Expanding Fronts battle with 7 computer players at Hardest, about one frame per second took 60 to 80 ms. A frame should take less than 17 ms. In the long frames, 41% of the time went into choosing targets for the computer players' units (`0x592670`), compared with 8% in the other frames.
+
+For each possible target, the game asks whether the attacker has an advantage. The function at `0x55BBC0` returns a factor. We only read these values from the code and didn't measure any damage:
+
+- 1.25 if the attacker stands higher or if there is a cliff on the way that faces the right direction (`0x55DA10`)
+- 0.75 if the attacker stands lower
+- 1.0 otherwise
+
+To find a cliff, `0x55DA10` walks from the attacker to the target in steps of half a tile. For each new tile, it calls `0x55D8D0` for that tile and its two neighbors. That function searches the things on the tile for one of class `0x16`, which is a cliff, and compares the direction of the line with the cliff's (byte `+0x45`, table at `0x6924E8`). The game asked this about 67,000 times per second in our battle. Expanding Fronts uses the same code. The base game doesn't have it in this form.
+
+**Shield generators.** We compared the same battle with several shields in view and with an empty part of the map in view. The shields and buildings together cost 3 to 6 percentage points of load and 1 to 2 fps. No single function stood out.
+
+Some of the places in the table write one byte and read four bytes from the same address right after it (`0x61F22D`, `0x61F31A` and `0x4BE526`). The processor has to wait for the write each time. [The mod makes some of these calculations faster](HowItWorks.md#large-battles).
+
+**How often the world is calculated.** The check at `0x61E92A` skips the calculation until enough time has passed: 50 ms in the original, and 16 ms with 60 fps. Units move by the time that has passed, so this doesn't change the game speed. It changes the load a lot. In Expanding Fronts, we compared 16 ms with 32 ms:
+
+| Battle | Load at 16 ms | Load at 32 ms |
+|---|---|---|
+| Large battle, Normal speed | 76% | 50% |
+| Very large battle, speed 3.0 | 81% | 58% |
+| The same battle, speed 5.0 | 90% | 70% |
+
+With 32 ms, units move about 30 times per second instead of 60. We measured this in single player only. A recorded game uses the times stored in the recording.
 
 ### Scrolling
 

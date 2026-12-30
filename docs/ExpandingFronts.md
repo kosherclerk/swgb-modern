@@ -71,6 +71,12 @@ SWGB Modern also fixes several problems from EF's own troubleshooting guide:
 - the need for compatibility modes
 - "Cannot initialize graphics system" errors
 
+## Low frame rate in large battles
+
+If a long battle with many computer players gets slow, open EF's settings (*EF settings...* on the launcher's Play tab) and turn off "Enable 60 FPS". EF then calculates the world every 32 ms instead of every 16 ms. In our tests, this lowered the load from 76–90% of a processor core to 50–70%. The game speed stays the same, but units move about 30 times per second instead of 60, and only 36–42 new pictures per second reached the screen.
+
+You need to restart the game after changing this. You can save the battle first and load it again. A lower game speed also helps. We tested this in single player only.
+
 ## What EF does on first launch
 
 The first time you open EF or its Configurator, it shows "Preparing game files..." for about 10 seconds. A before-and-after comparison of every file in a fresh copy showed the following:
@@ -102,6 +108,7 @@ The first time you open EF or its Configurator, it shows "Preparing game files..
 - It makes scrolling smooth. EF's 60 FPS option doesn't do that: the map still jumps by 48 pixels, about 20 times per second. EF also rounds the position of the camera to quarters of a tile, and sometimes moves it to the middle of a tile. While `SmoothScroll` is on, the mod skips both, as the camera needs its exact position.
 - EF marks its window thread as DPI-unaware, which made Windows enlarge and crop the image on scaled displays. SWGB Modern creates the game window as per-monitor DPI aware to avoid this.
 - Its crash dumps are turned off, because EF has its own crash reporter.
+- EF replaces the engine's conversion of numbers (`0x632BAC`) with its own, after the mod has done the same. The mod leaves EF's version in place, because all EF players need the same rounding in network games.
 
 ### Speed of network games
 

@@ -38,6 +38,7 @@ py -3.15 tools/test/run.py all --version=steam     # the game tests as another v
 - that scrolling behind unchanged messages doesn't draw them again
 - damaged image data
 - the mod's faster number conversion, compared with the engine's own
+- the faster calculations for large battles, compared with the engine's own
 - the mod manager, on a fake game folder
 - that failing renderers get disabled
 - the documents and the launcher's translations

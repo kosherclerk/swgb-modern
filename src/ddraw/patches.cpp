@@ -13,6 +13,7 @@
 #include "camera.h"
 #include "presenter.h"
 #include "ftol.h"
+#include "largebattle.h"
 #include <vector>
 #include <span>
 #include <functional>
@@ -380,15 +381,6 @@ void __fastcall FadeHook(void* self, int direction, int colour, float seconds, c
     const bool loading = g_loadingScreen;
     LOG("fade %s, %d ms%s", (direction & 255) == 1 ? "out" : "in", (int)(seconds * 1000), blank ? ": empty screen, skipped" : loading ? ": loading screen, skipped" : "");
     g_fade(self, direction, colour, blank || loading ? 0.0f : seconds, target, first, last);
-}
-
-// The first place in the program's code that looks like this; -1 matches any byte.
-uint8_t* FindCode(std::span<const int16_t> code) {
-    auto base = (uint8_t*)GetModuleHandleW(nullptr);
-    const IMAGE_SECTION_HEADER* s = IMAGE_FIRST_SECTION((IMAGE_NT_HEADERS*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew));
-    const std::span<uint8_t> text(base + s->VirtualAddress, s->Misc.VirtualSize);
-    const auto at = std::ranges::search(text, code, [](uint8_t is, int16_t wanted) { return wanted < 0 || is == wanted; });
-    return at.empty() ? nullptr : at.data();
 }
 
 // "Start Game" in the battle settings plays the music of the chosen civilization
@@ -936,6 +928,7 @@ void ApplyEngine(const ExeLayout& L) {
     ApplyAutoSave(L);
     ApplyShuffle(L);
     NetLog::Apply(L.game, L.rand);
+    LargeBattle::Apply();
     MapGround::Apply(L.game, L.groundRule, L.mapMaker, L.seen);
     NetTurn::Apply(L.loop, L.turnCalc, L.turnEnd);
     Camera::Apply(L.chatSend, L.chatShow);
@@ -995,6 +988,7 @@ void ApplyExpandingFronts(const ExeLayout& L) {
     ApplyAutoSave(L);
     ApplyShuffle(L);
     NetLog::Apply(L.game, L.rand);
+    LargeBattle::Apply();
     MapGround::Apply(L.game, L.groundRule, L.mapMaker, L.seen);   // EF has its own netturn.cpp: turns from 34 ms, and it goes on in the background
     Camera::Apply(L.chatSend, L.chatShow, true);
     g_trace = CfgBool("Debug", "CameraTrace", false);
