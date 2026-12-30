@@ -105,6 +105,17 @@ class Gungans(Exception):
     has the mod (src/ddraw/mapground.cpp), so it says nothing: another match is played"""
 
 
+def announced(seconds=3):
+    """Do the rooms of this PC answer? Not the games do that, but one helper of Windows for all of them
+    (dplaysvr.exe, port 47624)"""
+    end = time.time() + seconds
+    while True:
+        out = subprocess.run(['netstat', '-an', '-p', 'UDP'], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW).stdout
+        if re.search(r':47624\s', out): return True
+        if time.time() > end: return False
+        time.sleep(.3)
+
+
 class Match:
     """a creates the game, b joins, and then the players in more (the settings of each)"""
     def __init__(self, a={}, b={}, exe=('battlegrounds_x1.exe',) * 2, folder='Game', line=None, more=()):
@@ -148,11 +159,21 @@ class Match:
             p("n.wait('Main Menu', 10)"); p('s.menu(292, 413)')
             if p("n.wait('Main Menu / PlayerName Dialog', 1)"): p("(s.menu(422, 299), text('TEST'), s.menu(324, 353), n.wait('Main Menu', 3), s.menu(292, 413))")
         time.sleep(1.5)
+        self.create(); self.join(again=True)
+
+    def reopen(self):
+        """Seen once in 32 matches side by side: the room was open, but no dplaysvr.exe ran, and nobody
+        found the room however often they looked"""
+        print('  nobody can find the room, and dplaysvr.exe is gone: the room is opened again', flush=True)
+        self.a('s.menu(298, 568)')                             # cancel
+        if not self.a("n.wait('Main Menu', 10)"): raise RuntimeError('the room was not closed: ' + self.a('n.screen()'))
+        time.sleep(1); self.create()
+
+    def create(self):
         for _ in range(4):                                     # a click right after the menu appeared can be lost
-            a('(s.menu(292, 413), time.sleep(1), s.menu(516, 453))')
-            if a("n.wait('MP Setup Screen', 6)"): break
-        else: raise RuntimeError('no game was created: ' + a('n.screen()'))
-        self.join()
+            self.a('(s.menu(292, 413), time.sleep(1), s.menu(516, 453))')
+            if self.a("n.wait('MP Setup Screen', 6)"): return
+        raise RuntimeError('no game was created: ' + self.a('n.screen()'))
 
     def restore(self):
         """the same with the saved network game, which both must have"""
@@ -164,14 +185,15 @@ class Match:
         if not a("n.wait('MP Setup Screen', 20)"): raise RuntimeError('it was not restored: ' + a('n.screen()'))
         self.join()
 
-    def join(self):
+    def join(self, again=False):
         out = list(self.both[1:])
-        for _ in range(15):                                    # its list of games is filled every few seconds
+        for tries in range(15):                                    # its list of games is filled every few seconds
             for b in out:                                      # the first click can be lost here too: then it is still in the main menu
                 if b('n.screen()') == 'Main Menu': b('(s.menu(292, 413), time.sleep(1))')
                 b.send("(s.menu(560, 236), s.menu(603, 403), n.wait('MP Setup Screen', 2))[2]"); time.sleep(.3)
             out = [b for b, there in [(b, b.answer()) for b in out] if not there]
             if not out: break
+            if again and tries == 5 and len(out) == len(self.both) - 1 and not gamelib.WINE and not announced(): self.reopen()
         else:
             i = self.both.index(out[0]); out[0]("grab().save('not_joined.png')")
             raise RuntimeError('player %d did not join, picture not_joined.png: %s\n%s' % (i + 1, out[0]('n.screen()'), '' if out[0]('s.wrapper') else self.log(i)[-1500:]))

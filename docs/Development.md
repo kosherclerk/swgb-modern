@@ -92,6 +92,8 @@ Two to eight hidden copies of the game play against each other on one PC. They r
 | `vanished` | One player's game is ended suddenly |
 | `again` | The game menu, leaving, a second match, then a single-player mission |
 
+If nobody can find a room and Windows' [helper](GameEngine.md#finding-a-game) isn't running, the test says so and opens the room again.
+
 These tests can't replace a match between real PCs. They don't cover routers, firewalls, Wi-Fi and the internet.
 
 If a real game went out of sync, compare the logs of two players:

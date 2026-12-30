@@ -179,6 +179,12 @@ Step 4 rarely helps. When a message is lost, everyone waits for it, so nobody se
 
 A receiver ignores messages it already has (`0x435359`) and keeps messages that arrive too early (`0x438A00`).
 
+### Finding a game
+
+The game doesn't answer searches for its room itself. Windows starts a small helper for this, `dplaysvr.exe`. It listens on port 47624 and answers for all rooms on the PC. If it ends while a room is open, it normally starts again by itself, and the room can still be found.
+
+In one of 32 test matches, with several games running on one PC, this didn't happen. The room was open, but no helper was running, and the other player never found the room. We don't know why. With one game per PC, we have never seen it.
+
 ### Out of sync
 
 Every 40 turns, each PC sends checksums of its own world (`0x4496A0`). The engine compares them. If they differ, it ends the match without saying what was different.
