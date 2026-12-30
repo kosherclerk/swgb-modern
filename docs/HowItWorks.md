@@ -108,6 +108,10 @@ The game draws its text at its own low resolution. The mod replaces it with the 
 
 **Copied text.** The game draws scores, chat and messages into small images first and then copies them to the screen. The mod follows these copies.
 
+**Many messages at once.** Expanding Fronts draws each message as five texts: four black outlines and the text itself. All five are copied to the battlefield again in every frame. If something moves behind a message, the mod has to find out which pixels of the old texts are still there.
+
+Up to version 2.1.5, it did this separately for every pair of old and new texts. With eight messages on the screen, that took almost half of the game's time, and the frame rate dropped from 60 to about 44. The scores and the clock on the battlefield are drawn in the same way, so they cost time for as long as they were shown. The mod now checks the five texts of a line together, once per frame. This takes about a fifth of the time.
+
 The same layer keeps text at its normal size when you zoom.
 
 ## Smooth fog

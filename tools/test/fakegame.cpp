@@ -70,6 +70,7 @@ static void drawTextGdi(const Text& t) {
     SelectObject(dc, of);
     back->ReleaseDC(dc);
 }
+static LPDIRECTDRAW ddraw;
 // Scores and messages: drawn once into a small surface of their own, which is
 // copied with a colour key onto the screen every frame, over itself.
 struct Panel { LPDIRECTDRAWSURFACE s; int x, y, used; bool on; };
@@ -195,6 +196,44 @@ static int cutTest(HWND hwnd) {
     return wrong || letters < 10000;
 }
 
+// Eight messages with outlines (five texts each), copied onto the battlefield in every
+// frame, as Expanding Fronts does it. How long the copies take when everything under them
+// was redrawn, and when only a part was: that took 13 times as long up to 2.1.5, and a
+// battle with many messages ran at 40 pictures per second.
+static int messageTest() {
+    const char* lines[] = {"Morn advanced to Tech Level 4.", "Boss Whorl: Run you cowards!", "Barriss Offee advanced to Tech Level 4.", "Essara Till: Your situation is hopeless!"};
+    LPDIRECTDRAWSURFACE s[8];
+    DDSURFACEDESC d = {}; d.dwSize = sizeof(d); d.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT; d.dwWidth = 400; d.dwHeight = 20; d.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN;
+    for (int i = 0; i < 8; i++) {
+        ddraw->CreateSurface(&d, &s[i], nullptr);
+        DDCOLORKEY ck = {1, 1}; s[i]->SetColorKey(DDCKEY_SRCBLT, &ck);
+        DDBLTFX fx = {}; fx.dwSize = sizeof(fx); fx.dwFillColor = 1;
+        s[i]->Blt(nullptr, nullptr, nullptr, DDBLT_COLORFILL | DDBLT_WAIT, &fx);
+        HDC dc; s[i]->GetDC(&dc); HGDIOBJ of = SelectObject(dc, fonts[1]); SetBkMode(dc, TRANSPARENT);
+        const int at[5][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {0, 0}};
+        for (int k = 0; k < 5; k++) { SetTextColor(dc, INDEX(k == 4 ? 200 + i : 0)); TextOutA(dc, 4 + at[k][0], 2 + at[k][1], lines[i % 4], (int)strlen(lines[i % 4])); }
+        SelectObject(dc, of); s[i]->ReleaseDC(dc);
+    }
+    double ms[2] = {};
+    LARGE_INTEGER f, a, b; QueryPerformanceFrequency(&f);
+    for (int run = 0; run < 3; run++)
+        for (int part = 0; part < 2; part++) {
+            double sum = 0;
+            for (int n = 0; n < 60; n++) {
+                { Pix p(back); const int x0 = part ? 40 + n * 3 % 90 : 0, x1 = part ? x0 + 30 : W; for (int y = 0; y < 200; y++) for (int x = x0; x < x1; x++) p.at(x, y) = (BYTE)(10 + rnd(180)); }
+                QueryPerformanceCounter(&a);
+                for (int i = 0; i < 8; i++) { RECT from = {0, 0, 400, 20}, to = {5, 5 + i * 20, 405, 25 + i * 20}; back->Blt(&to, s[i], &from, DDBLT_KEYSRC | DDBLT_WAIT, nullptr); }
+                QueryPerformanceCounter(&b); sum += (double)(b.QuadPart - a.QuadPart) * 1000 / f.QuadPart;
+                prim->Blt(nullptr, back, nullptr, DDBLT_WAIT, nullptr);
+            }
+            sum /= 60; if (!run || sum < ms[part]) ms[part] = sum;
+        }
+    const bool slow = ms[1] > ms[0] * 8 && ms[1] > 1;
+    printf("%s eight messages: %.2f ms per picture, %.2f ms when a part of the picture under them changed\n", slow ? "FAIL" : "ok", ms[0], ms[1]);
+    fflush(stdout);
+    return slow;
+}
+
 int main(int argc, char** argv) {
     int steps = argc > 1 ? atoi(argv[1]) : 2000;
     rngState = argc > 2 ? (unsigned)atoi(argv[2]) : 1;
@@ -220,6 +259,8 @@ int main(int argc, char** argv) {
     fonts[0] = CreateFontA(-12, 0, 0, 0, FW_NORMAL, 0, 0, 0, 0, 0, 0, 0, 0, "Arial");
     fonts[1] = CreateFontA(-12, 0, 0, 0, FW_BOLD, 0, 0, 0, 0, 0, 0, 0, 0, "Arial");
     fonts[2] = CreateFontA(-19, 0, 0, 0, FW_NORMAL, 0, 0, 0, 0, 0, 0, 0, 0, "Arial");
+    ddraw = dd;
+    if (argc > 1 && !strcmp(argv[1], "messages")) TerminateProcess(GetCurrentProcess(), messageTest());
     if (argc > 1 && !strcmp(argv[1], "cut")) TerminateProcess(GetCurrentProcess(), cutTest(hwnd));
     const char* words[] = {"Objectives have changed.", "Mini-map", "200", "4/5", "Tech Level 1", "New Centrif: 660/660", "Command Center",
                            "Shows the entire gameplay area on a smaller scale. To navigate, click a location, or drag the white box."};

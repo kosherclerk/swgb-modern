@@ -102,12 +102,12 @@ void Follow(const uint8_t* __restrict m, const uint8_t* __restrict keep, const u
 void Lose(const uint8_t* __restrict m, const uint8_t* __restrict keep, uint8_t* __restrict lost, int n) {
     for (int i = 0; i < n; i++) lost[i] |= (m[i] != 0) & (keep[i] ^ 1);
 }
-// The picture under copied letters (m: 2 = b has it, 1 = it was there before).
+// The picture under copied letters (m: 2 = b has it, else it was there before).
 void Under(const uint8_t* __restrict m, uint8_t* __restrict d, const uint8_t* __restrict b, const uint8_t* __restrict before, int n) {
     for (int i = 0; i < n; i++) d[i] = Pick(m[i] == 2, b[i], Pick(m[i], before[i], d[i]));
 }
 void Known(const uint8_t* __restrict m, uint8_t* __restrict bg, uint8_t* __restrict inherited, const uint8_t* __restrict known, int n) {
-    for (int i = 0; i < n; i++) { bg[i] = Pick(m[i] == 2, known[i], bg[i]); inherited[i] = m[i] == 2; }
+    for (int i = 0; i < n; i++) { bg[i] = Pick(m[i] >= 2, known[i], bg[i]); inherited[i] = m[i] >= 2; }
 }
 // A copied text's letters: 2, or 1 where the picture under them is transparent.
 void CopyMask(const uint8_t* __restrict l, const uint8_t* __restrict b, uint8_t* __restrict m, uint8_t keyed, uint8_t lo, uint8_t hi, int n) {
@@ -579,7 +579,8 @@ static void DropRepeated(Item& o, const TextOverlay::Draw& next) {
 
 // A text arrives in a surface (box it.x..., before/after = the box around the
 // draw or copy). mask: its letters, 2 where known holds the picture under them,
-// which the text brought along (a copy); else that is what was there before.
+// which the text brought along (a copy), or 3, which it had already (TakeOver); else
+// that is what was there before.
 static void Insert(Item&& it, const uint8_t* before, const uint8_t* after, const uint8_t* mask, const uint8_t* known, TextOverlay::Draw&& d) {
     const DDSurface* s = it.surf;
     const int x = it.x, y = it.y, w = it.w, h = it.h;
@@ -655,7 +656,7 @@ static void Insert(Item&& it, const uint8_t* before, const uint8_t* after, const
     it.expect.assign(after, after + n);
     it.seen = GetTickCount();
     // the same text again (most are drawn every frame): keep its image
-    for (size_t k = g_items.size(); k-- > 0;)
+    for (size_t k = g_items.size(); !it.look && k-- > 0;)
         if (g_items[k].surf == s && g_items[k].sig == it.sig) { it.look = g_items[k].look; break; }
     // only the letters and a little around them matter
     const RECT r = Letters(it);
@@ -693,7 +694,7 @@ void TextOverlay::Record(DDSurface* s, int x, int y, int w, int h, const uint8_t
 
 // ---------------------------------------------------------------- surface to surface
 namespace {
-struct Moving { Item it; std::shared_ptr<Look> look; uint32_t blend; int ink; std::vector<uint8_t> mask, before; int srcX = 0, srcY = 0; bool cut = false; };
+struct Moving { Item it; std::shared_ptr<Look> look; uint32_t blend; int ink; std::vector<uint8_t> mask, before; int srcX = 0, srcY = 0; bool cut = false; uint64_t sig = 0; std::shared_ptr<Look> known; };
 std::vector<Moving> g_moving;
 }
 
@@ -789,6 +790,86 @@ static bool PutBack(const Moving& m, const DDSurface* dst) {
     return false;
 }
 
+// A message on the battlefield is copied there again in every frame, as five texts: four
+// outlines and the text itself. The game redraws only the parts of the battlefield that
+// changed, so the last frame's five are often still there in part. To find out which parts
+// takes long, and Insert asked it for each new text about each old one: with eight messages
+// that was half of the game's time. But the new ones cover the old ones completely, so only
+// the picture under the old letters matters. So it is asked once, for all five as one text.
+// Where that is still there, the new letters get the picture under it (mask 3), and the old
+// records are not needed any more.
+static bool SamePlace(const Moving& m, const Item& o) {
+    const Item& it = m.it;
+    return o.surf == it.surf && o.sig == m.sig && o.x >= it.x && o.y >= it.y && o.x + o.w <= it.x + it.w && o.y + o.h <= it.y + it.h;
+}
+// The common part of two boxes: at(x, y, width) for each of its rows.
+template <class F> static void Common(const Item& a, const Item& b, F at) {
+    const int x0 = std::max(a.x, b.x), x1 = std::min(a.x + a.w, b.x + b.w);
+    if (x1 > x0) for (int y = std::max(a.y, b.y); y < std::min(a.y + a.h, b.y + b.h); y++) at(x0, y, x1 - x0);
+}
+static void TakeOver() {
+    bool unchanged = true;                   // then the records just stay (Insert)
+    for (Moving& m : g_moving) {
+        const auto o = std::find_if(g_items.rbegin(), g_items.rend(), [&](const Item& i) { return SamePlace(m, i); });
+        if (o == g_items.rend()) { unchanged = false; continue; }
+        m.known = o->look;                   // with its image
+        unchanged = unchanged && o->lost.empty();
+        for (int y = 0; y < o->h && unchanged; y++)
+            unchanged = !memcmp(&m.before[(size_t)(o->y - m.it.y + y) * m.it.w + (o->x - m.it.x)], &o->expect[(size_t)y * o->w], o->w);
+    }
+    if (unchanged) return;
+    static std::vector<Item> old;            // in drawing order
+    old.clear();
+    for (size_t k = 0; k < g_items.size();) {
+        if (std::none_of(g_moving.begin(), g_moving.end(), [&](const Moving& m) { return SamePlace(m, g_items[k]); })) { k++; continue; }
+        old.push_back(std::move(g_items[k]));
+        g_items.erase(g_items.begin() + k);
+    }
+    while (!old.empty()) {
+        static std::vector<Item> part;       // a text and its outlines
+        part.clear();
+        part.push_back(std::move(old.back())); old.pop_back();
+        Item all;
+        all.look = part[0].look;
+        RECT box = {part[0].x, part[0].y, part[0].x + part[0].w, part[0].y + part[0].h};
+        for (size_t k = old.size(); k-- > 0;) {
+            const RECT r = {old[k].x, old[k].y, old[k].x + old[k].w, old[k].y + old[k].h};
+            RECT both;
+            const auto &a = old[k].look->d.lines, &b = all.look->d.lines;
+            if (a.size() != b.size() || a.empty() || a[0].text != b[0].text || !IntersectRect(&both, &r, &box)) continue;
+            UnionRect(&box, &box, &r);
+            part.push_back(std::move(old[k])); old.erase(old.begin() + k);
+        }
+        all.x = box.left; all.y = box.top; all.w = box.right - box.left; all.h = box.bottom - box.top;
+        const size_t n = (size_t)all.w * all.h;
+        all.letter.assign(n, 0); all.lost.assign(n, 1); all.expect.assign(n, 0); all.bg.assign(n, 0);
+        static std::vector<uint8_t> cur, keep;
+        cur.assign(n, 0);
+        auto in = [](const Item& it, int x, int y) { return (size_t)(y - it.y) * it.w + (x - it.x); };
+        for (size_t k = part.size(); k-- > 0;) {   // the first drawn first
+            const Item& o = part[k];
+            if (o.look->d.ink) all.look = o.look;
+            Common(o, all, [&](int x, int y, int w) {
+                const size_t i = in(all, x, y), j = in(o, x, y);
+                for (int c = 0; c < w; c++) {
+                    const bool gone = !o.lost.empty() && o.lost[j + c];
+                    if (!gone && all.lost[i + c]) { all.lost[i + c] = 0; all.expect[i + c] = o.expect[j + c]; }
+                    if (o.letter[j + c]) { all.letter[i + c] = 1; all.expect[i + c] = o.expect[j + c]; all.bg[i + c] = o.bg[j + c]; }
+                }
+            });
+        }
+        for (const Moving& m : g_moving) Common(m.it, all, [&](int x, int y, int w) { memcpy(&cur[in(all, x, y)], &m.before[in(m.it, x, y)], w); });
+        const Still still = Kept(all, cur.data(), all.w, keep);
+        if (still <= Still::Unseen) continue;
+        if (still == Still::All) keep.assign(n, 1);
+        for (size_t i = 0; i < n; i++) keep[i] &= all.letter[i];
+        for (Moving& m : g_moving) Common(m.it, all, [&](int x, int y, int w) {
+            const size_t i = in(m.it, x, y), j = in(all, x, y);
+            for (int c = 0; c < w; c++) if (keep[j + c] && m.mask[i + c] == 1) { m.mask[i + c] = 3; m.it.bg[i + c] = all.bg[j + c]; }
+        });
+    }
+}
+
 void TextOverlay::TransferEnd(DDSurface* dst) {
     g_moving.erase(std::remove_if(g_moving.begin(), g_moving.end(), [&](const Moving& m) { return PutBack(m, dst); }), g_moving.end());
     // The copy brought all texts at once. They are recorded one after another,
@@ -802,6 +883,20 @@ void TextOverlay::TransferEnd(DDSurface* dst) {
         final[k].resize(it.letter.size());
         for (int y = 0; y < it.h; y++) memcpy(&final[k][(size_t)y * it.w], row(it, y), it.w);
     }
+    static std::vector<Draw> draws;
+    draws.clear();
+    for (Moving& m : g_moving) {
+        const Item& it = m.it;
+        Draw d = m.look->d;
+        const int dx = it.x - m.srcX, dy = it.y - m.srcY;
+        d.blend = m.blend; d.ink = m.ink;
+        for (Line& l : d.lines) { l.x += dx; l.y += dy; OffsetRect(&l.clip, dx, dy); }
+        if (!IsRectEmpty(&d.box)) OffsetRect(&d.box, dx, dy);
+        if (m.cut) ClipLines(d, {it.x, it.y, it.x + it.w, it.y + it.h});
+        m.sig = Signature(it, d);
+        draws.push_back(std::move(d));
+    }
+    TakeOver();
     for (const Moving& m : g_moving)
         for (int y = 0; y < m.it.h; y++) {
             const size_t i = (size_t)y * m.it.w;
@@ -810,12 +905,6 @@ void TextOverlay::TransferEnd(DDSurface* dst) {
     for (size_t k = 0; k < g_moving.size(); k++) {   // ...then the letters of each
         Moving& m = g_moving[k];
         Item& it = m.it;
-        Draw d = m.look->d;
-        const int dx = it.x - m.srcX, dy = it.y - m.srcY;
-        d.blend = m.blend; d.ink = m.ink;
-        for (Line& l : d.lines) { l.x += dx; l.y += dy; OffsetRect(&l.clip, dx, dy); }
-        if (!IsRectEmpty(&d.box)) OffsetRect(&d.box, dx, dy);
-        if (m.cut) ClipLines(d, {it.x, it.y, it.x + it.w, it.y + it.h});
         before.resize(it.letter.size());
         for (int y = 0; y < it.h; y++) memcpy(&before[(size_t)y * it.w], row(it, y), it.w);
         after = before;
@@ -824,8 +913,8 @@ void TextOverlay::TransferEnd(DDSurface* dst) {
         known.swap(it.bg);
         Item fresh;
         fresh.surf = dst; fresh.x = it.x; fresh.y = it.y; fresh.w = it.w; fresh.h = it.h;
-        fresh.lost = std::move(it.lost);
-        Insert(std::move(fresh), before.data(), after.data(), m.mask.data(), known.data(), std::move(d));
+        fresh.lost = std::move(it.lost); fresh.look = std::move(m.known);
+        Insert(std::move(fresh), before.data(), after.data(), m.mask.data(), known.data(), std::move(draws[k]));
     }
     g_moving.clear();
 }

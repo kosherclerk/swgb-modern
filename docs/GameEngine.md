@@ -109,6 +109,10 @@ The engine has several places where it waits longer than it needs to:
 
 **Text.** The game uses Windows' own functions (GDI) to draw all interface text into its 8-bit picture. The text has the resolution of the game and gets blocky when the picture is enlarged.
 
+**Messages on the battlefield.** Each line has a small image of its own (620x20 pixels in Expanding Fronts at 1920x1080). The game draws the text there and copies the image to the battlefield in every frame, with a transparent background. We have never seen more than eight lines at a time.
+
+**Computer players write a lot when they develop fast.** Every new tech level is announced, and they also send taunts. The cheat `forcebuild` applies to them as well. With seven computer players, all eight lines were filled right after it was typed.
+
 **Typing.** The fields for names and chat are normal Windows text boxes placed on top of the game window.
 
 **Keys.** The engine reads the state of all keys from Windows. Only two bits of each state have a defined meaning: "held down" and "switched on" (for keys like Caps Lock). The engine treats every value above 1 as "held down". If any other bit is set, the map scrolls although nobody is pressing a key.

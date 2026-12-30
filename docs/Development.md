@@ -33,6 +33,7 @@ py -3.15 tools/test/run.py all --version=steam     # the game tests as another v
 **`quick`** doesn't need the game. It runs the DLLs with a small test program whose correct output is known. It checks:
 
 - maps, fog, scrolling, panels and overlapping text
+- how long eight messages take while the picture behind them changes
 - damaged image data
 - the mod's faster number conversion, compared with the engine's own
 - the mod manager, on a fake game folder
