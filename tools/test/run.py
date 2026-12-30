@@ -33,7 +33,7 @@ mode = args[0]
 script = lambda name, *a: [bash, os.path.join(here, name), *map(str, a)]
 game = lambda name, *a: [sys.executable, os.path.join(here, name), *map(str, a)]
 offline = [('text layer, screens like the game', script('textlayer.sh', 500, 2, 4, 6, 8)), ('text layer, overlapping texts', script('textlayer.sh', 500, 1, 3, 5, 7)),
-           ('text layer, partly covered text', script('textlayer.sh', 'cut')), ('text layer, eight messages', script('textlayer.sh', 'messages')), ('text layer, nothing left of a hint', script('textlayer.sh', 'leftovers')),
+           ('text layer, partly covered text', script('textlayer.sh', 'cut')), ('text layer, eight messages', script('textlayer.sh', 'messages')), ('text layer, nothing left of a hint', script('textlayer.sh', 'leftovers')), ('memory for the recording of diagnostics', script('textlayer.sh', 'recording')),
            ('renderers left out after failures', script('guard.sh')),
            ('sprite reader with damaged data', script('slpfuzz.sh', 10)),
            ("the engine's number conversion", script('ftol.sh')), ("the engine's calculations in large battles", script('largebattle.sh')),
@@ -67,6 +67,7 @@ ingame = [('panels of all civilizations, Clone Campaigns', game('panels.py', 'ba
               ('the same camera for all', 'rule'), ('even scrolling', 'scroll'), ('8 players', 'eight'), ('4 players and 4 computers', 'four'), ('2 players and 6 computers', 'two'), ('a player who vanishes', 'vanished'), ('the host vanishes', 'host'), ('leaving and playing again', 'again'),
               ('saved and loaded', 'saved'), ('base game, Gungans', 'base', 'gungans'), ('short turns', 'fast', 'fastline'), ('short turns, everyone with the mod', 'fastall'), ('a bad line', 'line'), ('lost messages', 'lost'), ('the start on a bad line', 'begins'), ('two changes in a row', 'overlap'),
               ('a player who is away', 'away'), ('all options against none', 'settings'), ('without the mod', 'unmodded'), ('4 GB and Steam', 'versions'), ('differences are noticed', 'difference'), ('the unlucky number at the start', 'unlucky'), ('the unlucky number at the start, base game', 'unlucky_base'))),
+          ('nothing grows from battle to battle', game('leaks.py')),
           ('partial updates', game('partial.py', 'd3d11')), ('partial updates in the other renderers', game('partial.py', 'd3d12', 'vulkan', 'd3d10', 'opengl', 'software')),
           ('renderers and quitting', game('renderers.py'))]
 if WINE: ingame.append(('on the screen under Wine', game('onwine.py')))
@@ -78,17 +79,17 @@ eftests = [('Expanding Fronts: ' + n, game(*a)) for n, a in (
     ('only the visible part is drawn', ('zoomview.py', ef, 1)), ('hint while zoomed', ('hint.py', ef)),
     ('tooltip while zoomed', ('tooltip.py', ef)), ('technology tree', ('techtree.py', ef, 1)), ('HD text', ('hdtext.py', ef)),
     ('4 GB option', ('fourgb.py', ef)), ('names and chat while typing', ('inputline.py', ef)), ('Save Game with zoom', ('savezoom.py', ef, 1)), ('first attack', ('firstattack.py', ef)), ('network game', ('multiplayer.py', 'ef')), ('network game, the unlucky number at the start', ('multiplayer.py', 'unlucky_ef')),
-    ('focus and screens', ('screens.py', ef, 1)), ('the panels of all civilizations', ('panels.py', ef)), ('mouse lock', ('mouse.py', ef)), ('menus without freezes', ('menus.py', ef)), ('autosave', ('autosave.py', ef)), ('first start without a wait', ('start.py', ef)))]
+    ('focus and screens', ('screens.py', ef, 1)), ('the panels of all civilizations', ('panels.py', ef)), ('mouse lock', ('mouse.py', ef)), ('menus without freezes', ('menus.py', ef)), ('autosave', ('autosave.py', ef)), ('nothing grows from battle to battle', ('leaks.py', ef)), ('first start without a wait', ('start.py', ef)))]
 everything = offline + nogame + ingame + eftests
 
 # which tests a source file needs (the first that fits); a file not listed here needs all of them
 NEEDS = [(r'ddraw/inputline', 'inputline'), (r'src/launcher/Core/(Installer|CdMusic|GameStart)', 'versions fourgb'), (r'SaveBackups|ddraw/savebackup', 'savebackup autosave'), (r'src/launcher/Lang|tools/(check_lang|cstext)', ''), (r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/(launcher\.ps1|userdotnet|linux\.sh|wine|onwine|window/|mods/)', ''),
-         (r'ddraw/text(layer|overlay)', 'hdtext zoom zoomview savezoom dialog tooltip techtree'), (r'ddraw/effects', 'fog camera'),
+         (r'ddraw/text(layer|overlay)', 'leaks hdtext zoom zoomview savezoom dialog tooltip techtree'), (r'ddraw/effects', 'fog camera leaks'),
          (r'ddraw/zoom', 'zoom zoomkeys efzoom zoomstart zoomview hint savezoom dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'panels techtree tooltip savebackup savezoom'),
          (r'ddraw/patches', 'firstattack panels inputline camera rate fog zoom zoomview hint savezoom dialog tooltip techtree screens mouse autosave start menus multiplayer'), (r'ddraw/netlog', 'multiplayer autosave mouse'), (r'ddraw/(mapground|netturn|netlost)', 'multiplayer'), (r'test/(peer|netstate)\.py', 'multiplayer'),
          (r'ddraw/(presenter|backends/)|shaders', 'vkcheck autofilter partial renderers safestart inputline'), (r'ddraw/window', 'keys zoomkeys mouse screens behind window dialog inputline savezoom'),
          (r'ddraw/(audiofix|netfix)|src/dsound/', 'sanitize menus versions multiplayer'), (r'ddraw/video', 'window'),
-         (r'ddraw/(capture|diag|crash)', 'sanitize renderers'), (r'ddraw/dllmain', 'versions menus start autosave sanitize')]
+         (r'ddraw/(capture|diag|crash)', 'sanitize textlayer renderers'), (r'ddraw/dllmain', 'versions menus start autosave sanitize')]
 
 
 def changed():

@@ -35,6 +35,7 @@ py -3.15 tools/test/run.py all --version=steam     # the game tests as another v
 - maps, fog, scrolling, panels and overlapping text
 - how long eight messages take while the picture behind them changes
 - whether anything is left of a hint after the cursor has moved over it many times
+- how much memory the recording of *Diagnostics* takes at 3840x2160
 - that scrolling behind unchanged messages doesn't draw them again
 - damaged image data
 - the mod's faster number conversion, compared with the engine's own
@@ -59,6 +60,7 @@ py -3.15 tools/test/run.py all --version=steam     # the game tests as another v
 - smooth scrolling, zoom and smooth fog
 - HD text in the Databank, the technology tree, the score display and the Objectives window
 - pixel-by-pixel comparison of all six renderers, and their CPU usage in the menus
+- handles, windows and memory after several battles, which must not grow. [Files that the game itself leaves open](GameEngine.md#what-the-game-leaves-open) are only shown.
 - partial screen updates compared with full redraws
 - windowed mode, desktop resolution changes and quitting during the intro
 - the 4 GB option. The test blocks all free memory below 2 GB, so the game has to use the memory above it.
@@ -126,10 +128,10 @@ To see every packet, set `SWGBM_PACKETS` to an empty folder before you start a m
 ### Fuzzing
 
 ```bash
-tools/test/sanitize.sh [seconds] [seed]   # about 30 seconds, doesn't need the game
+tools/test/sanitize.sh [seconds] [seed]   # about 1 minute, doesn't need the game
 ```
 
-This builds both DLLs with AddressSanitizer and UndefinedBehaviorSanitizer. It then makes random DirectDraw, DirectSound and window calls, including invalid ones, in each of the six renderers. The memory around every surface is poisoned, so writing even one row too far is caught. Reuse a seed to repeat the same sequence of calls.
+This builds both DLLs with AddressSanitizer and UndefinedBehaviorSanitizer. It then makes random DirectDraw, DirectSound and window calls, including invalid ones, in each of the six renderers. *Diagnostics* is on, and it also saves captures. At the end, it checks that the DLLs have closed what they opened. The memory around every surface is poisoned, so writing even one row too far is caught. Reuse a seed to repeat the same sequence of calls.
 
 ### Other scripts
 

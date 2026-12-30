@@ -45,6 +45,7 @@ BlitFn g_blit = nullptr;
 const uint8_t kMarker = 48;                 // rare index; only used inside a coverage pass
 
 std::vector<uint8_t> g_cover;           // coverage scratch (marker = covered)
+constexpr size_t kBeside = 16;          // spare bytes before and after it
 std::vector<uint8_t*> g_scratchRows;    // row table pointing into it
 
 bool FogPattern() {
@@ -227,10 +228,13 @@ void FogBlitLong(uint32_t a1, uint32_t x, uint32_t y, uint32_t w, uint32_t h, ui
     // drawn with an all-marker pattern: marker = a pixel the sprite covers.
     // The real surface is never touched by this pass.
     int rw = x1 - x0 + 1, rh = y1 - y0 + 1;
-    if (g_cover.size() < (size_t)rw * rh + 4) g_cover.resize((size_t)rw * rh + 4);
-    memset(g_cover.data(), 0, (size_t)rw * rh);
+    // The blitter takes four bytes at once, so it also reads up to three beside a row and
+    // writes them back: room for that on both sides.
+    if (g_cover.size() < (size_t)rw * rh + 2 * kBeside) g_cover.resize((size_t)rw * rh + 2 * kBeside);
+    uint8_t* const cover = g_cover.data() + kBeside;
+    memset(cover, 0, (size_t)rw * rh);
     if ((int)g_scratchRows.size() <= y1) g_scratchRows.resize((size_t)y1 + 1);
-    for (int yy = 0; yy < rh; yy++) g_scratchRows[y0 + yy] = g_cover.data() + (size_t)yy * rw - x0;
+    for (int yy = 0; yy < rh; yy++) g_scratchRows[y0 + yy] = cover + (size_t)yy * rw - x0;
     uint32_t saved[8];
     memcpy(saved, g_regs, sizeof(saved));
     for (int i = 0; i < 4; i++) { g_regs[i] = 0; g_regs[4 + i] = kMarker * 0x01010101u; }
@@ -243,10 +247,10 @@ void FogBlitLong(uint32_t a1, uint32_t x, uint32_t y, uint32_t w, uint32_t h, ui
     memcpy(g_regs, saved, sizeof(saved));
     for (int yy = 0; yy < rh; yy++) {
         uint8_t* row = rows[y0 + yy] + x0;
-        const uint8_t* cv = &g_cover[(size_t)yy * rw];
+        const uint8_t* cv = cover + (size_t)yy * rw;
         int xx = 0;
         while (xx < rw) {
-            uint32_t four; memcpy(&four, cv + xx, 4);          // 4 coverage bytes at once (buffer has 4 spare)
+            uint32_t four; memcpy(&four, cv + xx, 4);          // 4 coverage bytes at once (kBeside)
             if (!four) { xx += 4; continue; }
             int e = std::min(rw, xx + 4);
             for (; xx < e; xx++) if (cv[xx] == kMarker) row[xx] = g_dark[row[xx]];

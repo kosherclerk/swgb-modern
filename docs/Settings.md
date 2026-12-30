@@ -159,3 +159,7 @@ Turn on **Diagnostics** on the launcher's Updates tab to help track down a probl
 | `frames\*.png` | Four still images per second |
 | `screenshot.png` | Screenshot |
 | `summary.txt` | Statistics, settings and the end of the log |
+
+The last seconds are always kept in memory while *Diagnostics* is on. They take up to about 260 MB. At high resolutions, the mod records fewer pictures per second to stay below this limit, so the video can be less smooth than `CaptureFps` says. Up to version 2.1.5, there was no limit. In a test at 3840x2160, the recording took 540 MB before a capture was even started.
+
+The mod saves one capture at a time. While it is being written, the key does nothing and nothing new is recorded. This takes a few seconds.

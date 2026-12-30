@@ -2,13 +2,16 @@
 // any size, copies partly or fully outside, stretched, mirrored, with colour
 // keys and onto themselves, GDI, palettes, resolution changes, window sizes,
 // settings saved meanwhile; sounds of any format, started, moved, freed.
-// It checks nothing itself: the sanitizer ends it at the first wrong access.
+// The sanitizer ends it at the first wrong access. It checks itself only that the DLLs give back
+// what they open: handles, and objects of the screen and of windows.
 // usage: apifuzz <seconds> <seed>   (DLLs and SWGBModern.ini beside it)
 #include <windows.h>
 #include <ddraw.h>
 #include <dsound.h>
+#include <psapi.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <algorithm>
 #include <vector>
 
 static unsigned state;
@@ -119,12 +122,32 @@ static void sound() {
     }
 }
 
+// What the program has open while no surface but the first two and no sound is there.
+struct Open { DWORD handles = 0, gdi = 0, user = 0, mb = 0; };
+static Open open_() {
+    for (auto b : snd) b->Release();
+    snd.clear();
+    Open o; GetProcessHandleCount(GetCurrentProcess(), &o.handles);
+    o.gdi = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS); o.user = GetGuiResources(GetCurrentProcess(), GR_USEROBJECTS);
+    PROCESS_MEMORY_COUNTERS_EX pm = {}; pm.cb = sizeof(pm); K32GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&pm, sizeof(pm));
+    o.mb = (DWORD)(pm.PrivateUsage >> 20);
+    return o;
+}
+// the smallest numbers of a part of the run
+static Open least(const std::vector<Open>& all, size_t from, size_t to) {
+    Open o = all[from];
+    for (size_t i = from; i < to; i++) o = {std::min(o.handles, all[i].handles), std::min(o.gdi, all[i].gdi), std::min(o.user, all[i].user), std::min(o.mb, all[i].mb)};
+    return o;
+}
+
 int main(int argc, char** argv) {
     const DWORD ms = (argc > 1 ? atoi(argv[1]) : 10) * 1000;
     state = argc > 2 ? atoi(argv[2]) : 1;
     for (int i = 0; i < (int)sizeof(base) - 1; i++) base[i] = rnd(7) ? (char)(33 + rnd(223)) : rnd(30) ? ' ' : '\n';
     auto newDraw = (HRESULT(WINAPI*)(GUID*, LPDIRECTDRAW*, IUnknown*))GetProcAddress(LoadLibraryA(".\\ddraw.dll"), "DirectDrawCreate");
     auto newSound = (HRESULT(WINAPI*)(LPCGUID, LPDIRECTSOUND*, LPUNKNOWN))GetProcAddress(LoadLibraryA(".\\dsound.dll"), "DirectSoundCreate");
+    auto capture = (LONG(WINAPI*)(BOOL))GetProcAddress(GetModuleHandleA("ddraw.dll"), "SwgbmCapture");
+    std::vector<Open> opens;
     if (!newDraw || !newSound) { printf("FAIL: a DLL is missing\n"); return 2; }
     WNDCLASSA wc = {}; wc.lpfnWndProc = DefWindowProcA; wc.lpszClassName = "apifuzz"; wc.hInstance = GetModuleHandleA(nullptr);
     RegisterClassA(&wc);
@@ -143,8 +166,14 @@ int main(int argc, char** argv) {
         const DWORD now = GetTickCount();
         if (now - resized > 150) { resized = now; SetWindowPos(hwnd, nullptr, 0, 0, 1 + rnd(1500), 1 + rnd(1000), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); }
         if (now - saved > 700) { saved = now; settings(); }
-        if (now - moded > 1200) { moded = now; mode(); }
+        if (now - moded > 1200) { moded = now; mode(); opens.push_back(open_()); if (capture && opens.size() < 30 && opens.size() % 3 == 0) capture(TRUE); }
     }
-    printf("ok seed %s: %d calls\n", argc > 2 ? argv[2] : "1", calls); fflush(stdout);
-    TerminateProcess(GetCurrentProcess(), 0);
+    bool grows = false;
+    if (const size_t n = opens.size(); n >= 8) {
+        const Open a = least(opens, n / 4, n / 2), b = least(opens, n - n / 4, n);
+        grows = b.handles > a.handles + 40 || b.gdi > a.gdi + 20 || b.user > a.user + 20;
+        printf("handles %lu -> %lu, GDI %lu -> %lu, windows %lu -> %lu, memory %lu -> %lu MB\n", a.handles, b.handles, a.gdi, b.gdi, a.user, b.user, a.mb, b.mb);
+    }
+    printf("%s seed %s: %d calls, %ld captures\n", grows ? "FAIL (more and more is open)" : "ok", argc > 2 ? argv[2] : "1", calls, capture ? capture(FALSE) : 0); fflush(stdout);
+    TerminateProcess(GetCurrentProcess(), grows);
 }

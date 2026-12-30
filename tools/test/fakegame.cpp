@@ -9,9 +9,10 @@
 //     exactly what the game drew there (text left as the game drew it);
 //     anything else is a ghost;
 //   - every text the layer shows must really be in the game's buffer.
-// usage: fakegame <steps> <seed> | fakegame cut|messages|leftovers [seed]   (ddraw.dll and SWGBModern.ini beside it)
+// usage: fakegame <steps> <seed> | fakegame cut|messages|leftovers|recording [seed]   (ddraw.dll and SWGBModern.ini beside it)
 #include <windows.h>
 #include <ddraw.h>
+#include <psapi.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -296,6 +297,41 @@ static int leftoverTest(ShownFn shown) {
     return most > 0;
 }
 
+// Diagnostics at 3840x2160 while the view scrolls: the pictures of the last seconds are kept in
+// memory. A third of each picture is noise, which can't be made smaller. Without a limit the
+// recording took more than 1 GB, and the game has 2 to 4 GB in all.
+static int recordingTest(LPDIRECTDRAW dd, LPDIRECTDRAWPALETTE pal, LONG(WINAPI* capture)(BOOL)) {
+    const int BW = 3840, BH = 2160;
+    prim->Release(); back->Release();
+    dd->SetDisplayMode(BW, BH, 8);
+    DDSURFACEDESC d = {}; d.dwSize = sizeof(d); d.dwFlags = DDSD_CAPS; d.ddsCaps.dwCaps = DDSCAPS_PRIMARYSURFACE;
+    dd->CreateSurface(&d, &prim, nullptr); prim->SetPalette(pal);
+    d.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT; d.dwWidth = BW; d.dwHeight = BH; d.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN;
+    dd->CreateSurface(&d, &back, nullptr);
+    std::vector<BYTE> map((size_t)BW * (BH / 3 + 64));
+    for (BYTE& b : map) b = (BYTE)rnd(256);
+    auto memory = [] { PROCESS_MEMORY_COUNTERS_EX pm = {}; pm.cb = sizeof(pm); K32GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&pm, sizeof(pm)); return (int)(pm.PrivateUsage >> 20); };
+    const int before = memory();
+    int most = 0;
+    const DWORD t0 = GetTickCount();
+    bool pressed = false;
+    LONG saved = 0;
+    // 8 s, then the capture: 5 s before and after the key, and the time to write it
+    for (int n = 0; GetTickCount() - t0 < 75000 && !saved; n++) {
+        { Pix p(back); const int from = rnd(64); for (int y = 0; y < BH / 3; y++) memcpy(&p.at(0, y), &map[(size_t)(y + from) * BW], BW); }
+        prim->Blt(nullptr, back, nullptr, DDBLT_WAIT, nullptr);
+        most = std::max(most, memory() - before);
+        if (!pressed && GetTickCount() - t0 > 8000) { pressed = true; if (capture) capture(TRUE); }
+        if (!capture && GetTickCount() - t0 > 13000) break;      // versions without this test's way to press the key
+        if (capture) saved = capture(FALSE);
+        Sleep(10);
+    }
+    const bool bad = most > 400 || (capture && !saved);
+    printf("%s recording at %dx%d: %d MB, %ld captures saved\n", bad ? "FAIL" : "ok", BW, BH, most, saved);
+    fflush(stdout);
+    return bad;
+}
+
 int main(int argc, char** argv) {
     int steps = argc > 1 ? atoi(argv[1]) : 2000;
     rngState = argc > 2 ? (unsigned)atoi(argv[2]) : 1;
@@ -324,6 +360,7 @@ int main(int argc, char** argv) {
     ddraw = dd;
     if (argc > 1 && !strcmp(argv[1], "messages")) TerminateProcess(GetCurrentProcess(), messageTest((void (WINAPI*)(LONG*, LONG*))GetProcAddress(dll, "SwgbmTextWork")));
     if (argc > 1 && !strcmp(argv[1], "leftovers")) TerminateProcess(GetCurrentProcess(), leftoverTest(shown));
+    if (argc > 1 && !strcmp(argv[1], "recording")) TerminateProcess(GetCurrentProcess(), recordingTest(dd, pal, (LONG(WINAPI*)(BOOL))GetProcAddress(dll, "SwgbmCapture")));
     if (argc > 1 && !strcmp(argv[1], "cut")) TerminateProcess(GetCurrentProcess(), cutTest(hwnd));
     const char* words[] = {"Objectives have changed.", "Mini-map", "200", "4/5", "Tech Level 1", "New Centrif: 660/660", "Command Center",
                            "Shows the entire gameplay area on a smaller scale. To navigate, click a location, or drag the white box."};

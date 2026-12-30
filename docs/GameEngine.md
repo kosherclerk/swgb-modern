@@ -30,6 +30,16 @@ The game's data is in the `Data` folder:
 
 Every resource in a `.drs` archive has a number. The game loads all of them through a single function that takes the type and the number. That makes it easy to replace a resource: a mod only has to change what this one function returns.
 
+### What the game leaves open
+
+We played the same campaign mission six times in one session and counted what was still open in the main menu. The number of windows and drawing objects stayed the same. Memory grew by about 1 MB per battle. The number of open handles grew by 12 to 16 per battle. None of those we could trace come from the mod:
+
+- 10 searches in the `Campaign` folder and 1 in `Data\Load`, in Clone Campaigns. The game starts a file search at `0x635005`, but it doesn't contain the function that ends one.
+- The mission's briefing file, such as `Campaign\Media\xc2s1_beg.mm`
+- One or two finished threads of `WIN32.dll`, which plays the CD music in GOG's versions. In Expanding Fronts, one or two events per battle are added. They most likely come from this file too, because it creates both, but we didn't trace them.
+
+Expanding Fronts also searches the `Campaign` and `SaveGame` folders this way. All of this is harmless, because Windows allows about 16 million handles per program. The mod leaves it as it is.
+
 ## Screens
 
 The menus always run at 800×600. When a battle starts, the game switches to the resolution chosen in its options. The original has three: 800×600, 1024×768 and 1280×1024.

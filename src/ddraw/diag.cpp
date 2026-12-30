@@ -59,6 +59,10 @@ DWORD WINAPI ProfilerMain(LPVOID) {
                 if (h) threads[te.th32ThreadID] = ProfThread{te.th32ThreadID, h};
             }
             CloseHandle(snap);
+            for (auto t = threads.begin(); t != threads.end();) {      // those that have ended
+                DWORD code = 0;
+                if (GetExitCodeThread(t->second.h, &code) && code != STILL_ACTIVE) { CloseHandle(t->second.h); t = threads.erase(t); } else ++t;
+            }
             for (auto& kv : threads) { ULONGLONG cpu = CpuOf(kv.second.h); kv.second.busy = cpu - kv.second.lastCpu > 10 * 10000; kv.second.lastCpu = cpu; }   // > 1% of a core
         }
         for (auto& kv : threads) {

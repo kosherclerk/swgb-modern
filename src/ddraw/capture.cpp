@@ -41,6 +41,13 @@ std::deque<Raw*> g_queue, g_free;           // presenter -> recorder, recycled b
 HANDLE g_qEvent = nullptr;
 std::deque<Rec> g_ring;                      // recorder thread only
 std::atomic<double> g_trigger{0};            // key press time (0 = none)
+std::atomic<bool> g_saving{false};           // the last capture is still being written
+std::atomic<LONG> g_saved{0};                // captures since the start (tools/test/fakegame.cpp)
+// While the view scrolls, a recorded picture takes 0.5 MB at 1920x1080 and several at
+// 3840x2160: 200 MB and more for a capture, in a process that has 2 to 4 GB. So large
+// pictures are recorded less often, and the oldest ones go when that isn't enough.
+const size_t kMostBytes = 256u << 20;
+std::atomic<double> g_rate{30};              // pictures recorded per second now
 Raw* g_shot = nullptr;                       // frame shown at the key press (owned by the save job)
 double g_lastQueued = 0;
 
@@ -72,6 +79,7 @@ DWORD WINAPI RecorderThread(LPVOID) {
     std::vector<uint8_t> prev, delta;
     int pw = 0, ph = 0;
     double lastKey = -1e9;
+    size_t bytes = 0;                        // of all pictures in g_ring
     for (;;) {
         WaitForSingleObject(g_qEvent, 100);
         for (;;) {
@@ -107,6 +115,7 @@ DWORD WINAPI RecorderThread(LPVOID) {
                 Locked hold(g_qLock);
                 g_free.push_back(r);
             }
+            bytes += rec.data.size();
             g_ring.push_back(std::move(rec));
         }
         double now = Now(), trig = g_trigger.load();
@@ -115,17 +124,32 @@ DWORD WINAPI RecorderThread(LPVOID) {
         // drop everything before the newest keyframe that is still older than keepFrom
         size_t cut = 0;
         for (size_t i = 0; i < g_ring.size() && g_ring[i].t <= keepFrom; i++) if (g_ring[i].key) cut = i;
-        g_ring.erase(g_ring.begin(), g_ring.begin() + cut);
+        auto drop = [&](size_t n) {
+            for (size_t i = 0; i < n; i++) bytes -= g_ring[i].data.size();
+            g_ring.erase(g_ring.begin(), g_ring.begin() + n);
+        };
+        drop(cut);
+        // as many pictures per second as fit, going by those of the last second
+        size_t recent = 0, count = 0;
+        for (auto r = g_ring.rbegin(); r != g_ring.rend() && r->t > now - 1.0; ++r) { recent += r->data.size(); count++; }
+        if (count) g_rate = std::clamp(kMostBytes * 0.8 / (g_pre + g_post + 2.1) * count / std::max<size_t>(recent, 1), 5.0, (double)g_fps);
+        while (bytes > kMostBytes) {         // up to the next picture that is whole
+            size_t next = 1;
+            while (next < g_ring.size() && !g_ring[next].key) next++;
+            if (next == g_ring.size()) break;
+            drop(next);
+        }
         if (trig > 0 && now >= trig + g_post) {
             auto* job = new Job;
             job->t0 = trig;
             {
                 Locked hold(g_qLock);
                 job->shot = g_shot; g_shot = nullptr;
+                g_saving = true;
                 g_trigger = 0;            // together: else OnFrame could leave a picture for the next capture
             }
             for (auto& r : g_ring) if (r.t <= trig + g_post) job->recs.push_back(std::move(r));
-            g_ring.clear();
+            g_ring.clear(); bytes = 0;
             lastKey = -1e9;   // the next frame starts a fresh keyframe chain
             {
                 Locked hold(g_statLock);
@@ -133,6 +157,7 @@ DWORD WINAPI RecorderThread(LPVOID) {
             }
             HANDLE th = CreateThread(nullptr, 0, SaveThread, job, CREATE_SUSPENDED, nullptr);
             if (th) { SetThreadPriority(th, THREAD_PRIORITY_LOWEST); ResumeThread(th); CloseHandle(th); }
+            else { LOG("capture: not saved, no thread for it (error %lu)", GetLastError()); delete job->shot; delete job; g_saving = false; }
         }
     }
 }
@@ -256,7 +281,7 @@ std::string ReadTail(const std::wstring& path, size_t maxBytes) {
     FILE* f = _wfsopen(path.c_str(), L"rb", _SH_DENYNO);
     if (!f) return std::string();
     fseek(f, 0, SEEK_END);
-    long sz = ftell(f);
+    long sz = std::max(0L, ftell(f));
     long from = std::max(0L, sz - (long)maxBytes);
     fseek(f, from, SEEK_SET);
     std::string s((size_t)(sz - from), '\0');
@@ -328,13 +353,15 @@ DWORD WINAPI SaveThread(LPVOID p) {
         s += "\r\n---- log (end)\r\n";
         s += ReadTail(LogDir() + L"\\SWGBModern.log", 48 * 1024);
         WriteFileBytes(dir + L"\\summary.txt", std::vector<uint8_t>(s.begin(), s.end()));
-        char d8[512];
-        WideCharToMultiByte(CP_UTF8, 0, dir.c_str(), -1, d8, sizeof(d8), nullptr, nullptr);
+        char d8[3 * MAX_PATH];           // a character of a path can take three bytes
+        if (!WideCharToMultiByte(CP_UTF8, 0, dir.c_str(), -1, d8, sizeof(d8), nullptr, nullptr)) strcpy(d8, "a folder with a long name");
         LOG("capture: saved %s (%d video frames, %d stills)", d8, frames, stills);
     }
     if (job->shot) delete job->shot;
     delete job;
     CoUninitialize();
+    g_saved++;
+    g_saving = false;
     return 0;
 }
 
@@ -366,6 +393,7 @@ void Capture::Init() {
     if (!g_key.vk) g_key.vk = VK_F12;
     g_pre = g_post = std::clamp(CfgInt("Debug", "CaptureSeconds", 3), 1, 10);
     g_fps = std::clamp(CfgInt("Debug", "CaptureFps", 30), 5, 60);
+    g_rate = g_fps;
     InitializeCriticalSection(&g_qLock);
     InitializeCriticalSection(&g_statLock);
     g_qEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
@@ -386,9 +414,10 @@ bool Capture::IsHotkeyMessage(UINT msg, WPARAM wp) {
 }
 
 void Capture::OnFrame(const Frame& f) {
+    if (g_saving) return;                    // its pictures still take their memory
     if (!g_on || f.width <= 0 || f.pixels.size() != (size_t)f.width * f.height) return;
     double now = Now();
-    if (now - g_lastQueued < 1.0 / g_fps - 0.002) return;
+    if (now - g_lastQueued < 1.0 / g_rate.load() - 0.002) return;
     g_lastQueued = now;
     Raw* r = nullptr;
     {
@@ -434,6 +463,16 @@ void Capture::OnGameFrame() {
     g_gameFrames++;
 }
 
+// One capture at a time: each holds its pictures in memory until they are written,
+// which takes several seconds on a busy processor.
+static bool Press(double now) {
+    if (g_trigger.load() != 0) return false;
+    if (g_saving) { LOG("capture: the last one is still being saved"); return false; }
+    g_trigger = now;
+    LOG("capture: key pressed, saving %g s before and after", g_pre);
+    return true;
+}
+
 void Capture::Tick(HWND hwnd, int presented, int newContent, double presentMs) {
     if (!g_on) return;
     double now = Now();
@@ -443,11 +482,7 @@ void Capture::Tick(HWND hwnd, int presented, int newContent, double presentMs) {
     bool k = hwnd && GetForegroundWindow() == hwnd && (GetAsyncKeyState(g_key.vk) & 0x8000) &&
              (!g_key.ctrl || (GetAsyncKeyState(VK_CONTROL) & 0x8000)) && (!g_key.shift || (GetAsyncKeyState(VK_SHIFT) & 0x8000)) &&
              (!g_key.alt || (GetAsyncKeyState(VK_MENU) & 0x8000));
-    if (k && !down && g_trigger.load() == 0) {
-        g_trigger = now;
-        LOG("capture: key pressed, saving %g s before and after", g_pre);
-        MessageBeep(MB_OK);
-    }
+    if (k && !down && Press(now)) MessageBeep(MB_OK);
     down = k;
     if (g_st.secStart == 0) { g_st.secStart = now; g_st.lastPresented = presented; g_st.lastNew = newContent; return; }
     double el = now - g_st.secStart;
@@ -481,3 +516,6 @@ void Capture::Tick(HWND hwnd, int presented, int newContent, double presentMs) {
 }
 
 } // namespace swgbm
+
+// For tools/test/fakegame.cpp: presses the capture key if asked; how many captures were saved.
+extern "C" LONG WINAPI SwgbmCapture(BOOL press) { if (press && swgbm::g_on) swgbm::Press(swgbm::Now()); return swgbm::g_saved; }

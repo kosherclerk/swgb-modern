@@ -10,3 +10,4 @@ EXPORTS
     DllGetClassObject = DllGetClassObject@12 PRIVATE
     SwgbmTextShown = SwgbmTextShown@8
     SwgbmTextWork = SwgbmTextWork@8
+    SwgbmCapture = SwgbmCapture@4
