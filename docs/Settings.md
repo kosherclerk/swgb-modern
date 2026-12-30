@@ -148,7 +148,7 @@ Logs, crash dumps and captures are all in `Game\SWGBModern\logs`. Click **Open l
 
 Turn on **Diagnostics** on the launcher's Updates tab to help track down a problem.
 
-**Log.** Once per second, the mod writes the game and display frame rates, the longest gap between frames, and CPU and memory usage to `SWGBModern.log`. It also adds a `stutter` line whenever the game stalls. With *Write a log file* alone, the log lists every time the game was busy for 100 ms or more, in menus too.
+**Log.** Once per second, the mod writes the game and display frame rates, the longest gap between frames, CPU and memory usage, and the number of texts drawn by *HD text* to `SWGBModern.log`. It also adds a `stutter` line whenever the game stalls. With *Write a log file* alone, the log lists every time the game was busy for 100 ms or more, in menus too.
 
 **Captures.** Press **Ctrl+Shift+F12** while playing to save the 3 seconds before and after the key press. Each capture is a folder in `captures` containing:
 

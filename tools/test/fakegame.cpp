@@ -9,7 +9,7 @@
 //     exactly what the game drew there (text left as the game drew it);
 //     anything else is a ghost;
 //   - every text the layer shows must really be in the game's buffer.
-// usage: fakegame <steps> <seed> | fakegame cut   (ddraw.dll and SWGBModern.ini beside it)
+// usage: fakegame <steps> <seed> | fakegame cut|messages|leftovers [seed]   (ddraw.dll and SWGBModern.ini beside it)
 #include <windows.h>
 #include <ddraw.h>
 #include <stdio.h>
@@ -255,6 +255,47 @@ static int messageTest(void (WINAPI* work)(LONG*, LONG*)) {
     return slow || again;
 }
 
+// The hint at the bottom of the battlefield ("Right-click to collect carbon...", with a black
+// outline) and the panel below, which is black and nearly black lines. The cursor goes over
+// both: what is under it is saved in a surface of its own and put back. A single black pixel
+// of the hint was found again on every black line the cursor came to. In a real battle there
+// were 2800 such texts after 45 minutes, and the game ran at 20 pictures per second.
+static int leftoverTest(ShownFn shown) {
+    const int CW = 30, CH = 25, P = 400;          // the cursor; the panel's first row
+    LPDIRECTDRAWSURFACE under; DDSURFACEDESC d = {}; d.dwSize = sizeof(d); d.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+    d.dwWidth = CW; d.dwHeight = CH; d.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN; ddraw->CreateSurface(&d, &under, nullptr);
+    const BYTE stone[] = {0, 0, 255, 255, 0x8D, 0x8B, 0x7E, 0x1C};      // the panel's edge has white and black pixels
+    { Pix b(back); for (int y = P; y < H; y++) for (int x = 0; x < W; x++) b.at(x, y) = y < P + 24 ? stone[rnd(8)] : y % 4 < 2 ? 1 : 0; }
+    const char* hint = "Right-click to collect carbon. Build a Carbon Processing Center nearby to collect carbon faster.";
+    static RECT rs[8192];
+    int most = 0;
+    for (int turn = 0; turn < 120; turn++) {
+        const int x0 = rnd(520), slow = 3 + rnd(12);
+        for (int n = 0; n < 40; n++) {
+            const bool on = n < 6 + turn % 12;                 // the hint goes away while the cursor is on it
+            { Pix b(back); for (int y = 340; y < P; y++) for (int x = 0; x < W; x++) b.at(x, y) = (BYTE)(rnd(5) ? 20 + rnd(60) : 0); }
+            if (on) {
+                HDC dc; back->GetDC(&dc); HGDIOBJ of = SelectObject(dc, fonts[1]); SetBkMode(dc, TRANSPARENT);
+                const int at[5][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {0, 0}};
+                for (int k = 0; k < 5; k++) { SetTextColor(dc, INDEX(k == 4 ? 255 : 0)); TextOutA(dc, 5 + at[k][0], P - 17 + at[k][1], hint, (int)strlen(hint)); }
+                SelectObject(dc, of); back->ReleaseDC(dc);
+            }
+            const bool far_ = n >= 24;
+            const int cx = far_ ? rnd(W - CW) : std::max(0, std::min(W - CW, x0 + rnd(9) - 4)), cy = far_ ? P + rnd(H - P - CH) : std::min(H - CH, P - 50 + n * slow / 2);
+            RECT cur = {cx, cy, cx + CW, cy + CH}, all = {0, 0, CW, CH}, screen = {0, 0, W, H};
+            under->Blt(&all, back, &cur, DDBLT_WAIT, nullptr);
+            { Pix b(back); for (int y = 0; y < CH; y++) for (int x = 0; x < CW - y; x++) b.at(cx + x, cy + y) = 200; }
+            prim->Blt(&screen, back, &screen, DDBLT_WAIT, nullptr);
+            back->Blt(&cur, under, &all, DDBLT_WAIT, nullptr);
+            if (n > 35) most = std::max(most, shown(rs, 8192));
+        }
+    }
+    // the panel and the last cursor have no text
+    printf("%s leftovers of a hint: %d texts shown while there is none\n", most ? "FAIL" : "ok", most);
+    fflush(stdout);
+    return most > 0;
+}
+
 int main(int argc, char** argv) {
     int steps = argc > 1 ? atoi(argv[1]) : 2000;
     rngState = argc > 2 ? (unsigned)atoi(argv[2]) : 1;
@@ -282,6 +323,7 @@ int main(int argc, char** argv) {
     fonts[2] = CreateFontA(-19, 0, 0, 0, FW_NORMAL, 0, 0, 0, 0, 0, 0, 0, 0, "Arial");
     ddraw = dd;
     if (argc > 1 && !strcmp(argv[1], "messages")) TerminateProcess(GetCurrentProcess(), messageTest((void (WINAPI*)(LONG*, LONG*))GetProcAddress(dll, "SwgbmTextWork")));
+    if (argc > 1 && !strcmp(argv[1], "leftovers")) TerminateProcess(GetCurrentProcess(), leftoverTest(shown));
     if (argc > 1 && !strcmp(argv[1], "cut")) TerminateProcess(GetCurrentProcess(), cutTest(hwnd));
     const char* words[] = {"Objectives have changed.", "Mini-map", "200", "4/5", "Tech Level 1", "New Centrif: 660/660", "Command Center",
                            "Shows the entire gameplay area on a smaller scale. To navigate, click a location, or drag the white box."};

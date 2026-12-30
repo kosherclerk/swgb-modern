@@ -33,7 +33,7 @@ mode = args[0]
 script = lambda name, *a: [bash, os.path.join(here, name), *map(str, a)]
 game = lambda name, *a: [sys.executable, os.path.join(here, name), *map(str, a)]
 offline = [('text layer, screens like the game', script('textlayer.sh', 500, 2, 4, 6, 8)), ('text layer, overlapping texts', script('textlayer.sh', 500, 1, 3, 5, 7)),
-           ('text layer, partly covered text', script('textlayer.sh', 'cut')), ('text layer, eight messages', script('textlayer.sh', 'messages')),
+           ('text layer, partly covered text', script('textlayer.sh', 'cut')), ('text layer, eight messages', script('textlayer.sh', 'messages')), ('text layer, nothing left of a hint', script('textlayer.sh', 'leftovers')),
            ('renderers left out after failures', script('guard.sh')),
            ('sprite reader with damaged data', script('slpfuzz.sh', 10)),
            ("the engine's number conversion", script('ftol.sh')),

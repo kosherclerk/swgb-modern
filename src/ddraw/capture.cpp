@@ -6,6 +6,7 @@
 #define _WIN32_WINNT 0x0602
 #include "capture.h"
 #include "ddraw_impl.h"
+#include "textoverlay.h"
 #include <compressapi.h>
 #include <wincodec.h>
 #include <psapi.h>
@@ -460,10 +461,10 @@ void Capture::Tick(HWND hwnd, int presented, int newContent, double presentMs) {
     int gameFps = (int)(g_gameFrames.exchange(0) / el + 0.5);
     g_lastRate = gameFps;
     char line[256];
-    snprintf(line, sizeof(line), "diag: game %d fps (longest gap %.0f ms), shown %.0f fps (%.0f new), presenter %.2f ms, cpu %.1f%% (game thread %.1f%%), memory %u MB",
+    snprintf(line, sizeof(line), "diag: game %d fps (longest gap %.0f ms), shown %.0f fps (%.0f new), presenter %.2f ms, cpu %.1f%% (game thread %.1f%%), memory %u MB, texts %d",
              gameFps, g_gapMaxUs.exchange(0) / 1000.0, (presented - g_st.lastPresented) / el, (newContent - g_st.lastNew) / el,
              g_st.presentCount ? g_st.presentMs / g_st.presentCount : 0.0, g_st.lastProcCpu ? (proc - g_st.lastProcCpu) / (el * 1e5) : 0.0,
-             g_st.lastGameCpu ? (game - g_st.lastGameCpu) / (el * 1e5) : 0.0, (unsigned)(pm.PrivateUsage >> 20));
+             g_st.lastGameCpu ? (game - g_st.lastGameCpu) / (el * 1e5) : 0.0, (unsigned)(pm.PrivateUsage >> 20), TextOverlay::Shown(nullptr, 0));
     LOG("%s", line);
     SYSTEMTIME lt;
     GetLocalTime(&lt);

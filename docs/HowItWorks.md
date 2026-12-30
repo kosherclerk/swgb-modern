@@ -116,6 +116,12 @@ Up to version 2.1.5, it did this separately for every pair of old and new texts.
 
 The text picture is now divided into strips of 32 rows. The mod calculates a number for each strip from the texts in it, and draws only the strips whose number has changed. It also keeps the finished images of the last 128 texts, because scrolling moves the old texts away and the same ones are drawn again.
 
+**Leftover pieces of texts.** The game saves the picture under the cursor in a small image and puts it back later. If only the edge of a text is under the cursor, the mod gets a small piece of that text, sometimes with a single black pixel of its outline.
+
+Up to version 2.1.5, the mod could mistake other black pixels for such a piece. This happened most often on the bottom panel, because the panel is mostly black. The mod then found the piece again wherever the cursor went, and its list of texts kept growing. In one Expanding Fronts battle, the list had about 4,700 entries after 45 minutes, and 2,800 of them counted as visible, although there was almost no text on the screen. The mod compares each visible text with all the others, so this took more and more time. The frame rate dropped from 60 to about 20, although the processor and the graphics card still had time left. Restarting the game helped, because the list was empty again.
+
+A piece of a text now needs at least 12 pixels of its letters to count. Smaller pieces are dropped. Short texts that are complete, such as a single period, aren't affected.
+
 The same layer keeps text at its normal size when you zoom.
 
 ## Smooth fog

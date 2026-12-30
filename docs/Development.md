@@ -34,6 +34,7 @@ py -3.15 tools/test/run.py all --version=steam     # the game tests as another v
 
 - maps, fog, scrolling, panels and overlapping text
 - how long eight messages take while the picture behind them changes
+- whether anything is left of a hint after the cursor has moved over it many times
 - that scrolling behind unchanged messages doesn't draw them again
 - damaged image data
 - the mod's faster number conversion, compared with the engine's own

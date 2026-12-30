@@ -39,6 +39,7 @@ struct Item {
     std::vector<uint8_t> over;             // 1 = a later text's pixel, in another colour (empty: none)
     std::vector<uint8_t> expect, bg;       // buffer content after the draw; picture under the letters
     int letters = 0;
+    bool piece = false;                    // cut from a text, where only a part of it was copied
     bool moved = false;                    // carried along when the picture under it was scrolled
     // result of the last screen copy
     bool shown = false;
@@ -201,8 +202,15 @@ void Bridge(const Item& it, const std::vector<uint8_t>& equal, std::vector<uint8
 // the letters, and up to 3 px into the picture around them (where the redrawn
 // letters may reach).
 enum class Still { None, Unseen, Part, All };   // Unseen: unchanged, but an outline on its own colour with no text over it (yet)
-Still Kept(const Item& it, const uint8_t* cur, int cp, std::vector<uint8_t>& keep) {
+// What is left of a text counts only while it has some letter pixels. A single black one
+// matches every black line of the panel. The game copies what is under the cursor to and fro,
+// so such a rest was found again wherever the cursor went: 2800 of them after 45 minutes,
+// and 20 pictures per second. (whole: the caller knows that nothing is missing.)
+constexpr int kFewest = 12;
+Still Kept(const Item& it, const uint8_t* cur, int cp, std::vector<uint8_t>& keep, bool whole = false) {
     const int w = it.w, h = it.h;
+    const bool rest = !whole && (it.piece || !it.lost.empty());
+    if (rest && it.letters < kFewest) return Still::None;
     bool all = true;
     for (int y = 0; y < h && all; y++) all = !memcmp(cur + (size_t)y * cp, &it.expect[(size_t)y * w], w);
     auto visible = [&](size_t i) { return it.letter[i] && it.bg[i] != it.expect[i]; };
@@ -306,10 +314,10 @@ Still Kept(const Item& it, const uint8_t* cur, int cp, std::vector<uint8_t>& kee
                 reach[k] = (uint8_t)to; todo.push_back((int)k);
             }
     }
-    if (!it.look->d.ink) {   // a few black pixels are found by chance
+    if (rest || !it.look->d.ink) {   // a few pixels are found by chance, most of all black ones
         int n = 0;
         for (size_t i = 0; i < reach.size(); i++) n += reach[i] && it.letter[i];
-        if (n < 12) return Still::None;
+        if (n < kFewest) return Still::None;
     }
     keep.resize(reach.size());
     for (size_t i = 0; i < reach.size(); i++) keep[i] = reach[i] != 0;
@@ -751,7 +759,7 @@ bool TextOverlay::TransferBegin(const DDSurface* src, DDSurface* dst, const RECT
         if (still <= Still::Unseen || (fade && still != Still::All)) continue;
         Moving m = {{}, o.look, o.look->d.blend, o.look->d.ink, {}, {}};
         m.it.x = o.x; m.it.y = o.y; m.it.w = o.w; m.it.h = o.h;
-        m.it.letter = o.letter; m.it.letters = o.letters; m.it.lost = o.lost; m.it.bg = o.bg;   // all that TransferEnd needs
+        m.it.letter = o.letter; m.it.letters = o.letters; m.it.lost = o.lost; m.it.bg = o.bg; m.it.piece = o.piece;   // all that TransferEnd needs
         if (still == Still::Part) Reduce(m.it, keep);
         const uint8_t* cur = src->bits_ + (size_t)o.y * src->pitch_ + o.x;
         if (fade) {
@@ -783,6 +791,7 @@ bool TextOverlay::TransferBegin(const DDSurface* src, DDSurface* dst, const RECT
         Crop(m.it, std::max<int>(0, s.left - o.x), std::max<int>(0, s.top - o.y), std::min<int>(o.w, s.right - o.x), std::min<int>(o.h, s.bottom - o.y));
         Item& it = m.it;
         if (m.cut && !(it.letters = Count(it.letter.data(), it.letter.size()))) continue;
+        it.piece = it.piece || m.cut;
         // lines are relative to the look's box; the text may have moved since (Shift)
         m.srcX = it.x - (o.x - o.look->x); m.srcY = it.y - (o.y - o.look->y);
         it.surf = dst; it.x += dx; it.y += dy;
@@ -894,7 +903,7 @@ static void TakeOver() {
             });
         }
         for (const Moving& m : g_moving) Common(m.it, all, [&](int x, int y, int w) { memcpy(&cur[in(all, x, y)], &m.before[in(m.it, x, y)], w); });
-        const Still still = Kept(all, cur.data(), all.w, keep);
+        const Still still = Kept(all, cur.data(), all.w, keep, true);
         if (still <= Still::Unseen) continue;
         if (still == Still::All) keep.assign(n, 1);
         for (size_t i = 0; i < n; i++) keep[i] &= all.letter[i];
@@ -948,7 +957,7 @@ void TextOverlay::TransferEnd(DDSurface* dst) {
         known.swap(it.bg);
         Item fresh;
         fresh.surf = dst; fresh.x = it.x; fresh.y = it.y; fresh.w = it.w; fresh.h = it.h;
-        fresh.lost = std::move(it.lost); fresh.look = std::move(m.known);
+        fresh.lost = std::move(it.lost); fresh.piece = it.piece; fresh.look = std::move(m.known);
         Insert(std::move(fresh), before.data(), after.data(), m.mask.data(), known.data(), std::move(draws[k]));
     }
     g_moving.clear();
@@ -1084,6 +1093,7 @@ const uint8_t* TextOverlay::Patch(int dy, const uint8_t* row, int dx0, int w) {
 
 int TextOverlay::Shown(RECT* out, int max) {
     Guard g;
+    if (!out) return (int)g_visible.size();
     int n = 0;
     for (const Visible& v : g_visible) if (n < max) out[n++] = {v.fx, v.fy, v.fx + v.look->w, v.fy + v.look->h};
     return n;
