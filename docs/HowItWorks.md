@@ -112,6 +112,10 @@ The game draws its text at its own low resolution. The mod replaces it with the 
 
 Up to version 2.1.5, it did this separately for every pair of old and new texts. With eight messages on the screen, that took almost half of the game's time, and the frame rate dropped from 60 to about 44. The scores and the clock on the battlefield are drawn in the same way, so they cost time for as long as they were shown. The mod now checks the five texts of a line together, once per frame. This takes about a fifth of the time.
 
+**Texts while scrolling.** The sharp texts are a separate picture on top of the game's picture. Up to version 2.1.5, the mod drew this whole picture again whenever the list of texts changed, and even a different order counted as a change. While you scroll, the game draws its messages in every frame, but the texts in the bottom panel less often, so the order kept changing. At 3840x2160, drawing the texts and sending them to the graphics card took about 8.5 ms per frame. The frame was then too late for the screen, and the game had to wait for the next one. With scores and messages on the screen, scrolling dropped to about 40 fps, although the processor was only half busy.
+
+The text picture is now divided into strips of 32 rows. The mod calculates a number for each strip from the texts in it, and draws only the strips whose number has changed. It also keeps the finished images of the last 128 texts, because scrolling moves the old texts away and the same ones are drawn again.
+
 The same layer keeps text at its normal size when you zoom.
 
 ## Smooth fog

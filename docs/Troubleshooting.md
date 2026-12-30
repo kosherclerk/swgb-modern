@@ -32,6 +32,7 @@ Windows protects `Program Files`. Run the launcher once as administrator, or mov
 | Text looks wrong or leaves traces behind | Turn off *HD text* to see if that's the cause, then please report it (see below). |
 | The game has a pink or empty area next to the bottom panel | You have version 2.1.0 or older and a game resolution with fewer than 1024 lines, such as 1366x768. Update the mod, or choose a larger resolution. |
 | Movement isn't smooth | Set the game frame rate to 60 on the Fixes tab and turn on VSync on the Display tab. |
+| Low frame rate in a long Expanding Fronts battle | Up to version 2.1.5, scores (F4), the clock (F11) and messages made the game slow, most of all while scrolling. Use a newer version, or hide the scores and the clock. In very large battles, [the game itself needs the time](GameEngine.md#large-battles): a lower game speed helps. |
 
 ## Sound
 

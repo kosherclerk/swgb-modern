@@ -200,7 +200,7 @@ static int cutTest(HWND hwnd) {
 // frame, as Expanding Fronts does it. How long the copies take when everything under them
 // was redrawn, and when only a part was: that took 13 times as long up to 2.1.5, and a
 // battle with many messages ran at 40 pictures per second.
-static int messageTest() {
+static int messageTest(void (WINAPI* work)(LONG*, LONG*)) {
     const char* lines[] = {"Morn advanced to Tech Level 4.", "Boss Whorl: Run you cowards!", "Barriss Offee advanced to Tech Level 4.", "Essara Till: Your situation is hopeless!"};
     LPDIRECTDRAWSURFACE s[8];
     DDSURFACEDESC d = {}; d.dwSize = sizeof(d); d.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT; d.dwWidth = 400; d.dwHeight = 20; d.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN;
@@ -230,8 +230,29 @@ static int messageTest() {
         }
     const bool slow = ms[1] > ms[0] * 8 && ms[1] > 1;
     printf("%s eight messages: %.2f ms per picture, %.2f ms when a part of the picture under them changed\n", slow ? "FAIL" : "ok", ms[0], ms[1]);
+    // The view scrolls: the picture moves with the texts on it, the new edge is drawn, and the texts
+    // are drawn at their old places again. Nothing about them changed, so nothing is to be done.
+    // The version before drew all bands and made all images again in every frame.
+    LONG was[2] = {}, now[2] = {};
+    if (work) for (int n = 0; n < 60; n++) {
+        if (n == 10) { Sleep(300); work(&was[0], &was[1]); }
+        RECT from = {4, 0, W, 400}, to = {0, 0, W - 4, 400}; back->Blt(&to, back, &from, DDBLT_WAIT, nullptr);
+        { Pix p(back); for (int y = 0; y < 400; y++) for (int x = W - 4; x < W; x++) p.at(x, y) = (BYTE)(10 + rnd(180));
+          for (int y = 0; y < 170; y++) for (int x = 0; x < 410; x++) p.at(x, y) = (BYTE)(10 + rnd(180)); }
+        // the last one is like a text of the panel: drawn again only now and then, so the order of the texts changes
+        for (int i = 0; i < 8; i++) {
+            if (i == 7 && n % 2) continue;
+            const int y = i == 7 ? 420 : 5 + i * 20;
+            RECT f2 = {0, 0, 400, 20}, t2 = {5, y, 405, y + 20}; back->Blt(&t2, s[i], &f2, DDBLT_KEYSRC | DDBLT_WAIT, nullptr);
+        }
+        prim->Blt(nullptr, back, nullptr, DDBLT_WAIT, nullptr); Sleep(20);
+    }
+    if (work) { Sleep(300); work(&now[0], &now[1]); }
+    const LONG bands = now[0] - was[0], images = now[1] - was[1];
+    const bool again = !work || bands > 20 || images > 5;
+    printf("%s scrolling under eight messages: %ld bands and %ld images drawn again in 50 pictures\n", again ? "FAIL" : "ok", bands, images);
     fflush(stdout);
-    return slow;
+    return slow || again;
 }
 
 int main(int argc, char** argv) {
@@ -260,7 +281,7 @@ int main(int argc, char** argv) {
     fonts[1] = CreateFontA(-12, 0, 0, 0, FW_BOLD, 0, 0, 0, 0, 0, 0, 0, 0, "Arial");
     fonts[2] = CreateFontA(-19, 0, 0, 0, FW_NORMAL, 0, 0, 0, 0, 0, 0, 0, 0, "Arial");
     ddraw = dd;
-    if (argc > 1 && !strcmp(argv[1], "messages")) TerminateProcess(GetCurrentProcess(), messageTest());
+    if (argc > 1 && !strcmp(argv[1], "messages")) TerminateProcess(GetCurrentProcess(), messageTest((void (WINAPI*)(LONG*, LONG*))GetProcAddress(dll, "SwgbmTextWork")));
     if (argc > 1 && !strcmp(argv[1], "cut")) TerminateProcess(GetCurrentProcess(), cutTest(hwnd));
     const char* words[] = {"Objectives have changed.", "Mini-map", "200", "4/5", "Tech Level 1", "New Centrif: 660/660", "Command Center",
                            "Shows the entire gameplay area on a smaller scale. To navigate, click a location, or drag the white box."};

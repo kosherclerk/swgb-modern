@@ -89,6 +89,14 @@ In single player, units move by the time that has passed, not by a fixed distanc
 
 The speed setting is a factor on real time: Slow is 1.0, Normal is 1.5 and Fast is 2.0. At Normal, the clock in the game runs 1.5 times as fast as a real clock.
 
+In single player, Expanding Fronts goes further. In our test, pressing plus on the number pad twice changed the speed from Normal to 3.0, and pressing it twice more changed it to 5.0. The clock on the battlefield (F11) shows the current speed. The speed is stored in the saved game and is used again when you load it.
+
+### Large battles
+
+A battle gets slower because the game has more to calculate, not because it has been running for a long time. We let eight computer players at Hardest fight each other in Expanding Fronts for 55 minutes on the game's clock, at speed 3.0. The game needed 20% of a processor core at the start and about 90% at the end. Memory use grew from 420 to 490 MB.
+
+A new start doesn't help by itself: the same battle, loaded from its autosave into a fresh game, needed the same time. In another large battle at Normal speed, the game itself needed about 70% of a core, and the mod's extras (HD text, smooth fog and zoom) about 7% more. The engine calculates everything on one processor core, so more cores don't help. A higher game speed makes it worse, because more has to be calculated per second.
+
 ### Scrolling
 
 The engine turns the time since the last step into a distance and rounds it down to half a tile. That is a jump of 48 pixels about every 50 ms, at any frame rate. On slopes, the whole picture also jumps up or down by 24 pixels, because the engine takes the camera's height from the tile in the middle of the screen.
@@ -112,6 +120,8 @@ The engine has several places where it waits longer than it needs to:
 **Messages on the battlefield.** Each line has a small image of its own (620x20 pixels in Expanding Fronts at 1920x1080). The game draws the text there and copies the image to the battlefield in every frame, with a transparent background. We have never seen more than eight lines at a time.
 
 **Computer players write a lot when they develop fast.** Every new tech level is announced, and they also send taunts. The cheat `forcebuild` applies to them as well. With seven computer players, all eight lines were filled right after it was typed.
+
+**The order of drawing changes.** Messages, scores and the clock are drawn again in every frame while the view scrolls. The texts of the bottom panel are only drawn when the panel is. Code that remembers texts in the order they were drawn sees a new order in many frames, although nothing on the screen has changed.
 
 **Typing.** The fields for names and chat are normal Windows text boxes placed on top of the game window.
 
@@ -251,3 +261,11 @@ The game calculates many other random choices in the same way. We haven't checke
 ### Expanding Fronts
 
 Expanding Fronts has a bug of its own that can cause out-of-sync games. See [Why network games lost sync](ExpandingFronts.md#why-network-games-lost-sync).
+
+### Watching computer players
+
+In the settings of a single-player battle, your own place can also be given to a computer player: click the arrow next to your name and choose "Computer". You then watch the battle from that player's side. This is how we test long battles.
+
+"Allow Spectators" in the additional options is something else. According to the texts in EF's `efpatch.dll`, it starts a separate program that sends the match to a server on the internet, so that other people can watch. We haven't used it.
+
+EF also records every battle to `SaveGame/autoreplay.mg2`, even when "Record Game" is turned off. After 55 minutes with eight computer players, the file was 10 MB.

@@ -9,3 +9,4 @@ EXPORTS
     DllCanUnloadNow = DllCanUnloadNow@0 PRIVATE
     DllGetClassObject = DllGetClassObject@12 PRIVATE
     SwgbmTextShown = SwgbmTextShown@8
+    SwgbmTextWork = SwgbmTextWork@8

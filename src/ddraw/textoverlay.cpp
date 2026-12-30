@@ -9,6 +9,7 @@
 #include "textoverlay.h"
 #include "ddraw_impl.h"
 #include "zoom.h"
+#include <array>
 #include <algorithm>
 #include <memory>
 #include <stddef.h>
@@ -25,6 +26,7 @@ struct Look {
     float sKx = 0, sKy = 0;                // image cache: the text at this scale
     int sw = 0, sh = 0, sPad = 0;
     std::vector<uint8_t> sprite;           // coverage, sw*sh
+    RECT ink = {};                         // the part of it with letters
 };
 
 struct Item {
@@ -50,6 +52,7 @@ struct Visible {                           // published with the frame
     std::shared_ptr<Look> look;
     std::shared_ptr<std::vector<uint8_t>> gone, letter;   // letter: only without HD text
     int fx, fy;                            // frame position of the box
+    uint64_t sig, goneHash;                // as in Item
 };
 
 bool g_hd = false;
@@ -61,6 +64,7 @@ uint64_t g_visibleHash = 0;
 // presenter's copy, taken together with the frame (Latch)
 std::vector<Visible> g_latched;
 unsigned g_latchedSerial = 0, g_builtSerial = 0;
+volatile LONG g_bandsDrawn = 0, g_imagesMade = 0;   // for the test
 
 struct RowRef { int item, next; };
 std::vector<int> g_rowHead;                // display row -> first RowRef (-1 none)
@@ -416,11 +420,13 @@ HFONT MakeFont(const LOGFONTW& base, float ky, float kx, int widthOverride) {
 // reads like text drawn at that size; a line that would come out wider than the
 // original scaled up is narrowed to fit (layout and centring stay the same).
 void RenderSprite(Look& it, float kx, float ky) {
+    InterlockedIncrement(&g_imagesMade);
     it.sKx = kx; it.sKy = ky;
     it.sPad = (int)ceilf(3 * ky);
     it.sw = (int)ceilf(it.w * kx) + 2 * it.sPad;
     it.sh = (int)ceilf(it.h * ky) + 2 * it.sPad;
     it.sprite.assign((size_t)it.sw * it.sh, 0);
+    it.ink = {};
     if (!g_canvas.Ensure(it.sw, it.sh)) return;
     HDC dc = g_canvas.dc;
     for (int y = 0; y < it.sh; y++) memset(g_canvas.bits + (size_t)y * g_canvas.w, 0, (size_t)it.sw * 4);
@@ -487,7 +493,10 @@ void RenderSprite(Look& it, float kx, float ky) {
     for (int y = 0; y < it.sh; y++) {
         const uint32_t* r = g_canvas.bits + (size_t)y * g_canvas.w;
         uint8_t* o = it.sprite.data() + (size_t)y * it.sw;
-        for (int x = 0; x < it.sw; x++) o[x] = (uint8_t)((r[x] >> 8) & 0xFF);
+        int a = it.sw, b = 0;
+        for (int x = 0; x < it.sw; x++) if ((o[x] = (uint8_t)((r[x] >> 8) & 0xFF))) { a = std::min(a, x); b = x + 1; }
+        const RECT row = {a, y, b, y + 1};
+        if (b > a) UnionRect(&it.ink, &it.ink, &row);
     }
 }
 
@@ -581,6 +590,30 @@ static void DropRepeated(Item& o, const TextOverlay::Draw& next) {
 // draw or copy). mask: its letters, 2 where known holds the picture under them,
 // which the text brought along (a copy), or 3, which it had already (TakeOver); else
 // that is what was there before.
+// The images of the texts drawn last. While the view scrolls, the engine moves the
+// picture together with its texts and draws them again at the old places: the record
+// has moved away by then, but its image still fits.
+class Images {
+public:
+    std::shared_ptr<Look> Find(uint64_t sig) {
+        for (Entry& e : all_) if (e.look && e.sig == sig) { e.used = ++clock_; return e.look; }
+        return nullptr;
+    }
+    void Add(uint64_t sig, const std::shared_ptr<Look>& look) {
+        Entry* to = &all_[0];
+        for (Entry& e : all_) {
+            if (e.look && e.sig == sig) { to = &e; break; }
+            if (e.used < to->used) to = &e;
+        }
+        *to = {sig, ++clock_, look};
+    }
+private:
+    struct Entry { uint64_t sig = 0, used = 0; std::shared_ptr<Look> look; };
+    std::array<Entry, 128> all_;
+    uint64_t clock_ = 0;
+};
+static Images g_images;
+
 static void Insert(Item&& it, const uint8_t* before, const uint8_t* after, const uint8_t* mask, const uint8_t* known, TextOverlay::Draw&& d) {
     const DDSurface* s = it.surf;
     const int x = it.x, y = it.y, w = it.w, h = it.h;
@@ -658,6 +691,7 @@ static void Insert(Item&& it, const uint8_t* before, const uint8_t* after, const
     // the same text again (most are drawn every frame): keep its image
     for (size_t k = g_items.size(); !it.look && k-- > 0;)
         if (g_items[k].surf == s && g_items[k].sig == it.sig) { it.look = g_items[k].look; break; }
+    if (!it.look) it.look = g_images.Find(it.sig);
     // only the letters and a little around them matter
     const RECT r = Letters(it);
     Crop(it, std::max<int>(0, r.left - 3), std::max<int>(0, r.top - 3), std::min<int>(w, r.right + 3), std::min<int>(h, r.bottom + 3));
@@ -666,6 +700,7 @@ static void Insert(Item&& it, const uint8_t* before, const uint8_t* after, const
         it.look = std::make_shared<Look>();
         Look& l = *it.look;
         l.d = std::move(d); l.x = it.x; l.y = it.y; l.w = it.w; l.h = it.h;
+        g_images.Add(it.sig, it.look);
     }
     // texts with nothing left on top are over
     g_items.erase(std::remove_if(g_items.begin(), g_items.end(), [&](const Item& o) { return o.surf == s && (o.letters <= 0 || o.sig == it.sig); }), g_items.end());
@@ -1014,7 +1049,7 @@ bool TextOverlay::Prepare(const DDSurface* src, RECT& d, RECT& s, int pw, int ph
         g_visible.clear();
         for (const Item& it : g_items) {
             if (!it.shown) continue;
-            Visible v = {it.look, it.gone, nullptr, it.x + it.offX, it.y + it.offY};
+            Visible v = {it.look, it.gone, nullptr, it.x + it.offX, it.y + it.offY, it.sig, it.goneHash};
             if (!g_hd) v.letter = std::make_shared<std::vector<uint8_t>>(it.letter);
             g_visible.push_back(std::move(v));
         }
@@ -1087,52 +1122,64 @@ bool TextOverlay::Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, i
     if (!changed) return false;
     g_builtSerial = g_latchedSerial; lastLabelA = labelA; lastPct = pct; lastKx = kx; lastKy = ky; lastZoom = zoomNow;
     memcpy(lastPal, palette, sizeof(lastPal));
-    // only the rows drawn last time are cleared and reported, with the rows
-    // drawn now, in bands of 32
+    // The layer is kept in bands of 32 rows. Each has a number made from what is in
+    // it, and only bands whose number changed are drawn and reported. While the view
+    // scrolls, the engine draws all its texts again in every frame, at the same places:
+    // drawing the whole layer took 8.5 ms per frame at 3840x2160, and the frame came
+    // too late for the screen.
     enum { kBand = 32 };
-    static std::vector<uint8_t> last, now;     // the bands with something in them
+    static std::vector<uint64_t> last, now;    // the bands' numbers, 0 = nothing in it
+    static std::vector<uint8_t> draw;          // the bands to draw
     static int lastCh = 0;
     const bool fresh = px.size() != (size_t)cw * ch || ch != lastCh;
     lastCh = ch;
-    if (fresh) { px.assign((size_t)cw * ch, 0); last.assign((ch + kBand - 1) / kBand, 1); }
-    else for (size_t i = 0; i < last.size(); i++)
-        if (last[i]) memset(px.data() + i * kBand * cw, 0, (size_t)std::min<int>(kBand, ch - (int)i * kBand) * cw * 4);
+    if (fresh) { px.assign((size_t)cw * ch, 0); last.assign((ch + kBand - 1) / kBand, ~0ull); }
     now.assign(last.size(), 0);
-    auto rows = [&](int a, int b) { a = std::max(a, 0); b = std::min(b, ch); if (b > a) memset(&now[a / kBand], 1, (size_t)((b - 1) / kBand - a / kBand + 1)); };
+    // sums, so that the order of texts that don't touch each other makes no difference
+    auto rows = [&](int a, int b, uint64_t what) { a = std::max(a, 0); b = std::min(b, ch); if (b > a) for (int i = a / kBand; i <= (b - 1) / kBand; i++) now[i] += what | 1; };
+    auto pair = [](int a, int b) { return (uint64_t)(uint32_t)a << 32 | (uint32_t)b; };
+    auto bits = [](float a, float b) { uint32_t x, y; memcpy(&x, &a, 4); memcpy(&y, &b, 4); return (uint64_t)x << 32 | y; };
     any = false;
     // the zoomed battlefield's texts stay out of the panel and vice versa
     const int panelTop = zoomed ? (int)lroundf((dispH - Zoom::PanelH()) * ky) : ch;
-    // darkened boxes first, once each: every other game pixel black, as the game does it
+    // First where everything goes, then what changed, then the drawing.
+    // Darkened boxes are drawn first, once each.
+    struct Box { RECT r; int dx, dy; };
+    struct Spot {
+        const Visible* v;
+        float ox, oy, tkx, tky;                // its box on the canvas; the text's own scale
+        int yLo, yHi, copies = 1;
+        float extra[4][2] = {{0, 0}};
+        RECT area = {};                        // where its pixels are
+        uint64_t number = 0;
+    };
+    static std::vector<Box> boxes;
+    static std::vector<Spot> spots;
+    boxes.clear(); spots.clear();
     auto boxOf = [](const Visible& v) { RECT b = v.look->d.box; OffsetRect(&b, v.fx - v.look->x, v.fy - v.look->y); return b; };
-    std::vector<RECT> boxes;
     for (const Visible& v : g_latched) {
         if (IsRectEmpty(&v.look->d.box)) continue;
         const RECT b = boxOf(v);
-        if (std::any_of(boxes.begin(), boxes.end(), [&](const RECT& o) { return EqualRect(&o, &b); })) continue;
-        boxes.push_back(b);
+        if (std::any_of(boxes.begin(), boxes.end(), [&](const Box& o) { return EqualRect(&o.r, &b); })) continue;
         int dx = b.left, dy = b.top;
         if (zoomed) Place(b.right - b.left, b.bottom - b.top, b.left, b.top, dx, dy);
-        const int x1 = dx + b.right - b.left, y1b = dy + b.bottom - b.top;
-        rows((int)lroundf(dy * ky), std::min((int)lroundf(y1b * ky), panelTop));
+        boxes.push_back({b, dx, dy});
+        rows((int)lroundf(dy * ky), std::min((int)lroundf((dy + b.bottom - b.top) * ky), panelTop),
+             Mix(Mix(Mix(Mix(2, pair(dx, dy)), pair(b.right - b.left, b.bottom - b.top)), bits(kx, ky)), panelTop));
         any = true;
-        for (int y = dy; y < y1b; y++) {
-            const int ty0 = std::max((int)lroundf(y * ky), 0), ty1 = std::min((int)lroundf((y + 1) * ky), panelTop);
-            for (int x = dx + (~(dx + y) & 1); x < x1; x += 2) {
-                const int tx0 = std::max((int)lroundf(x * kx), 0), tx1 = std::min((int)lroundf((x + 1) * kx), cw);
-                for (int ty = ty0; ty < ty1; ty++) for (int tx = tx0; tx < tx1; tx++) px[(size_t)ty * cw + tx] = 0xFF000000u;
-            }
-        }
     }
     for (const Visible& v : g_latched) {
         Look& it = *v.look;
         const int fx = v.fx, fy = v.fy;
         const bool boxed = !IsRectEmpty(&it.d.box);
-        float z = 1, ox, oy;                       // the text's own scale; its box on the canvas
+        float z = 1;
+        Spot p;
+        p.v = &v;
         if (zoomed && !boxed && Centred(fx, fy, it.w, it.h)) {
             float gx, gy;
             Zoom::GameToDisplay((float)fx, (float)fy, gx, gy);
             z = zoomNow;
-            ox = gx * kx; oy = gy * ky;
+            p.ox = gx * kx; p.oy = gy * ky;
         } else {
             int dx = fx, dy = fy;
             if (zoomed && boxed) {                 // all lines move with their box
@@ -1140,64 +1187,121 @@ bool TextOverlay::Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, i
                 Place(b.right - b.left, b.bottom - b.top, b.left, b.top, dx, dy);
                 dx += fx - b.left; dy += fy - b.top;
             } else if (zoomed) Place(it.w, it.h, fx, fy, dx, dy);
-            ox = dx * kx; oy = dy * ky;
+            p.ox = dx * kx; p.oy = dy * ky;
         }
-        const float tkx = kx * z, tky = ky * z;
+        const float tkx = p.tkx = kx * z, tky = p.tky = ky * z;
         const bool inPanel = zoomed && fy >= Zoom::InternalH() - Zoom::PanelH();
-        const int yLo = inPanel ? panelTop : 0, yHi = inPanel ? ch : panelTop;
-        const uint8_t* gone = v.gone ? v.gone->data() : nullptr;
+        p.yLo = inPanel ? panelTop : 0; p.yHi = inPanel ? ch : panelTop;
         any = true;
+        const uint32_t ink = g_hd && it.d.blend ? it.d.blend & 0xFFFFFF : palette[it.d.ink & 255] & 0xFFFFFF;
+        p.number = Mix(Mix(Mix(Mix(Mix(Mix(3, v.sig), v.goneHash), bits(p.ox, p.oy)), bits(tkx, tky)), ink), pair(p.yLo, p.yHi));
         if (g_hd) {
-            const uint32_t ink = it.d.blend ? it.d.blend & 0xFFFFFF : palette[it.d.ink & 255] & 0xFFFFFF;
             if (it.sKx != tkx || it.sKy != tky || it.sprite.empty()) RenderSprite(it, tkx, tky);
             // The game outlines a text with four black copies, one pixel off at each
             // corner. Enlarged, small shapes (a colon) show gaps between them:
             // copies half way between two corners close them.
-            float extra[4][2] = {{0, 0}};
-            int copies = 1;
             if (!it.d.ink && !it.d.blend)
                 for (const Visible* u = &v - 1; u >= g_latched.data() && &v - u <= 3; u--) {
                     const Look& o = *u->look;
                     if (o.d.ink || o.d.lines.size() != it.d.lines.size() || o.d.lines[0].text != it.d.lines[0].text) continue;
                     const int gx = (u->fx + o.d.lines[0].x - o.x) - (fx + it.d.lines[0].x - it.x), gy = (u->fy + o.d.lines[0].y - o.y) - (fy + it.d.lines[0].y - it.y);
-                    if ((abs(gx) == 2 && !gy) || (!gx && abs(gy) == 2)) { extra[copies][0] = gx * 0.5f * tkx; extra[copies][1] = gy * 0.5f * tky; copies++; }
+                    if ((abs(gx) == 2 && !gy) || (!gx && abs(gy) == 2)) {
+                        p.extra[p.copies][0] = gx * 0.5f * tkx; p.extra[p.copies][1] = gy * 0.5f * tky;
+                        p.number = Mix(p.number, bits(p.extra[p.copies][0], p.extra[p.copies][1]));
+                        p.copies++;
+                    }
                 }
-            for (int copy = 0; copy < copies; copy++) {
-            const float cx = ox + extra[copy][0], cy = oy + extra[copy][1];
-            const int bx = (int)lroundf(cx) - it.sPad, by = (int)lroundf(cy) - it.sPad;
-            rows(by, by + it.sh);
-            for (int y = std::max(0, yLo - by); y < std::min(it.sh, yHi - by); y++) {
-                const uint8_t* a = it.sprite.data() + (size_t)y * it.sw;
-                uint32_t* d = px.data() + (size_t)(by + y) * cw + bx;
-                const int gy = std::max(0, std::min(it.h - 1, (int)floorf((by + y - cy) / tky)));
-                for (int x = std::max(0, -bx); x < std::min(it.sw, cw - bx); x++) {
-                    if (!a[x]) continue;
-                    // hidden where the game drew something over the text
-                    if (gone && gone[(size_t)gy * it.w + std::max(0, std::min(it.w - 1, (int)floorf((bx + x - cx) / tkx)))]) continue;
-                    BlendText(d[x], ink, a[x]);
-                }
-            }
+            for (int c = 0; c < p.copies; c++) {
+                RECT a = it.ink;
+                OffsetRect(&a, (int)lroundf(p.ox + p.extra[c][0]) - it.sPad, (int)lroundf(p.oy + p.extra[c][1]) - it.sPad);
+                UnionRect(&p.area, &p.area, &a);
             }
         } else if (v.letter) {
+            for (const uint8_t l : *v.letter) p.number = Mix(p.number, l);
+            p.area = {(LONG)floorf(p.ox), (LONG)floorf(p.oy), (LONG)ceilf(p.ox + it.w * tkx) + 1, (LONG)ceilf(p.oy + it.h * tky) + 1};
+        } else continue;
+        // where texts touch, the later one is on top: their order counts
+        RECT both;
+        for (const Spot& o : spots) if (IntersectRect(&both, &o.area, &p.area)) p.number = Mix(p.number, o.number);
+        rows(p.area.top, p.area.bottom, p.number);
+        spots.push_back(p);
+    }
+    const int edge = std::max(1, (int)lroundf(ky));
+    int lx = 0, ly = 0;
+    if (labelA > 0) {
+        g_label.Make(pct, std::max(8, (int)lroundf(22 * ky)));
+        lx = cw - g_label.w - (int)lroundf(12 * kx); ly = (int)lroundf(8 * ky);
+        rows(ly - edge, ly + g_label.h + edge, Mix(Mix(Mix(4, pct), bits(labelA, ky)), pair(lx, panelTop)));
+        any = true;
+    }
+    draw.resize(now.size());
+    for (int i = 0; i < (int)now.size(); i++) {
+        draw[i] = now[i] != last[i];
+        if (!draw[i]) continue;
+        InterlockedIncrement(&g_bandsDrawn);
+        const int a = i * kBand, b = std::min(ch, a + kBand);
+        if (last[i]) memset(px.data() + (size_t)a * cw, 0, (size_t)(b - a) * cw * 4);
+        if (!spans.empty() && spans.back().second == a) spans.back().second = b;
+        else spans.push_back({a, b});
+    }
+    last.swap(now);
+    y0 = spans.empty() ? 0 : spans.front().first;
+    y1 = spans.empty() ? 0 : spans.back().second;
+    if (y1 <= y0) return false;
+    auto wanted = [&](int y) { return y >= 0 && y < ch && draw[y / kBand]; };
+
+    for (const Box& o : boxes) {
+        const int x1 = o.dx + o.r.right - o.r.left, y1b = o.dy + o.r.bottom - o.r.top;
+        // every other game pixel black, as the game does it
+        for (int y = o.dy; y < y1b; y++) {
+            const int ty0 = std::max((int)lroundf(y * ky), 0), ty1 = std::min((int)lroundf((y + 1) * ky), panelTop);
+            for (int ty = ty0; ty < ty1; ty++) {
+                if (!wanted(ty)) continue;
+                for (int x = o.dx + (~(o.dx + y) & 1); x < x1; x += 2) {
+                    const int tx0 = std::max((int)lroundf(x * kx), 0), tx1 = std::min((int)lroundf((x + 1) * kx), cw);
+                    for (int tx = tx0; tx < tx1; tx++) px[(size_t)ty * cw + tx] = 0xFF000000u;
+                }
+            }
+        }
+    }
+    for (const Spot& p : spots) {
+        const Visible& v = *p.v;
+        Look& it = *v.look;
+        if (g_hd && (it.sKx != p.tkx || it.sKy != p.tky)) RenderSprite(it, p.tkx, p.tky);   // shown twice, at two sizes
+        const uint8_t* gone = v.gone ? v.gone->data() : nullptr;
+        if (g_hd) {
+            const uint32_t ink = it.d.blend ? it.d.blend & 0xFFFFFF : palette[it.d.ink & 255] & 0xFFFFFF;
+            for (int copy = 0; copy < p.copies; copy++) {
+                const float cx = p.ox + p.extra[copy][0], cy = p.oy + p.extra[copy][1];
+                const int bx = (int)lroundf(cx) - it.sPad, by = (int)lroundf(cy) - it.sPad;
+                for (int y = std::max<int>(it.ink.top, p.yLo - by); y < std::min<int>(it.ink.bottom, p.yHi - by); y++) {
+                    if (!wanted(by + y)) continue;
+                    const uint8_t* a = it.sprite.data() + (size_t)y * it.sw;
+                    uint32_t* d = px.data() + (size_t)(by + y) * cw + bx;
+                    const int gy = std::max(0, std::min(it.h - 1, (int)floorf((by + y - cy) / p.tky)));
+                    for (int x = std::max<int>(it.ink.left, -bx); x < std::min<int>(it.ink.right, cw - bx); x++) {
+                        if (!a[x]) continue;
+                        // hidden where the game drew something over the text
+                        if (gone && gone[(size_t)gy * it.w + std::max(0, std::min(it.w - 1, (int)floorf((bx + x - cx) / p.tkx)))]) continue;
+                        BlendText(d[x], ink, a[x]);
+                    }
+                }
+            }
+        } else {
             // the game's own pixels, unscaled (zoom)
             const uint32_t c = 0xFF000000u | (palette[it.d.ink & 255] & 0xFFFFFF);
-            rows((int)floorf(oy), (int)ceilf(oy + it.h * tky) + 1);
             for (int y = 0; y < it.h; y++) {
-                const int ty0 = std::max((int)lroundf(oy + y * tky), yLo), ty1 = std::min({(int)lroundf(oy + (y + 1) * tky), yHi, ch});
+                const int ty0 = std::max((int)lroundf(p.oy + y * p.tky), p.yLo), ty1 = std::min({(int)lroundf(p.oy + (y + 1) * p.tky), p.yHi, ch});
                 for (int x = 0; x < it.w; x++) {
                     const size_t i = (size_t)y * it.w + x;
                     if (!(*v.letter)[i] || (gone && gone[i])) continue;
-                    const int tx0 = std::max((int)lroundf(ox + x * tkx), 0), tx1 = std::min((int)lroundf(ox + (x + 1) * tkx), cw);
-                    for (int ty = ty0; ty < ty1; ty++) for (int tx = tx0; tx < tx1; tx++) px[(size_t)ty * cw + tx] = c;
+                    const int tx0 = std::max((int)lroundf(p.ox + x * p.tkx), 0), tx1 = std::min((int)lroundf(p.ox + (x + 1) * p.tkx), cw);
+                    for (int ty = ty0; ty < ty1; ty++) if (wanted(ty)) for (int tx = tx0; tx < tx1; tx++) px[(size_t)ty * cw + tx] = c;
                 }
             }
         }
     }
     if (labelA > 0) {
-        g_label.Make(pct, std::max(8, (int)lroundf(22 * ky)));
-        int lx = cw - g_label.w - (int)lroundf(12 * kx), ly = (int)lroundf(8 * ky);
-        const int edge = std::max(1, (int)lroundf(ky));
-        rows(ly - edge, ly + g_label.h + edge);
         for (int pass = 0; pass < 2; pass++)   // dark outline, then white text
             for (int y = 0; y < g_label.h; y++)
                 for (int x = 0; x < g_label.w; x++) {
@@ -1206,28 +1310,20 @@ bool TextOverlay::Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, i
                     if (pass == 0) {
                         for (int oy = -edge; oy <= edge; oy++) for (int ox = -edge; ox <= edge; ox++) {
                             int tx = lx + x + ox, ty = ly + y + oy;
-                            if (tx >= 0 && tx < cw && ty >= 0 && ty < panelTop) Blend(px[(size_t)ty * cw + tx], 0x000000, (int)(a * labelA * 0.8f));
+                            if (tx >= 0 && tx < cw && ty < panelTop && wanted(ty)) Blend(px[(size_t)ty * cw + tx], 0x000000, (int)(a * labelA * 0.8f));
                         }
                     } else {
                         int tx = lx + x, ty = ly + y;
-                        if (tx >= 0 && tx < cw && ty >= 0 && ty < panelTop) Blend(px[(size_t)ty * cw + tx], 0xFFFFFF, (int)(a * labelA));
+                        if (tx >= 0 && tx < cw && ty < panelTop && wanted(ty)) Blend(px[(size_t)ty * cw + tx], 0xFFFFFF, (int)(a * labelA));
                     }
                 }
-        any = true;
     }
-    for (int i = 0; i < (int)now.size(); i++) {
-        if (!now[i] && !last[i]) continue;
-        const int a = i * kBand, b = std::min(ch, a + kBand);
-        if (!spans.empty() && spans.back().second == a) spans.back().second = b;
-        else spans.push_back({a, b});
-    }
-    last.swap(now);
-    y0 = spans.empty() ? 0 : spans.front().first;
-    y1 = spans.empty() ? 0 : spans.back().second;
-    return y1 > y0;
+    return true;
 }
 
 } // namespace swgbm
 
 // For tools/test/fakegame.cpp: boxes (frame pixels) of the texts shown now.
 extern "C" int WINAPI SwgbmTextShown(RECT* out, int max) { return swgbm::TextOverlay::Shown(out, max); }
+// How often a band of 32 rows was drawn, and how often the image of a text was made, since the start.
+extern "C" void WINAPI SwgbmTextWork(LONG* bands, LONG* images) { *bands = swgbm::g_bandsDrawn; *images = swgbm::g_imagesMade; }
