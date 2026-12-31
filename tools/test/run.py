@@ -254,15 +254,13 @@ elif games:
     timed = [t for t in games if t[1][1].endswith(('camera.py', 'rate.py'))]
     timed_own = [t for t in timed if t in last]; timed = [t for t in timed if t not in last]; last = [t for t in last if t not in timed_own]
     turns = [t for t in games if 'fast' in t[1]]      # and these how long the turns get, which is longer beside any other match
-    # Alt+Tab also offers the windows of the hidden games, which don't take the focus: it would lead anywhere
-    alone = [t for t in games if t[1][1].endswith('alttab.py')]
-    first = sorted((t for t in games if t not in last + timed + timed_own + turns + alone), key=lambda t: -('renderers' in t[1][1] or 'partial' in t[1][1]))     # the long ones first
+    first = sorted((t for t in games if t not in last + timed + timed_own + turns), key=lambda t: -('renderers' in t[1][1] or 'partial' in t[1][1]))     # the long ones first
     with_ef = any(t in eftests for t in games)
     lan = contextlib.nullcontext()
     if any(t[1][1].endswith('multiplayer.py') for t in games): import multiplayer; lan = multiplayer.Lan()
     try:
       with lan:
-        for part, values in ((timed, {}), (timed_own, {'Resolution Patch Enabled': 1}), (turns, {}), (alone, {}), (first, {}), (last, {'Resolution Patch Enabled': 1})):
+        for part, values in ((timed, {}), (timed_own, {'Resolution Patch Enabled': 1}), (turns, {}), (first, {}), (last, {'Resolution Patch Enabled': 1})):
             if not part: continue
             if with_ef: gamelib.EfRegistry.set(values)
             # network games: only the way into the battle must be one after another (multiplayer.Door)

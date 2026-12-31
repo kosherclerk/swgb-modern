@@ -304,21 +304,22 @@ void TakeFocus() {
         return;
     }
     if (!SetForegroundWindow(g_hwnd) || GetForegroundWindow() != g_hwnd) {
-        // refused: allowed again while sharing the input queue of the window in
-        // front (never with a program that does not respond: we would hang too)
+        // Refused. Windows allows it to the program with the last input: an empty one, which moves nothing.
+        INPUT none = {};
+        none.type = INPUT_MOUSE;
+        SendInput(1, &none, sizeof(none));
+        SetForegroundWindow(g_hwnd);
+    }
+    if (GetForegroundWindow() != g_hwnd) {
+        // Or while sharing the input queue of the window in front (never with a program that does
+        // not respond: we would hang too). Only if nothing else helps: Alt+Tab leaves out a window
+        // that got the focus like this, and the player doesn't come back to the game with it.
         const DWORD other = front ? GetWindowThreadProcessId(front, nullptr) : 0, self = GetCurrentThreadId();
-        if (!front) {
-            // Nothing is in front to share with, and Windows can refuse all the same. It
-            // allows this to the program with the last input: an empty one, which moves nothing.
-            INPUT none = {};
-            none.type = INPUT_MOUSE;
-            SendInput(1, &none, sizeof(none));
-            SetForegroundWindow(g_hwnd);
-        }
         if (other && other != self && !IsHungAppWindow(front) && AttachThreadInput(self, other, TRUE)) {
             BringWindowToTop(g_hwnd);
             SetForegroundWindow(g_hwnd);
             AttachThreadInput(self, other, FALSE);
+            LOG("focus at start: shared the input of the window in front: %s", GetForegroundWindow() == g_hwnd ? "ok" : "no");
         }
     }
     pSetTimer(g_hwnd, kFocusTimer, 250, nullptr);

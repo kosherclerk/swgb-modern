@@ -215,6 +215,8 @@ We also tried calculating the world less often when a battle gets too slow. The 
 
 **Switching to another program.** Setting: `PauseOnFocusLoss`. When you leave a battle, the mod presses F10 for you, so the menu is open when you come back. Up to version 2.1.6, the battle went on behind that menu, because [the game ends its own pause](GameEngine.md#switching-to-another-program) when you return. The mod now removes the game's note about this pause, so the battle waits until you close the menu. If you had paused the game yourself, it stays paused after that. Network games don't pause.
 
+**The focus at the start.** Windows can refuse the game the focus when it starts, for example if you click in another window while it loads. The mod then sends an empty mouse input, which moves nothing. Windows gives the focus to the program with the last input, so the game may take it. Up to version 2.1.6, the mod shared the input of the other window instead (`AttachThreadInput`). The game was in front then, but Alt+Tab skipped it: you couldn't get back to the game with these keys. This is now only the last resort.
+
 **Mouse lock.** Setting: `LockCursor`. During a battle, the mouse stays inside the picture, so you can scroll at the edge when you have several monitors. It is free in menus, when the game is paused and in other programs.
 
 **Keys.** The mod returns only the [two defined bits](GameEngine.md#text-and-input) of each key's state. This stops the map from scrolling by itself.

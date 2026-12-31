@@ -13,7 +13,10 @@ if sys.argv[1:] == ['window']:
     t = tkinter.Tk(); t.title('another program'); t.geometry('600x300+60+60'); t.attributes('-topmost', True); t.update()
     user.SetCursorPos(t.winfo_rootx() + 300, t.winfo_rooty() + 150); time.sleep(.2); t.update()
     for flag in (2, 4): user.mouse_event(flag, 0, 0, 0, 0); time.sleep(.05)
-    t.update(); time.sleep(.2); t.attributes('-topmost', False); t.update(); print('up', flush=True)
+    t.update(); time.sleep(.2); t.attributes('-topmost', False); t.update()
+    # Windows refuses the game the focus at first then, as when a player clicks elsewhere while it starts.
+    # The mod got it in a way that left the game out of Alt+Tab, up to test build 14
+    user.LockSetForegroundWindow(1); print('up', flush=True)
     end = time.time() + 90
     while time.time() < end: t.update(); time.sleep(.02)
     sys.exit()
@@ -65,6 +68,7 @@ other = subprocess.Popen([sys.executable, __file__, 'window'], stdout=subprocess
 try:
     other.stdout.readline()
     with Session(exe=exe, dlls=dlls) as s:
+        focus = re.search(r'focus at start: (ok.*)', s.log()); check('the game had to ask twice for the focus (%s)' % (focus and focus.group(1)), focus and 'attempt 0' not in focus.group(1))
         s.campaign(); net = Net(s.p._handle, 'x1' not in exe and 'x2' not in exe)
         world = lambda: net.u(net.u(net.at) + 0x420)
         clock = lambda: net.u(world() + 0x10)
