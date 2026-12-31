@@ -83,8 +83,36 @@ struct ExeLayout {
 };
 
 const ExeLayout kCloneCampaigns = {
-    "Clone Campaigns", 0x424bb9, 0x424bcb, 0x42c960, 0x4d5060, 0x632cca, 0x632b9d, 0x4f2fd7, 0x4f2f17, 0x61e92a, 0x651bc0, 0x7a4000, {0x616cdc, 0x6170b9}, 0x5fd704, 0x60b729, 0x60bdc5, 0x42dda0, 0x42a90d, 0x6a3684, 0x5efa13, 0x463922, 0x4d2a40, 0x4d2b40, 0x6691a4, 0x557c10, 0x5c9df0, 0x615430, 0x4b7970, 0x425e93, 0x447fc0, 0x432e50, 0x4fdaf1, 0x632bdd, 0x438140, 0x42d5e0, 0x632bac, 0x4305d0, 0x519e91, 53290,
-    {
+    .name = "Clone Campaigns",
+    .startupMode = 0x424bb9, .startupResume = 0x424bcb,
+    .enterGameRes = 0x42c960,
+    .resGetter = 0x4d5060, .gameFree = 0x632cca,
+    .gameMalloc = 0x632b9d,
+    .viewInterval = 0x4f2fd7, .mapInterval = 0x4f2f17,
+    .worldStep = 0x61e92a,
+    .blitter = 0x651bc0, .blitState = 0x7a4000,
+    .scroll = {0x616cdc, 0x6170b9},
+    .keyScroll = 0x5fd704,
+    .scrollAlign = 0x60b729,
+    .viewFrac = 0x60bdc5,
+    .fade = 0x42dda0,
+    .panelSystem = 0x42a90d,
+    .game = 0x6a3684,
+    .autoSave = 0x5efa13,
+    .techTree = 0x463922,
+    .textPanel = 0x4d2a40, .textPanelBack = 0x4d2b40,
+    .mapView = 0x6691a4,
+    .groundRule = 0x557c10, .mapMaker = 0x5c9df0, .seen = 0x615430,
+    .panelSetup = 0x4b7970,
+    .loop = 0x425e93, .turnCalc = 0x447fc0, .turnEnd = 0x432e50,
+    .panelSet = 0x4fdaf1,
+    .rand = 0x632bdd,
+    .chatSend = 0x438140, .chatShow = 0x42d5e0,
+    .ftol = 0x632bac,
+    .playError = 0x4305d0,
+    .shuffle = 0x519e91,
+    .layoutTableId = 53290,
+    .sites = {
         {0x45a364, 0x500, 'W'},                          // in-game mode select from config
         {0x45acb9, 0x500, 'W'}, {0x45acbe, 0x400, 'H'},  // options screen apply
         {0x50e4cc, 0x500, 'W'}, {0x50e4d1, 0x400, 'H'},  // options screen apply (game screen)
@@ -97,8 +125,36 @@ const ExeLayout kCloneCampaigns = {
     }};
 
 const ExeLayout kBaseGame = {
-    "Galactic Battlegrounds", 0x424329, 0x42433b, 0x42c0c0, 0x4d4b30, 0x62ef5a, 0x62ee2d, 0x4f1c57, 0x4f1b97, 0x61acaa, 0x64ebc0, 0x7a2000, {0x61304c, 0x613429}, 0x5f9a24, 0x607a99, 0x608135, 0x42d4f0, 0x42a05d, 0x6a0fd4, 0x5ebcb3, 0x462ef2, 0x4d2540, 0x4d2640, 0x6660c8, 0x555cf0, 0x5c63b0, 0x611790, 0x4b7450, 0x425603, 0x447690, 0x4325b0, 0x4fc67e, 0x62ee6d, 0x4378a0, 0x42cd30, 0x62ee3c, 0x42fd30, 0x518651, 50006,
-    {
+    .name = "Galactic Battlegrounds",
+    .startupMode = 0x424329, .startupResume = 0x42433b,
+    .enterGameRes = 0x42c0c0,
+    .resGetter = 0x4d4b30, .gameFree = 0x62ef5a,
+    .gameMalloc = 0x62ee2d,
+    .viewInterval = 0x4f1c57, .mapInterval = 0x4f1b97,
+    .worldStep = 0x61acaa,
+    .blitter = 0x64ebc0, .blitState = 0x7a2000,
+    .scroll = {0x61304c, 0x613429},
+    .keyScroll = 0x5f9a24,
+    .scrollAlign = 0x607a99,
+    .viewFrac = 0x608135,
+    .fade = 0x42d4f0,
+    .panelSystem = 0x42a05d,
+    .game = 0x6a0fd4,
+    .autoSave = 0x5ebcb3,
+    .techTree = 0x462ef2,
+    .textPanel = 0x4d2540, .textPanelBack = 0x4d2640,
+    .mapView = 0x6660c8,
+    .groundRule = 0x555cf0, .mapMaker = 0x5c63b0, .seen = 0x611790,
+    .panelSetup = 0x4b7450,
+    .loop = 0x425603, .turnCalc = 0x447690, .turnEnd = 0x4325b0,
+    .panelSet = 0x4fc67e,
+    .rand = 0x62ee6d,
+    .chatSend = 0x4378a0, .chatShow = 0x42cd30,
+    .ftol = 0x62ee3c,
+    .playError = 0x42fd30,
+    .shuffle = 0x518651,
+    .layoutTableId = 50006,
+    .sites = {
         {0x459a04, 0x500, 'W'},
         {0x45a359, 0x500, 'W'}, {0x45a35e, 0x400, 'H'},
         {0x50cfac, 0x500, 'W'}, {0x50cfb1, 0x400, 'H'},
