@@ -146,7 +146,7 @@ To find a cliff, `0x55DA10` walks from the attacker to the target in steps of ha
 | `0x4B22B0` | Checks the things on the map in a square, to find what is in a unit's way. `0x415DD0` is an exact copy of this function. |
 | `0x4A76E0` | Calculates the outline around some points, corner by corner. The way finder uses it to go around obstacles. |
 | `0x624610` | Finds a group of units by its number (`+8`) in the list at map `+0x1B4`. |
-| `0x4989F0` | Adds a tile to the way finder's list of open tiles, sorted by cost. `0x4988D0` calls it for the tiles around one. On average it took 13 steps to find the place, and 97 at most. |
+| `0x4989F0` | Adds a tile to the way finder's list of open tiles, sorted by cost. `0x4988D0` calls it for the tiles around one. On average it took 13 steps to find the place, and 97 at most. The mod leaves this as it is: comparing the costs with newer processor instructions gives the same order, but in a test outside the game it saved only 2 to 4 of about 30 ns per tile. |
 
 The list of groups grows more than you would expect. In a battle with 7 computer players, it held about 4,000 groups, and the game had made 1.1 million of them since the start. `0x624640` makes a group and gives it the next number (map `+0x1EC`). `0x6246F0` and `0x624760` remove one. The number of groups is at map `+0x1E8`. `0x4BCA50` reads a group from a saved game, with its old number.
 
