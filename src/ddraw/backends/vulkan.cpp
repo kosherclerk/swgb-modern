@@ -511,37 +511,38 @@ private:
         return p;
     }
     bool CreateStatic() {
+        bool ok = true;
         VkSamplerCreateInfo sci = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
         sci.magFilter = sci.minFilter = VK_FILTER_NEAREST;
         sci.addressModeU = sci.addressModeV = sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-        vkCreateSampler(dev_, &sci, nullptr, &sampNearest_);
+        ok &= vkCreateSampler(dev_, &sci, nullptr, &sampNearest_) == VK_SUCCESS;
         sci.magFilter = sci.minFilter = VK_FILTER_LINEAR;
-        vkCreateSampler(dev_, &sci, nullptr, &sampLinear_);
+        ok &= vkCreateSampler(dev_, &sci, nullptr, &sampLinear_) == VK_SUCCESS;
 
         VkDescriptorSetLayoutBinding b[2] = {};
         b[0].binding = 0; b[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; b[0].descriptorCount = 1; b[0].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
         b[1] = b[0]; b[1].binding = 1;
         VkDescriptorSetLayoutCreateInfo dl = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
         dl.bindingCount = 2; dl.pBindings = b;
-        vkCreateDescriptorSetLayout(dev_, &dl, nullptr, &dslPal_);
+        ok &= vkCreateDescriptorSetLayout(dev_, &dl, nullptr, &dslPal_) == VK_SUCCESS;
         dl.bindingCount = 1;
-        vkCreateDescriptorSetLayout(dev_, &dl, nullptr, &dslScale_);
+        ok &= vkCreateDescriptorSetLayout(dev_, &dl, nullptr, &dslScale_) == VK_SUCCESS;
         VkPipelineLayoutCreateInfo pl = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
         pl.setLayoutCount = 1; pl.pSetLayouts = &dslPal_;
-        vkCreatePipelineLayout(dev_, &pl, nullptr, &layoutPal_);
+        ok &= vkCreatePipelineLayout(dev_, &pl, nullptr, &layoutPal_) == VK_SUCCESS;
         VkPushConstantRange pcr = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(ScaleConstants)};
         pl.pSetLayouts = &dslScale_;
         pl.pushConstantRangeCount = 1; pl.pPushConstantRanges = &pcr;
-        vkCreatePipelineLayout(dev_, &pl, nullptr, &layoutScale_);
+        ok &= vkCreatePipelineLayout(dev_, &pl, nullptr, &layoutScale_) == VK_SUCCESS;
         VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 6};
         VkDescriptorPoolCreateInfo dp = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         dp.maxSets = 3; dp.poolSizeCount = 1; dp.pPoolSizes = &ps;
-        vkCreateDescriptorPool(dev_, &dp, nullptr, &pool_);
+        ok &= vkCreateDescriptorPool(dev_, &dp, nullptr, &pool_) == VK_SUCCESS;
         VkDescriptorSetAllocateInfo da = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
         da.descriptorPool = pool_; da.descriptorSetCount = 1; da.pSetLayouts = &dslPal_;
-        vkAllocateDescriptorSets(dev_, &da, &setPal_);
+        ok &= vkAllocateDescriptorSets(dev_, &da, &setPal_) == VK_SUCCESS;
         da.pSetLayouts = &dslScale_;
-        vkAllocateDescriptorSets(dev_, &da, &setScale_);
+        ok &= vkAllocateDescriptorSets(dev_, &da, &setScale_) == VK_SUCCESS;
 
         rpPal_ = RenderPass(VK_FORMAT_R8G8B8A8_UNORM, false);
         VkShaderModule vs = Module(kVkVertex, sizeof(kVkVertex)), fp = Module(kVkPalette, sizeof(kVkPalette)), fsc = Module(kVkScale, sizeof(kVkScale));
@@ -551,10 +552,10 @@ private:
         {
             VkDescriptorSetAllocateInfo oa = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
             oa.descriptorPool = pool_; oa.descriptorSetCount = 1; oa.pSetLayouts = &dslScale_;
-            vkAllocateDescriptorSets(dev_, &oa, &ovSet_);
+            ok &= vkAllocateDescriptorSets(dev_, &oa, &ovSet_) == VK_SUCCESS;
         }
         vkDestroyShaderModule(dev_, fp, nullptr);
-        if (!pipePal_) return false;
+        if (!ok || !pipePal_ || !rpPal_ || !vsModule_ || !fsScaleModule_ || !fsOverlayModule_) { LOG("Vulkan: not all objects could be created"); return false; }
         if (!CreateImg(pal_, 256, 1, VK_FORMAT_B8G8R8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT)) return false;
         return true;
     }

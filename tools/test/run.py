@@ -33,8 +33,8 @@ mode = args[0]
 script = lambda name, *a: [bash, os.path.join(here, name), *map(str, a)]
 game = lambda name, *a: [sys.executable, os.path.join(here, name), *map(str, a)]
 offline = [('text layer, screens like the game', script('textlayer.sh', 500, 2, 4, 6, 8)), ('text layer, overlapping texts', script('textlayer.sh', 500, 1, 3, 5, 7)),
-           ('text layer, partly covered text', script('textlayer.sh', 'cut')), ('text layer, eight messages', script('textlayer.sh', 'messages')), ('text layer, nothing left of a hint', script('textlayer.sh', 'leftovers')), ('memory for the recording of diagnostics', script('textlayer.sh', 'recording')),
-           ('renderers left out after failures', script('guard.sh')),
+           ('text layer, partly covered text', script('textlayer.sh', 'cut')), ('text layer, eight messages', script('textlayer.sh', 'messages')), ('text layer, nothing left of a hint', script('textlayer.sh', 'leftovers')), ('text layer, scrolling the technology tree', script('textlayer.sh', 'tree')), ('memory for the recording of diagnostics', script('textlayer.sh', 'recording')),
+           ('renderers left out after failures', script('guard.sh')), ('a crash at the start, a driver that refuses', script('failures.sh')),
            ('sprite reader with damaged data', script('slpfuzz.sh', 10)),
            ("the engine's number conversion", script('ftol.sh')), ("the engine's calculations in large battles", script('largebattle.sh')), ('what is left of a text', script('textkept.sh')),
            ('log lines of both DLLs', script('logtest.sh')),

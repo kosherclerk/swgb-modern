@@ -19,6 +19,14 @@ inline ScaleConstants MakeScaleConstants(const Frame& f, const Region& r) {
     return c;
 }
 
+// Without one of its objects a renderer would show a black picture and nobody would notice:
+// it says no instead, and the next renderer is tried.
+inline bool Made(HRESULT hr, const char* what) {
+    if (SUCCEEDED(hr)) return true;
+    LOG("Direct3D: no %s (%08lx)", what, hr);
+    return false;
+}
+
 // Flip-model swapchain helper. `device` is the D3D10/11 device or the D3D12
 // command queue.
 struct DxgiSwap {
@@ -97,6 +105,23 @@ struct DxgiSwap {
         LOG("DXGI swapchain %dx%d flip=%d tearing=%d low-latency=%d", w, h, flipModel, tearing, latencyWait != nullptr);
         return true;
     }
+    // The log of a player with a wrong picture should name the graphics card and its driver.
+    static void LogCard(IDXGIAdapter* card) {
+        DXGI_ADAPTER_DESC d = {};
+        if (!card || FAILED(card->GetDesc(&d))) return;
+        LARGE_INTEGER v = {};
+        card->CheckInterfaceSupport(__uuidof(IDXGIDevice), &v);
+        LOG("graphics card: %ls (%04x:%04x), driver %u.%u.%u.%u", d.Description, d.VendorId, d.DeviceId,
+            HIWORD(v.HighPart), LOWORD(v.HighPart), HIWORD(v.LowPart), LOWORD(v.LowPart));
+    }
+    static void LogCardOf(IUnknown* device) {   // Direct3D 10 and 11
+        IDXGIDevice* d = nullptr;
+        IDXGIAdapter* card = nullptr;
+        if (SUCCEEDED(device->QueryInterface(__uuidof(IDXGIDevice), (void**)&d))) { d->GetAdapter(&card); d->Release(); }
+        LogCard(card);
+        SafeRelease(card);
+    }
+    DWORD failed = 0;                           // pictures that could not be shown, one after another
     bool NeedsResize(int cw, int ch) const { return cw != w || ch != h; }
     bool Resize(int cw, int ch) {
         HRESULT hr = swap->ResizeBuffers(0, cw, ch, DXGI_FORMAT_UNKNOWN, flags);
@@ -120,6 +145,8 @@ struct DxgiSwap {
             LOG("DXGI device lost %08lx (reason %08lx); recreating the renderer", hr, why);
             return false;
         }
+        if (SUCCEEDED(hr)) failed = 0;
+        else if (failed++ % 600 == 0) LOG("DXGI: a picture could not be shown (%08lx)", hr);
         return true;
     }
 };

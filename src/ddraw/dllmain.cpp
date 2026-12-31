@@ -66,6 +66,7 @@ static void Init() {
     g_init = true;
     GameExe exe = DetectExe();
     LOG("SWGB Modern %s, ddraw loaded into %s build%s", Version(), ExeName(exe), PictureOnly() ? ", only for the picture" : "");
+    Crash::Install();          // before any code of the game runs: a crash at its start leaves a dump too
     AddCdPath();
     TextLayer::Install();
     Window::InstallHooks();
@@ -98,8 +99,6 @@ HRESULT WINAPI DirectDrawCreate(GUID*, LPDIRECTDRAW* out, IUnknown*) {
     Init();
     static bool checked = false;
     if (!checked) { checked = true; CheckEfWindowMode(); }
-    static bool crashInstalled = false;
-    if (!crashInstalled) { crashInstalled = true; Crash::Install(); }
     if (!out) return DDERR_INVALIDPARAMS;
     *out = new DDraw();
     LOG("DirectDrawCreate%s", g_patched ? "" : ": the program's code was never recognized, it runs without the patches");

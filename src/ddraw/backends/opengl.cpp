@@ -138,7 +138,8 @@ public:
                 glDrawArrays(GL_TRIANGLES, 0, 3);
             }
         DrawOverlay(f, vp, ch);
-        SwapBuffers(dc_);
+        if (SwapBuffers(dc_)) failed_ = 0;
+        else if (failed_++ % 600 == 0) LOG("GL: a picture could not be shown (%lu)", GetLastError());
         // glGetError can make the driver synchronise: check once a second
         if (++frameNo_ % 60 == 0) { GLenum e = glGetError(); if (e != GL_NO_ERROR) LOG("GL error %04x", e); }
         return true;
@@ -226,6 +227,7 @@ private:
     GLuint progOverlay_ = 0, ovTex_ = 0;
     int ovW_ = 0, ovH_ = 0;
     GLuint progPal_ = 0, progScale_ = 0, vao_ = 0, fbo_ = 0, idxTex_ = 0, palTex_ = 0, frameTex_ = 0;
+    unsigned failed_ = 0;       // pictures that could not be shown, one after another
     unsigned frameNo_ = 0;
     GLint uPalH_ = -1, uSrc_ = -1, uDst_ = -1, uFilter_ = -1, uUv_ = -1;
     int fw_ = 0, fh_ = 0;

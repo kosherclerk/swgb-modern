@@ -46,6 +46,13 @@ public:
         qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
         if (FAILED(dev_->CreateCommandQueue(&qd, IID_ID3D12CommandQueue, (void**)&queue_))) return false;
         if (!dxgi_.CreateSwapChain(queue_, hwnd, kBackBuffers, true)) return false;
+        IDXGIFactory4* f4 = nullptr;
+        if (SUCCEEDED(dxgi_.factory->QueryInterface(IID_IDXGIFactory4, (void**)&f4))) {
+            IDXGIAdapter* card = nullptr;
+            f4->EnumAdapterByLuid(dev_->GetAdapterLuid(), IID_IDXGIAdapter, (void**)&card);
+            DxgiSwap::LogCard(card);
+            SafeRelease(card); f4->Release();
+        }
         if (FAILED(dxgi_.swap->QueryInterface(IID_IDXGISwapChain3, (void**)&swap3_))) return false;
 
         D3D12_DESCRIPTOR_HEAP_DESC hd = {};
@@ -157,7 +164,7 @@ public:
                 list_->SetGraphicsRoot32BitConstants(1, sizeof(sc) / 4, &sc, 0);
                 list_->DrawInstanced(3, 1, 0, 0);
             }
-        DrawOverlay(f, vp);
+        if (!DrawOverlay(f, vp)) return Lost();
         D3D12_RESOURCE_BARRIER b4 = Transition(bb_[bi], D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
         list_->ResourceBarrier(1, &b4);
         if (FAILED(list_->Close())) return Lost();
@@ -185,17 +192,17 @@ private:
         for (int y = y0; y < y1; y++) memcpy(d + (size_t)y * pitch + x0, s + (size_t)y * rowBytes + x0, n);
     }
     // Overlay: default-heap texture updated from a per-frame upload buffer.
-    void DrawOverlay(const Frame& f, const Viewport& vp) {
+    bool DrawOverlay(const Frame& f, const Viewport& vp) {
         const Overlay* o = overlay_;
-        if (!o || !o->visible || o->width <= 0 || o->height <= 0) return;
+        if (!o || !o->visible || o->width <= 0 || o->height <= 0) return true;
         bool full = false;
         if (o->width != ovW_ || o->height != ovH_) {
-            if (!WaitIdle()) return;
+            if (!WaitIdle()) return false;
             ovW_ = ovH_ = 0;
             SafeRelease(ovTex_);
             for (int i = 0; i < kInFlight; i++) { if (ovUpload_[i]) ovUpload_[i]->Unmap(0, nullptr); SafeRelease(ovUpload_[i]); ovPtr_[i] = nullptr; }
             ovTex_ = CreateTex(o->width, o->height, DXGI_FORMAT_B8G8R8A8_UNORM, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-            if (!ovTex_) return;
+            if (!ovTex_) return false;
             WriteSrv(3, ovTex_, DXGI_FORMAT_B8G8R8A8_UNORM);
             D3D12_RESOURCE_DESC desc = ovTex_->GetDesc();
             UINT64 sz = 0;
@@ -208,9 +215,9 @@ private:
             bd.SampleDesc.Count = 1; bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
             for (int i = 0; i < kInFlight; i++) {
                 if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
-                                                         IID_ID3D12Resource, (void**)&ovUpload_[i]))) return;
+                                                         IID_ID3D12Resource, (void**)&ovUpload_[i]))) return false;
                 D3D12_RANGE none = {0, 0};
-                ovUpload_[i]->Map(0, &none, (void**)&ovPtr_[i]);
+                if (!Made(ovUpload_[i]->Map(0, &none, (void**)&ovPtr_[i]), "memory for the text")) return false;
             }
             ovW_ = o->width; ovH_ = o->height; full = true;
         }
@@ -236,6 +243,7 @@ private:
         list_->RSSetScissorRects(1, &sr);
         list_->SetPipelineState(psoOverlay_);
         list_->DrawInstanced(3, 1, 0, 0);
+        return true;
     }
 
     // Waits until the graphics card is done with a frame. Memory it still uses must not be

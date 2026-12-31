@@ -31,6 +31,7 @@ public:
                                     D3D11_SDK_VERSION, &dev_, nullptr, &ctx_);
         if (FAILED(hr)) { LOG("D3D11CreateDevice failed %08lx", hr); return false; }
         if (!dxgi_.CreateSwapChain(dev_, hwnd)) return false;
+        DxgiSwap::LogCardOf(dev_);
         swap_ = dxgi_.swap;
         swap_->AddRef();
 
@@ -43,26 +44,26 @@ public:
         rt.BlendEnable = TRUE; rt.SrcBlend = D3D11_BLEND_ONE; rt.DestBlend = D3D11_BLEND_INV_SRC_ALPHA; rt.BlendOp = D3D11_BLEND_OP_ADD;
         rt.SrcBlendAlpha = D3D11_BLEND_ONE; rt.DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA; rt.BlendOpAlpha = D3D11_BLEND_OP_ADD;
         rt.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-        dev_->CreateBlendState(&bdsc, &blend_);
+        if (!Made(dev_->CreateBlendState(&bdsc, &blend_), "blend state")) return false;
 
         D3D11_SAMPLER_DESC sd = {};
         sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
         sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
         sd.MaxLOD = D3D11_FLOAT32_MAX;
-        dev_->CreateSamplerState(&sd, &samp_);
+        if (!Made(dev_->CreateSamplerState(&sd, &samp_), "sampler")) return false;
         D3D11_BUFFER_DESC bd = {};
         bd.ByteWidth = sizeof(ScaleConstants);
         bd.Usage = D3D11_USAGE_DYNAMIC;
         bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
         bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-        dev_->CreateBuffer(&bd, nullptr, &cb_);
+        if (!Made(dev_->CreateBuffer(&bd, nullptr, &cb_), "buffer")) return false;
 
         D3D11_TEXTURE2D_DESC td = {};
         td.Width = 256; td.Height = 1; td.MipLevels = 1; td.ArraySize = 1;
         td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count = 1;
         td.Usage = D3D11_USAGE_DYNAMIC; td.BindFlags = D3D11_BIND_SHADER_RESOURCE; td.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-        if (FAILED(dev_->CreateTexture2D(&td, nullptr, &palTex_))) return false;
-        dev_->CreateShaderResourceView(palTex_, nullptr, &palSrv_);
+        if (!Made(dev_->CreateTexture2D(&td, nullptr, &palTex_), "texture")) return false;
+        if (!Made(dev_->CreateShaderResourceView(palTex_, nullptr, &palSrv_), "view of a texture")) return false;
         return true;
     }
 
@@ -77,8 +78,9 @@ public:
         if (!bbRtv_) {
             ID3D11Texture2D* bb = nullptr;
             if (FAILED(swap_->GetBuffer(0, IID_ID3D11Texture2D, (void**)&bb))) return false;
-            dev_->CreateRenderTargetView(bb, nullptr, &bbRtv_);
+            const HRESULT hr = dev_->CreateRenderTargetView(bb, nullptr, &bbRtv_);
             bb->Release();
+            if (!Made(hr, "render target on the window")) return false;
         }
         // upload only the rows that changed
         D3D11_MAPPED_SUBRESOURCE ms;
@@ -124,16 +126,16 @@ public:
                 ctx_->RSSetViewports(1, &v2);
                 ctx_->Draw(3, 0);
             }
-        DrawOverlay(f, vp);
+        if (!DrawOverlay(f, vp)) return false;
         return dxgi_.Present(opt.vsync, opt.whole);
     }
     void WaitForNextFrame() override { dxgi_.WaitForNextFrame(); }
 
 private:
     bool frameValid_ = false;   // frame texture holds the resolved current frame
-    void DrawOverlay(const Frame& f, const Viewport& vp) {
+    bool DrawOverlay(const Frame& f, const Viewport& vp) {
         const Overlay* o = overlay_;
-        if (!o || !o->visible || o->width <= 0 || o->height <= 0) return;
+        if (!o || !o->visible || o->width <= 0 || o->height <= 0) return true;
         bool full = false;
         if (o->width != ovW_ || o->height != ovH_) {
             SafeRelease(ovSrv_); SafeRelease(ovTex_);
@@ -141,8 +143,8 @@ private:
             D3D11_TEXTURE2D_DESC td = {};
             td.Width = o->width; td.Height = o->height; td.MipLevels = 1; td.ArraySize = 1; td.SampleDesc.Count = 1;
             td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-            if (FAILED(dev_->CreateTexture2D(&td, nullptr, &ovTex_))) return;
-            dev_->CreateShaderResourceView(ovTex_, nullptr, &ovSrv_);
+            if (!Made(dev_->CreateTexture2D(&td, nullptr, &ovTex_), "texture for the text")) return false;
+            if (!Made(dev_->CreateShaderResourceView(ovTex_, nullptr, &ovSrv_), "view of the texture for the text")) return false;
             ovW_ = o->width; ovH_ = o->height; full = true;
         }
         o->DirtyRows(full, o->height, [&](int y0, int y1) {
@@ -161,6 +163,7 @@ private:
         ctx_->OMSetBlendState(nullptr, bf, 0xffffffff);
         ID3D11ShaderResourceView* nul = nullptr;
         ctx_->PSSetShaderResources(3, 1, &nul);
+        return true;
     }
 
     bool CreateFrameResources(int w, int h) {
@@ -176,13 +179,13 @@ private:
         td.Width = w; td.Height = h; td.MipLevels = 1; td.ArraySize = 1; td.SampleDesc.Count = 1;
         td.Format = DXGI_FORMAT_R8_UINT; td.Usage = D3D11_USAGE_DEFAULT;
         td.BindFlags = D3D11_BIND_SHADER_RESOURCE; td.CPUAccessFlags = 0;
-        if (FAILED(dev_->CreateTexture2D(&td, nullptr, &idxTex_))) return false;
-        dev_->CreateShaderResourceView(idxTex_, nullptr, &idxSrv_);
+        if (!Made(dev_->CreateTexture2D(&td, nullptr, &idxTex_), "texture")) return false;
+        if (!Made(dev_->CreateShaderResourceView(idxTex_, nullptr, &idxSrv_), "view of a texture")) return false;
         td.Format = DXGI_FORMAT_R8G8B8A8_UNORM; td.Usage = D3D11_USAGE_DEFAULT; td.CPUAccessFlags = 0;
         td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-        if (FAILED(dev_->CreateTexture2D(&td, nullptr, &frameTex_))) return false;
-        dev_->CreateShaderResourceView(frameTex_, nullptr, &frameSrv_);
-        dev_->CreateRenderTargetView(frameTex_, nullptr, &frameRtv_);
+        if (!Made(dev_->CreateTexture2D(&td, nullptr, &frameTex_), "texture")) return false;
+        if (!Made(dev_->CreateShaderResourceView(frameTex_, nullptr, &frameSrv_), "view of a texture")) return false;
+        if (!Made(dev_->CreateRenderTargetView(frameTex_, nullptr, &frameRtv_), "render target")) return false;
         fw_ = w; fh_ = h;
         return true;
     }
