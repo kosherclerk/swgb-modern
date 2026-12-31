@@ -35,6 +35,11 @@ def unlike(a, b):
     return sum(sum(abs(p - q) for p, q in zip(a.at(x, y), b.at(x, y))) > 24 for x, y in at) / len(at)
 
 
+def same(kind, what, start, name):
+    now = grab(); now.save(name_ + kind + name + '.png'); share = unlike(start, now)
+    check('%s: %s' % (kind, what), share < .02, '%.1f%% of the pixels differ' % (share * 100))
+
+
 def dark(p):
     at = [(x, y) for y in range(SH // 6, SH * 3 // 5, 7) for x in [*range(SW // 50, SW // 12, 7), *range(SW * 11 // 12, SW * 49 // 50, 7)]]
     return sum(sum(p.at(x, y)) < 12 for x, y in at) / len(at)
@@ -45,11 +50,11 @@ def battle(s, kind):
     now, want = seen(s); start = grab(); start.save(name_ + kind + '.png')
     check('%s: as much of the map as with 1366x768 (%d of %d pixels)' % (kind, now, want), .97 < now / want < 1.03, s.log()[-900:])
     for n in range(3): wheel(-1); time.sleep(.3)
-    time.sleep(.8); check(kind + ': not further out', unlike(start, grab()) < .02)
+    time.sleep(.8); same(kind, 'not further out', start, '_wheel')
     key(0x79); time.sleep(1.2); menu = grab(); menu.save(name_ + kind + '_menu.png')
     # a new battle is black where nobody has been, and the menu shows more of that
     if kind == 'campaign': check(kind + ': the menu hides nothing', dark(menu) < dark(start) + .25, (dark(menu), dark(start)))
-    key(0x1B); time.sleep(1.2); check(kind + ': the same view after the menu', unlike(start, grab()) < .02)
+    key(0x1B); time.sleep(1.2); same(kind, 'the same view after the menu', start, '_after')
 
 
 more = dict(ef={'Resolution Patch Enabled': 1}) if own else dict(Display__GameWidth=1920, Display__GameHeight=1080)
