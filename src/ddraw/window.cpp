@@ -646,6 +646,7 @@ void Window::InstallHooks() {
     g_lockCursor = CfgBool("Display", "LockCursor", true);
     g_placeSetting = PlaceSetting();
     g_idleFix = CfgBool("Fixes", "IdleCPU", true);
+        if (wp) Patches::KeepMenuPause();            // before the game itself hears of it
     g_idleWaitMs = (DWORD)std::max(1, std::min(16, CfgInt("Fixes", "IdleWaitMs", 2)));
     struct H { const char* name; void* fn; void** orig; } hooks[] = {
         {"GetCursorPos", (void*)H_GetCursorPos, (void**)&pGetCursorPos},
