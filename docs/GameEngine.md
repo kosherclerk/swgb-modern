@@ -142,7 +142,7 @@ To find a cliff, `0x55DA10` walks from the attacker to the target in steps of ha
 
 | Address | What it does |
 |---|---|
-| `0x591580` | Collects the enemies in reach of a computer player's unit. It goes through all units that the player knows, and calls `0x551C60`, `0x623DB0` and `0x4C0410` for each one. |
+| `0x591580` | Collects the enemies in reach of a computer player's unit. It goes through all units that the player knows (computer player `+348h` is their number, `+34Ch` the list with 44 bytes for each), and calls `0x551C60`, `0x623DB0` and `0x4C0410` for each one. |
 | `0x4B22B0` | Checks the things on the map in a square, to find what is in a unit's way. `0x415DD0` is an exact copy of this function. |
 | `0x4A76E0` | Calculates the outline around some points, corner by corner. The way finder uses it to go around obstacles. |
 | `0x624610` | Finds a group of units by its number (`+8`) in the list at map `+0x1B4`. |
@@ -260,9 +260,15 @@ A receiver ignores messages it already has (`0x435359`) and keeps messages that 
 
 ### Finding a game
 
-The game doesn't answer searches for its room itself. Windows starts a small helper for this, `dplaysvr.exe`. It listens on port 47624 and answers for all rooms on the PC. If it ends while a room is open, it normally starts again by itself, and the room can still be found.
+The game doesn't answer searches for its room itself. Windows starts a small helper for this, `dplaysvr.exe`. It listens on port 47624 and answers for all rooms on the PC.
 
-In one of 32 test matches, with several games running on one PC, this didn't happen. The room was open, but no helper was running, and the other player never found the room. We don't know why. With one game per PC, we have never seen it.
+**When the helper ends.** It counts the games that have opened a room on this PC. When the last of them has closed, it ends itself.
+
+**A room that nobody can find.** The helper doesn't check whether another game is opening a room at that very moment. If one is, that game still gets the answer that everything is fine, but the helper is gone right after. The room is open, and nobody can find it. The helper doesn't come back by itself. If the host closes the room and opens it again, others can find it.
+
+This can only happen when two games run on the **same PC**, because each PC has its own helper. Players with one game per PC don't run into it, so the mod doesn't change anything here. We saw it once in 32 matches of our tests, which run several games on one PC. We then held the helper at this point on purpose, and the same thing happened.
+
+For developers, in the 32-bit files of Windows 11 (`10.0.26100.4202`): the helper counts at `0x4053E4` and ends itself at `0x4017CD`, without its lock. A game signs up at `0x5DF06D09` in `dpwsockx.dll`. The tests [sign themselves up too](Development.md#network-games), so the count never reaches 0 while they run.
 
 ### Joining a game
 
@@ -287,7 +293,7 @@ The checksums round the position of every unit to whole tiles. A difference can 
 
 ## Data in memory
 
-The mod and its tests read these places. All of them are for Clone Campaigns, and Expanding Fronts uses the same ones. In the base game, the pointer to the game is at `0x6A0FD4`, and the rest is the same.
+The mod and its tests read these places. The mod's [faster calculations](HowItWorks.md#large-battles) use the ones for the map, the tiles and the unit types, and their results are the same as the engine's. All of them are for Clone Campaigns, and Expanding Fronts uses the same ones. In the base game, the pointer to the game is at `0x6A0FD4`, and the rest is the same.
 
 | Where | What |
 |---|---|
@@ -299,9 +305,17 @@ The mod and its tests read these places. All of them are for Clone Campaigns, an
 | Game `+13F4h` | The civilization of each place, one byte each. 30 is random. |
 | World `+10h` | Time of the battle. It stands still while the game is paused. |
 | World `+48h`, `+4Ch` | Number of players, and the list of players. The first one owns the animals and plants. |
+| World `+ACh`, `+B4h` | List of all things on the map by their number, and how many there are. Things with a negative number are in a second list at `+B8h`, `+C0h`. |
 | Player `+78h` | The player's units: `+4` is the list, `+8` is their number |
 | Player `+178h`, `+17Ch` | Position of the player's camera on the map |
+| Unit `+10h`, `+14h` | The unit's number, and the pointer to its type |
+| Unit `+3Ch`, `+58h` | Hit points, and the state. The engine only counts a unit as alive if it has at least 1 hit point and a state of 2 or less. |
 | Unit `+48h`, `+4Ch`, `+50h` | Position on the map and height above it. Birds fly at a height of 9. |
+| Unit type `+3Ch`, `+40h`, `+144h` | Size in both directions, and the range (read by `0x446090`) |
+| Map `+08h`, `+0Ch`, `+BF18h` | Width and height in tiles, and the list of rows. Each tile takes 32 bytes. |
+| Tile `+0Dh`, `+14h` | Number of things on the tile, and the list of them |
+| Map `+1B4h`, `+1E8h`, `+1ECh` | The groups of units: the list, how many there are, and the number for the next one |
+| `0x6AD988` to `0x6AD994` | The area of the move or shot that is being checked: right, left, bottom, top. Used by `0x4B22B0`. |
 | Network `+10C8h` | The current turn |
 | Network `+2040h` + 4 × player | The last turn for which this player's orders have arrived |
 | Network `+15FCh` | Pointer to the turn lengths. There, `+140h` is the turn at which the next length begins, or 0. |

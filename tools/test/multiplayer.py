@@ -3,6 +3,7 @@ Their connections stay on this computer (agent.cpp). Both players give orders, a
 the engine makes of its world are compared: every PC has to compute exactly the same game.
 usage: multiplayer.py [scenario ...] [--dlls=folder with an older build]      without a name: all but ef
 Under Wine without the scenario with the launcher's part."""
+import ctypes as C
 import glob
 import json
 import msvcrt
@@ -105,15 +106,38 @@ class Gungans(Exception):
     has the mod (src/ddraw/mapground.cpp), so it says nothing: another match is played"""
 
 
-def announced(seconds=3):
-    """Do the rooms of this PC answer? Not the games do that, but one helper of Windows for all of them
-    (dplaysvr.exe, port 47624)"""
-    end = time.time() + seconds
-    while True:
-        out = subprocess.run(['netstat', '-an', '-p', 'UDP'], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW).stdout
-        if re.search(r':47624\s', out): return True
-        if time.time() > end: return False
-        time.sleep(.3)
+class Helper:
+    """Not the games answer when somebody looks for a room, but one helper of Windows for all games of the PC
+    (dplaysvr.exe, port 47624). It counts the programs that have opened a room, and ends itself when the last of them
+    has ended. It takes no lock for that (0x4017CD): a game that opens a room at this moment still gets the answer that
+    all is well, but nobody ever finds the room (forced on purpose, and seen once in 32 matches side by side). So the
+    test run signs itself up as one more program, and the helper stays until the end of the run."""
+    kernel = C.WinDLL('kernel32', use_last_error=True)
+    for f in 'OpenMutexW', 'OpenEventW', 'OpenFileMappingW', 'MapViewOfFile': getattr(kernel, f).restype = C.c_void_p
+    PID = int(os.environ.get('SWGB_RUN') or os.getpid())                 # of run.py, for all its matches
+
+    @classmethod
+    def open(cls, kind, name, access=0x1F0003): return C.c_void_p(getattr(cls.kernel, 'Open%sW' % kind)(access, False, r'Local\__DPHelp%s__' % name))
+
+    @classmethod
+    def runs(cls):
+        mutex = cls.open('Mutex', 'Mutex', 0x100000)
+        return bool(mutex.value and cls.kernel.CloseHandle(mutex))
+
+    @classmethod
+    def keep(cls):
+        """the message that a game sends when it opens a room (0x5DF06D09 in dpwsockx.dll), with a port that nobody listens on"""
+        k, handles = cls.kernel, [cls.open('Mutex', 'Mutex', 0x100000), cls.open('Event', 'Event'), cls.open('Event', 'AckEvent'), cls.open('FileMapping', 'Shared', 0xF001F)]
+        mutex, event, answer, shared = handles
+        if not (mutex.value and event.value and answer.value and shared.value): raise RuntimeError("the room is open, but Windows' helper for finding rooms does not run")
+        view = C.c_void_p(k.MapViewOfFile(shared, 0xF001F, 0, 0, C.c_size_t(0)))
+        if k.WaitForSingleObject(mutex, 5000) not in (0, 0x80): raise RuntimeError("Windows' helper for finding rooms is busy")
+        try:
+            C.memmove(view, struct.pack('<IIII', 2, cls.PID, 0, 0), 16); k.SetEvent(event)
+            if k.WaitForSingleObject(answer, 5000): raise RuntimeError("Windows' helper for finding rooms does not answer")
+            result = struct.unpack('<I', C.string_at(view, 16)[12:])[0]
+        finally: k.ReleaseMutex(mutex); k.UnmapViewOfFile(view); [k.CloseHandle(h) for h in handles]
+        if result: raise RuntimeError("Windows' helper for finding rooms: error %#x" % result)
 
 
 class Match:
@@ -159,15 +183,7 @@ class Match:
             p("n.wait('Main Menu', 10)"); p('s.menu(292, 413)')
             if p("n.wait('Main Menu / PlayerName Dialog', 1)"): p("(s.menu(422, 299), text('TEST'), s.menu(324, 353), n.wait('Main Menu', 3), s.menu(292, 413))")
         time.sleep(1.5)
-        self.create(); self.join(again=True)
-
-    def reopen(self):
-        """Seen once in 32 matches side by side: the room was open, but no dplaysvr.exe ran, and nobody
-        found the room however often they looked"""
-        print('  nobody can find the room, and dplaysvr.exe is gone: the room is opened again', flush=True)
-        self.a('s.menu(298, 568)')                             # cancel
-        if not self.a("n.wait('Main Menu', 10)"): raise RuntimeError('the room was not closed: ' + self.a('n.screen()'))
-        time.sleep(1); self.create()
+        self.create(); self.join()
 
     def create(self):
         for _ in range(4):                                     # a click right after the menu appeared can be lost
@@ -191,16 +207,18 @@ class Match:
             code = p('s.p.poll()')
             if code is not None: raise RuntimeError('the game of player %d ended while others joined, code %#x%s' % (i + 1, code, '' if code else ' (Expanding Fronts ends like this after a crash: %TEMP%, battlegrounds_x2.exe_1.*)'))
 
-    def join(self, again=False):
+    def join(self):
+        if not gamelib.WINE: Helper.keep()
         out = list(self.both[1:])
-        for tries in range(15):                                    # its list of games is filled every few seconds
+        for _ in range(15):                                        # its list of games is filled every few seconds
             for b in out:                                      # the first click can be lost here too: then it is still in the main menu
+                if b('n.screen()') == 'Main Menu / OKDialog':  # "Unable to join game." DirectPlay gives up after five seconds, which happens on a busy PC
+                    print('  a player could not join and tries again:', re.findall('DirectPlay error.*', b('s.log()'))[-1:], flush=True); b('(s.menu(400, 330), time.sleep(1))')
                 if b('n.screen()') == 'Main Menu': b('(s.menu(292, 413), time.sleep(1))')
                 b.send("(s.menu(560, 236), s.menu(603, 403), n.wait('MP Setup Screen', 2))[2]"); time.sleep(.3)
             out = [b for b, there in [(b, b.answer()) for b in out] if not there]
             if not out: break
             self.running()
-            if again and tries == 5 and len(out) == len(self.both) - 1 and not gamelib.WINE and not announced(): self.reopen()
         else:
             i = self.both.index(out[0]); out[0]("grab().save('not_joined.png')")
             raise RuntimeError('player %d did not join, picture not_joined.png: %s\n%s' % (i + 1, out[0]('n.screen()'), '' if out[0]('s.wrapper') else self.log(i)[-1500:]))
@@ -435,7 +453,7 @@ def scroll(folder='Game', exe='battlegrounds_x1.exe'):
                     if not moving: usual = same = speed = 0; continue
                     cut = steps[moving[0]:moving[-1] + 1]; usual = max(set(cut), key=cut.count); same = cut.count(usual) / len(cut)
                     speed = 1000 * sum(cut) / (r[moving[-1] + 1][0] - r[moving[0]][0])
-                    if usual and same > .9: break
+                    if usual and same > .9 and 780 < speed < 1050: break
                 check('player %d, %s: %d pictures, %d pixels in %.0f%% of them, %.0f pixels per second' % (i + 1, name, len(moving), usual, same * 100, speed),
                       len(moving) >= 30 and usual and same > .9 and 780 < speed < 1050, steps)
         m.look(); m.same(3)
@@ -556,6 +574,7 @@ def host():
         time.sleep(8); ms = turns(left[0], 6); speed = pace(left[0], 6)
         m.play(8); m.same(4)
         print('  %.0f ms per turn, pace %.2f' % (ms, speed), [re.findall(r'turns of \d+ ms \(.*', m.log(i))[-2:] for i in (0, 1)])
+        if not gamelib.WINE: check('rooms can still be found after the game that opened the first one has ended', Helper.runs())
         check('short turns again: %.0f ms' % ms, ms < 100); check('the pace of the original: %.2f' % speed, 1.05 < speed < 1.16)
 
 

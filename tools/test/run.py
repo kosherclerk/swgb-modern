@@ -198,7 +198,7 @@ class Room:
     free, turn, line = GAMES, threading.Condition(), []
 
     def __init__(self, command):
-        self.games = max({'eight': 8, 'four': 4, 'host': 3}.get(c, 2) for c in command) if command[1].endswith('multiplayer.py') else 1
+        self.games = max({'eight': 8, 'four': 4, 'host': 3, 'rule': 3, 'rule_ef': 3}.get(c, 2) for c in command) if command[1].endswith('multiplayer.py') else 1
 
     def __enter__(self):
         with Room.turn:
@@ -221,7 +221,7 @@ def play(tests, n, own=False):
         env = dict(os.environ, SWGB_BESIDE='1', SWGB_EF_HELD='1')
         if n: env.update(SWGB_BACKGROUND='1', SWGBM_AWAY=str(-4000 - 4000 * n))
         else: env.pop('SWGB_BACKGROUND', None); env.pop('SWGBM_AWAY', None)       # multiplayer.py sets them, and is imported below
-        if own: env.update(SWGB_NET=str(n - WORKERS))
+        if own: env.update(SWGB_NET=str(n - WORKERS), SWGB_RUN=str(os.getpid()))
         if top: env.update(SWGB_GAME=os.path.join(top, 'EF' if (name, c) in eftests else 'Game'))
         with Room(c): t = time.time(); r = subprocess.run(c, capture_output=True, text=True, errors='replace', env=env)
         with lock: report(name, r.returncode, r.stdout + r.stderr, time.time() - t)
