@@ -36,7 +36,7 @@ public sealed class LauncherPrefs
     public Dictionary<string, int?>? EfBefore { get; set; } // Expanding Fronts' own settings before a preset changed them
     public bool EfOwnResolution { get; set; }               // the player wants EF's own resolution: don't ask again
     public List<string> PictureOnly { get; set; } = [];     // versions that use the mod only for the picture (GameExecutable.Key)
-    public string? Language { get; set; }                   // null = that of Windows
+    public string? Language { get; set; }                   // null = that of the system
     public string? Profile { get; set; }                    // faithful | enhanced | custom (null = first run)
 
     private static string PathOf => System.IO.Path.Combine(LauncherLog.Home, "launcher.json");

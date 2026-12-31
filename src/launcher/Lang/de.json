@@ -371,7 +371,7 @@
  "SMOOTHNESS": "FLÜSSIGKEIT",
  "Game frame rate (fps)": "Bildrate des Spiels (fps)",
  "The original game runs at 20 fps. A higher frame rate makes it smoother without changing the game speed. Values above 60 only help on monitors faster than 60 Hz.": "Das Originalspiel läuft mit 20 fps. Eine höhere Bildrate macht es flüssiger, ohne die Spielgeschwindigkeit zu ändern. Werte über 60 helfen nur auf Monitoren mit mehr als 60 Hz.",
- "Minimap refresh (ms)": "Aktualisierung der Minikarte (ms)",
+ "Minimap refresh (ms)": "Takt der Minikarte (ms)",
  "The original is 333 ms.": "Im Original sind es 333 ms.",
  "AUTOSAVE": "AUTOMATISCHES SPEICHERN",
  "Save single-player games": "Einzelspielerspiele speichern",

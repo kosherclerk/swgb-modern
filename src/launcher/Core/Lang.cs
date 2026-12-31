@@ -12,13 +12,13 @@ namespace SWGBModern.Core;
 /// </summary>
 public static class Lang
 {
-    public static readonly (string Code, string Name)[] All = [("en", "English"), ("de", "Deutsch"), ("pl", "Polski"), ("uk", "Українська")];
+    public static readonly (string Code, string Name)[] All = [("en", "English"), ("de", "Deutsch"), ("es", "Español"), ("fr", "Français"), ("pl", "Polski"), ("pt", "Português (Brasil)"), ("uk", "Українська")];
     public static string Current { get; private set; } = "en";
     private static Dictionary<string, string> _texts = [];
     private static readonly Dictionary<string, string> Shown = [];      // back to English, for the log
     private static readonly Lock Door = new();
 
-    /// <summary>code: null or empty for the language of Windows.</summary>
+    /// <summary>code: null or empty (nothing chosen yet) for the language of the system, or English if there is no translation.</summary>
     public static void Use(string? code)
     {
         if (string.IsNullOrEmpty(code)) code = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;

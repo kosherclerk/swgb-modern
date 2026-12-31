@@ -48,6 +48,7 @@ public partial class MainWindow : Window
     {
         if (e.RemovedItems.Count == 0 || !IsLoaded || e.AddedItems is not [Choice to]) return;      // the first choice, made by the program
         _vm.Language = to.Value;                                 // the binding does it only after this event
+        try { _vm.Prefs.Save(); } catch { }                      // the choice counts even if the rest can't be saved now
         if (_vm.ModBusy || _updating || _starting || _vm.Generating) { _vm.Status = T("The new language is used the next time you start the launcher."); return; }
         try { _vm.SaveAll(closing: true); }
         catch (Exception ex) { _ = FileError(T("Could not save settings"), ex); return; }

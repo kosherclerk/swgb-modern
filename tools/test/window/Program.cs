@@ -2,6 +2,7 @@
 // of each, checks that every list shows a choice, that no binding fails and that saving changes nothing.
 // usage: window <folder for pictures> [<game folder> or -] [<language> ...]
 // Without a game folder it makes one up. The settings are in a folder of its own.
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -69,12 +70,29 @@ public static class WindowTest
             AppBuilder.Configure<App>().UseSkia().UseHarfBuzz().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
             Logger.Sink = errors;
             TextTest();
+            FirstLanguageTest();
             foreach (var language in args.Length > 2 ? args[2..] : [.. Lang.All.Select(l => l.Code)]) One(game, language);
             foreach (var e in errors.All.Distinct().Take(20)) Console.WriteLine("      " + e);
             Check($"no failed bindings ({errors.All.Count})", errors.All.Count == 0);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
         return _bad;
+    }
+
+    /// <summary>The first start takes the system's language, or English without a translation. A choice stays.</summary>
+    private static void FirstLanguageTest()
+    {
+        var system = CultureInfo.CurrentUICulture;
+        foreach (var (of, language) in new[] { ("es-MX", "es"), ("fr-CA", "fr"), ("pt-BR", "pt"), ("pt-PT", "pt"), ("de-AT", "de"), ("pl-PL", "pl"), ("uk-UA", "uk"), ("en-GB", "en"), ("ja-JP", "en"), ("", "en") })
+        {
+            CultureInfo.CurrentUICulture = new CultureInfo(of);
+            Lang.Use(new LauncherPrefs().Language);
+            Check($"first start, system language '{of}': {Lang.Current}", Lang.Current == language);
+        }
+        CultureInfo.CurrentUICulture = new CultureInfo("fr-FR");
+        new LauncherPrefs { Language = "es" }.Save(); Lang.Use(LauncherPrefs.Load().Language);
+        Check($"a chosen language stays, whatever the system has: {Lang.Current}", Lang.Current == "es");
+        CultureInfo.CurrentUICulture = system;
     }
 
     /// <summary>White text on black: with the system's gray smoothing no pixel may have a color.</summary>
@@ -170,6 +188,8 @@ public static class WindowTest
                 SizeTest(vm, language);
             }
             foreach (var t in tabs.GetVisualDescendants().OfType<TextBlock>()) if (t.Text is { Length: > 3 } s) texts.Add(s);
+            foreach (var t in tabs.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.Text is { Length: > 3 } && t.TextWrapping == TextWrapping.NoWrap))
+                if (t.TextLayout.WidthIncludingTrailingWhitespace > t.Bounds.Width + 1) Check($"{language}, tab {i + 1}: no room for \"{t.Text}\"", false);
             var scroll = tab.GetVisualDescendants().Concat(tabs.GetVisualDescendants()).OfType<ScrollViewer>().First();
             if (scroll.Extent.Height > scroll.Viewport.Height + 1) { scroll.ScrollToEnd(); Picture(w, $"{language} {i + 1} end"); }
         }
@@ -301,7 +321,7 @@ public static class WindowTest
         MainWindow? next = null;
         using var opened = Window.WindowOpenedEvent.AddClassHandler<MainWindow>((x, _) => next = x);
         w.GetVisualDescendants().OfType<ComboBox>().First(b => b.ItemsSource == ((MainViewModel)w.DataContext!).Languages).SelectedValue = "uk"; Settle();
-        Check("another language opens the window again", next != null && !w.IsVisible && next.IsVisible && next.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == Lang.T("PLAY")) && Lang.Current == "uk");
+        Check("another language opens the window again", next != null && !w.IsVisible && next.IsVisible && next.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == Lang.T("PLAY")) && Lang.Current == "uk" && LauncherPrefs.Load().Language == "uk");
         return next ?? w;
     }
 }
