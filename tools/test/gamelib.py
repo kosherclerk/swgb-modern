@@ -477,7 +477,8 @@ class Session:
             if os.path.exists(os.path.join(GAME, f)):
                 shutil.copy2(os.path.join(GAME, f), self.keep)
         try:
-            if 'x2' in self.exe and not os.environ.get('SWGB_EF_HELD'): EfRegistry.set(self.ef)      # else run.py did
+            self.ef_set = 'x2' in self.exe and not os.environ.get('SWGB_EF_HELD')      # else run.py did
+            if self.ef_set: EfRegistry.set(self.ef)
             for f in self.FILES:
                 if os.path.exists(os.path.join(GAME, f)): os.remove(os.path.join(GAME, f))
             for f in ('ddraw.dll', 'ddraw.ini') if self.wrapper else ('ddraw.dll', 'dsound.dll'):
@@ -513,7 +514,7 @@ class Session:
             self.p.wait()
         time.sleep(.3)
         self.keep_crash()
-        if not os.environ.get('SWGB_EF_HELD'): EfRegistry.restore()
+        if getattr(self, 'ef_set', False): EfRegistry.restore()       # only its own: other tests may be using them
         for f in self.FILES:
             kept, there = os.path.join(self.keep, f), os.path.join(GAME, f)
             if os.path.exists(kept):
