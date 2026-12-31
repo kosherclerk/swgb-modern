@@ -120,12 +120,10 @@ enum class Still { None, Unseen, Part, All };   // Unseen: unchanged, but an out
 // matches every black line of the panel. The game copies what is under the cursor to and fro,
 // so such a rest was found again wherever the cursor went: 2800 of them after 45 minutes,
 // and 20 pictures per second. (whole: the caller knows that nothing is missing.)
-// Only for black ones: a name in the technology tree that comes in at the edge brings its end
-// first, often a few pixels, and without a record the game's own font shows there.
 constexpr int kFewest = 12;
 template <class Item> Still Kept(const Item& it, const uint8_t* cur, int cp, std::vector<uint8_t>& keep, bool whole = false) {
     const int w = it.w, h = it.h;
-    const bool rest = !whole && !it.look->d.ink && (it.piece || !it.lost.empty());
+    const bool rest = !whole && (it.piece || !it.lost.empty());
     if (rest && it.letters < kFewest) return Still::None;
     bool all = true;
     for (int y = 0; y < h && all; y++) all = !memcmp(cur + (size_t)y * cp, &it.expect[(size_t)y * w], w);
