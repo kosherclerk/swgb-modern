@@ -46,6 +46,14 @@ def front():
     pid = C.c_ulong(); user.GetWindowThreadProcessId(C.c_void_p(user.GetForegroundWindow()), C.byref(pid)); return pid.value
 
 
+def program():
+    """the program in front and the kind of its window, for the report: its title is nobody's business"""
+    kernel.OpenProcess.restype = C.c_void_p; h = kernel.OpenProcess(0x1000, 0, front()); path, size = C.create_unicode_buffer(400), C.c_ulong(400)
+    if h: kernel.QueryFullProcessImageNameW(C.c_void_p(h), 0, path, C.byref(size)); kernel.CloseHandle(C.c_void_p(h))
+    kind = C.create_unicode_buffer(100); user.GetClassNameW(C.c_void_p(user.GetForegroundWindow()), kind, 100)
+    return '%s, %s' % (os.path.basename(path.value), kind.value)
+
+
 other = subprocess.Popen([sys.executable, __file__, 'window'], stdout=subprocess.PIPE, text=True)
 try:
     other.stdout.readline()
@@ -58,10 +66,11 @@ try:
                               ('the Windows key', 'key', windows_key)):
             move(SW // 2, SH // 2 - 200); a = clock(); time.sleep(.6); b = clock()
             check('%s: playing before (%s, %d ms in 600)' % (how, screen(), b - a), screen() == 'Game Screen' and b > a)
-            go(); time.sleep(1); away = front() != s.p.pid; a = clock(); time.sleep(.8); b = clock()
+            go(); time.sleep(1); away = front() != s.p.pid; where = program(); a = clock(); time.sleep(.8); b = clock()
             grab().save('alttab_%s_away.png' % name)
-            check('%s: the battle stands still while away (%d ms in 800, in front: %s)' % (how, b - a, 'another program' if away else 'the game'), b == a)
+            check('%s: the battle stands still while away (%d ms in 800, in front: %s)' % (how, b - a, where if away else 'the game'), b == a)
             if away: alt_tab(.05); time.sleep(1)
+            if front() != s.p.pid: print('      not back in the game, in front: ' + program())
             grab().save('alttab_%s_back.png' % name)
             a = clock(); time.sleep(.6); b = clock()
             check('%s: the menu is open back in the game (%s, %d ms in 600)' % (how, screen(), b - a), screen() == 'Game Screen / Menu Dialog' and b == a)
