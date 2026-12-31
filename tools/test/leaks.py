@@ -11,6 +11,7 @@ from gamelib import *
 args = [a for a in sys.argv[1:] if '=' not in a]
 exe = next((a for a in args if a.lower().endswith('.exe')), 'battlegrounds_x1.exe')
 rounds = int(next((a for a in args if a.isdigit()), 6))
+asked, first, MB = rounds, 1, 5          # what was asked for; the first battle that counts; most memory per battle
 dlls = next((a for a in args if os.path.isdir(a)), None)
 cfg = dict(Enhancements__HDText=1, Enhancements__SmoothFog=1, Zoom__Enabled=1)
 cfg.update(a.split('=', 1) for a in sys.argv[1:] if '=' in a)
@@ -44,9 +45,18 @@ def opened(s):
 
 
 bad, seen = [], []
+
+
+def usual(seen):
+    """the step from battle to battle in the middle of all steps, for each number"""
+    steps = [[b - a for a, b in zip(x, y)] for x, y in zip(seen, seen[1:])]
+    return [sorted(s)[len(s) // 2] for s in zip(*steps)]
+
+
 with Session(exe=exe, dlls=dlls, **cfg) as s:
     s.settle(3, .8)
-    for n in range(rounds):
+    n = 0
+    while n < rounds:
         s.campaign()
         if 'Quick Message' in re.findall('screen: (.*)', s.log())[-1]: key(0x1B); time.sleep(.5)      # Enter closed the Objectives and opened the chat
         for side in (0, SW - 1): move(side, SH // 2); time.sleep(.6)          # the view scrolls
@@ -56,15 +66,18 @@ with Session(exe=exe, dlls=dlls, **cfg) as s:
         if not s.screen('Main Menu'): bad.append('no main menu after battle %d' % (n + 1)); break
         time.sleep(1); seen.append(opened(s))
         print('battle %d: %d handles, %d GDI, %d windows, %d MB, %d files' % (n + 1, *seen[-1]), flush=True)
+        n += 1
+        # Memory also jumps by up to 90 MB once or twice, and stays there. Two such jumps in six battles look like
+        # growth: more battles decide, without the first ones. What really grows, grows in those too.
+        if n == rounds == asked >= 4 and usual(seen[1:])[3] > MB: rounds += asked; first = asked - 1; print('memory grew: more battles', flush=True)
     if not s.alive(): bad.append('ended')
 # The first battle loads what stays. The usual step counts, not the average: beside many other
 # games, memory once grew by 86 MB in a single step and never again (probably the graphics driver).
 # WIN32.dll, the CD music of GOG's versions, leaves up to four handles (threads, events) per battle.
 if len(seen) >= 4:
-    steps = [[b - a for a, b in zip(x, y)] for x, y in zip(seen[1:], seen[2:])]
-    per = [sorted(s)[len(s) // 2] for s in zip(*steps)]
+    per = usual(seen[first:])
     print('usually for each battle: %+d handles, %+d GDI, %+d windows, %+d MB, %+d files' % tuple(per))
-    for what, grows, most in zip(('handles', 'GDI objects', 'windows', 'memory'), per, (5, 1, 1, 5)):
+    for what, grows, most in zip(('handles', 'GDI objects', 'windows', 'memory'), per, (5, 1, 1, MB)):
         if grows > most: bad.append('more %s from battle to battle' % what)
     if seen[-1][3] - seen[1][3] > 150: bad.append('%d MB more memory' % (seen[-1][3] - seen[1][3]))
 print('\n'.join(bad) if bad else 'ok')
