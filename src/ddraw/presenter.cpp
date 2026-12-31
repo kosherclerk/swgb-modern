@@ -202,6 +202,32 @@ static bool OnXWayland() {
            (is("SWGBM_XWAYLAND", "1") || is("WINE_HOST_XDG_SESSION_TYPE", "wayland") || is("XDG_SESSION_TYPE", "wayland"));
 }
 
+// Refresh rates of all monitors in use, each once
+static std::vector<int> MonitorRates() {
+    std::vector<int> all;
+    DISPLAY_DEVICEW d = {};
+    d.cb = sizeof(d);
+    for (DWORD i = 0; EnumDisplayDevicesW(nullptr, i, &d, 0); i++) {
+        DEVMODEW dm = {};
+        dm.dmSize = sizeof(dm);
+        if (!(d.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) || !EnumDisplaySettingsW(d.DeviceName, ENUM_CURRENT_SETTINGS, &dm)) continue;
+        const int hz = (int)dm.dmDisplayFrequency;
+        if (hz > 1 && std::find(all.begin(), all.end(), hz) == all.end()) all.push_back(hz);
+    }
+    return all;
+}
+
+// On Wayland no program learns where its window is: Wine says 0,0, whichever monitor it is on.
+// With monitors of different rates the limiter then took the wrong one (75 pictures per second
+// on a 60 Hz monitor). SWGBM_HZ is for the test: it stands for such a wrong rate.
+static int WrongHz() {
+    char s[8];
+    return GetEnvironmentVariableA("SWGBM_HZ", s, sizeof(s)) - 1 < sizeof(s) - 1 ? atoi(s) : 0;
+}
+static bool PlaceUnknown() {
+    return WrongHz() || (OnWayland() && MonitorRates().size() > 1);
+}
+
 void Presenter::LoadOptions(PresentOptions& opt, int& maxFps) {
     const std::string filter = CfgWord("Display", "Filter", {"auto", "nearest", "sharp", "bilinear", "bicubic", "lanczos", "sharpbilinear", "linear", "smooth", "smooth4x"});
     opt.filter = ParseFilter(filter);
@@ -218,6 +244,9 @@ void Presenter::LoadOptions(PresentOptions& opt, int& maxFps) {
     dm.dmSize = sizeof(dm);
     int hz = 60;
     if (EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency > 1) hz = (int)dm.dmDisplayFrequency;
+    if (WrongHz()) hz = WrongHz();
+    if (measuredHz_) hz = measuredHz_;
+    measure_ = opt.vsync && maxFps <= 0 && !measuredHz_ && PlaceUnknown();
     // Drivers can force VSync off ("Wait for vertical refresh: off"); cap at the
     // refresh rate of the monitor the window is on regardless.
     if (maxFps <= 0 && opt.vsync) maxFps = hz;
@@ -260,6 +289,34 @@ public:
 private:
     HANDLE timer_ = nullptr;
     int64_t last_ = Ticks();
+};
+
+// Times pictures that follow each other without a pause. With VSync each waits for the screen,
+// so their rate is the one of the monitor the window is on.
+class RateProbe {
+public:
+    // After each picture shown. True when the measurement is over; hz is 0 if no monitor fits.
+    bool Shown(int& hz) {
+        const int64_t now = Ticks();
+        if (++shown_ <= kFirst) { from_ = now; return false; }       // the first ones only fill the queue
+        const double seconds = (double)(now - from_) / TicksPerSecond();
+        if (shown_ < kFirst + kTimed && seconds < 2) return false;
+        const double rate = (shown_ - kFirst) / seconds;
+        shown_ = 0;
+        hz = 0;
+        for (int m : MonitorRates()) if (fabs(rate - m) < m * 0.03 && (!hz || fabs(rate - m) < fabs(rate - hz))) hz = m;
+        tries_++;
+        LOG("refresh rate: %.1f pictures per second measured%s", rate, hz ? "" : ", which fits no monitor");
+        since_ = GetTickCount();
+        return hz || tries_ >= 3;
+    }
+    bool Due() const { return GetTickCount() - since_ > 2000; }      // the window may still be moved at the start
+    void Again() { *this = RateProbe(); }
+private:
+    static constexpr int kFirst = 10, kTimed = 60;
+    int shown_ = 0, tries_ = 0;
+    int64_t from_ = 0;
+    DWORD since_ = GetTickCount();
 };
 
 // Tells when the settings file was saved.
@@ -428,6 +485,7 @@ void Presenter::Run() {
 
     SettingsWatch settings;
     Pacer pacer;
+    RateProbe probe;
     Stats stats;
     Frame frame;
     bool redraw = true;                        // everything, not only what changed
@@ -438,6 +496,8 @@ void Presenter::Run() {
         if (!running_) break;
         if (InterlockedExchange(&repaint_, 0)) redraw = true;
         if (InterlockedExchange(&displayChanged_, 0)) {   // another monitor, resolution or refresh rate
+            measuredHz_ = 0;
+            probe.Again();
             LoadOptions(opt, maxFps);
             LOG("display changed: frame limiter %d fps", maxFps);
             redraw = true;
@@ -459,6 +519,8 @@ void Presenter::Run() {
             PostMessageW(hwnd_, WM_APP + 0x5157, 0, 0); // window mode / cursor lock, applied on the game thread
             redraw = true;
         }
+        const bool timing = measure_ && probe.Due();
+        if (timing) redraw = true;
         if (r) r->WaitForNextFrame();
         const int64_t t0 = Ticks();
         bool have = SnapshotPrimary(frame);
@@ -533,6 +595,15 @@ void Presenter::Run() {
             }
             stats.shown++;
             stats.Report(frame, vp, backendName_);
+            if (timing) {
+                SetEvent(frameEvent_);
+                if (int hz = 0; probe.Shown(hz)) {
+                    measuredHz_ = hz;
+                    LoadOptions(opt, maxFps);
+                    measure_ = false;
+                    LOG("refresh rate: %s, frame limiter %d fps", hz ? "found" : "not found", maxFps);
+                } else if (probe.Due()) continue;                    // no pause in between
+            }
         }
         guard.Shown(GetTickCount64());
         // Pacing applies to skipped frames too: the game loop waits on this

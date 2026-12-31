@@ -9,6 +9,12 @@ const char* WineVersion() {
     return version ? version() : nullptr;
 }
 
+bool OnWayland() {
+    // SWGBM_WAYLAND is for the tests: to try on Windows what is done there
+    static const bool yes = GetEnvironmentVariableA("SWGBM_WAYLAND", nullptr, 0) || (WineVersion() && GetModuleHandleW(L"winewayland.drv"));
+    return yes;
+}
+
 void* HookIAT(HMODULE module, const char* dll, const char* func, void* replacement) {
     auto base = (uint8_t*)(module ? module : GetModuleHandleW(nullptr));
     auto dos = (IMAGE_DOS_HEADER*)base;

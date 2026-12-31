@@ -7,6 +7,7 @@
 namespace swgbm {
 // Wine's version, or nullptr on Windows.
 const char* WineVersion();
+bool OnWayland();                 // Wine, and its windows are Wayland's own (not X11)
 
 // Replace an import of `module` (the main exe if null) from DLL `dll` named
 // `func` (or MAKEINTRESOURCEA(ordinal), if it is imported by ordinal).

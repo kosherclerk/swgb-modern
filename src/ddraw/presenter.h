@@ -50,6 +50,8 @@ private:
     Overlay* AddInput(Overlay* texts, bool textsChanged, const Viewport& vp, const Frame& f, bool& changed);
     void LoadOptions(PresentOptions& opt, int& maxFps);
     bool autoFilter_ = true;             // Filter=auto: chosen for each frame from its size (render thread only)
+    int measuredHz_ = 0;                 // rate of the screen the window is on, found by timing it (Wayland)
+    bool measure_ = false;               // ... still to do
     volatile LONG scaleMode_ = 0;        // ScaleMode, reloaded live
     std::string rendererName_;
 
