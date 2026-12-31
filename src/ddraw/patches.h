@@ -4,6 +4,8 @@ namespace swgbm { namespace Patches {
 void Apply(GameExe exe);
 void Started(GameExe exe);          // the first call of DirectDraw: Expanding Fronts has made its changes by now
 void SetDisplayRate(int hz);   // pictures shown per second (monitor or limiter)
+void KeepMenuPause();  // called when the game is in front again: the open menu keeps the battle paused
+void WatchJoin(HWND hwnd);   // now and then: a player does not wait for a room for ever
 bool OnBattlefield();  // the battlefield is on top, no menu or dialog over it
 bool Playing();        // ... and the game is not paused (true as well if we cannot tell)
 void TrackScreen();    // at every screen copy: which kind of screen is shown (for zoom)

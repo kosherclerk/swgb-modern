@@ -533,7 +533,7 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     }
     if (msg == WM_TIMER && InputLine::OnTimer(wp)) return 0;
     if (msg == WM_TIMER && wp == kFocusTimer) { TakeFocus(); return 0; }
-    if (msg == WM_TIMER && wp == kLockTimer) { KeepMonitorSize(); NoticeSwitch(); ApplyCursorClip(); Window::PlaceLines(); if (Zoom::AfterMenu()) Presenter::Get().FrameReady(false); return 0; }
+    if (msg == WM_TIMER && wp == kLockTimer) { Patches::WatchJoin(g_hwnd); KeepMonitorSize(); NoticeSwitch(); ApplyCursorClip(); Window::PlaceLines(); if (Zoom::AfterMenu()) Presenter::Get().FrameReady(false); return 0; }
     if (msg == WM_TIMER && wp == kLineTimer) { Window::PlaceLines(); return 0; }
     if (msg == WM_APP + 0x5157) { // settings changed on disk
         g_windowed = CfgWord("Display", "Mode", {"borderless", "windowed"}) == "windowed";

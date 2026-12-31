@@ -178,12 +178,14 @@ class Match:
 
     def room(self):
         """from the main menu into the same room"""
-        a = self.a; self.look_for()
+        self.look_for(); self.menu(); self.create(); self.join()
+
+    def menu(self):
+        """to the list of network games; a new player has to give a name first"""
         for p in self.both:
             p("n.wait('Main Menu', 10)"); p('s.menu(292, 413)')
             if p("n.wait('Main Menu / PlayerName Dialog', 1)"): p("(s.menu(422, 299), text('TEST'), s.menu(324, 353), n.wait('Main Menu', 3), s.menu(292, 413))")
         time.sleep(1.5)
-        self.create(); self.join()
 
     def create(self):
         for _ in range(4):                                     # a click right after the menu appeared can be lost
@@ -394,6 +396,35 @@ def ef():
     def play():
         with Match(ALL, FEW, exe=('battlegrounds_x2.exe',) * 2, folder='EF') as m: m.room(); m.start(); m.play(30); m.same(10)
     with_ef(play)
+
+
+def noanswer(folder='Game', exe='battlegrounds_x1.exe'):
+    """the host's game stands still when somebody joins: DirectPlay connects, but the list of players never comes.
+    That took until Esc. Now the player is back in the menu after 30 seconds (and some 5 until DirectPlay gives
+    up on the host), and can join later"""
+    thread = '(lambda k, h: (k.%s(h), k.CloseHandle(h))[0])(C.windll.kernel32, C.windll.kernel32.OpenThread(2, 0, user.GetWindowThreadProcessId(C.c_void_p(Agent.main() if BACKGROUND else user.GetForegroundWindow()), None)))'
+    with Match(ALL, dict(FEW, Debug__Log=1, Display__Renderer='d3d11'), exe=(exe,) * 2, folder=folder) as m:      # the software renderer is not in pictures of a hidden desktop
+        m.look_for(); m.menu(); m.create(); b = m.both[1]
+        m.a(thread % 'SuspendThread')
+        try:
+            for _ in range(15):                                # its list of games is filled every few seconds
+                if b('n.screen()') == 'Main Menu': b('(s.menu(292, 413), time.sleep(1))')
+                waits = b("(s.menu(560, 236), s.menu(603, 403), n.wait('Status Screen', 1.5))[2]"); t = time.time()
+                if waits: break
+            check('waits for the room', waits, b('n.screen()'))
+            time.sleep(20); check('still waits after 20 s', b('n.screen()') == 'Status Screen', b('n.screen()'))
+            back = b("n.wait('Main Menu / OKDialog', 25)"); t = time.time() - t; time.sleep(.5); b("grab().save('noanswer%s.png')" % ('_ef' * (folder == 'EF')))
+            check('back in the menu after %.0f s' % t, back and 28 < t < 48, b('n.screen()') + '\n' + m.log(1)[-900:])
+        finally: m.a(thread % 'ResumeThread')
+        if not back: return
+        time.sleep(3); b('(s.menu(400, 330), time.sleep(1))'); m.join()
+        check('and can join later', b('n.screen()') == 'MP Setup Screen', b('n.screen()'))
+
+
+def noanswer_base(): noanswer(exe='Battlegrounds.exe')
+
+
+def noanswer_ef(): with_ef(lambda: noanswer('EF', 'battlegrounds_x2.exe'))
 
 
 def join_ef():
@@ -744,7 +775,7 @@ def again():
         check('autosave works again when playing alone', re.search(r'^autosave \d', m.log(0), re.M), m.log(0)[-600:])
 
 
-SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, lost, begins, overlap, difference, unlucky, unlucky_base, unlucky_ef, join_ef, saved, vanished, host, again, rule, ownview, rule_ef, scroll, scroll_ef, ef)}
+SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, lost, begins, overlap, difference, unlucky, unlucky_base, unlucky_ef, noanswer, noanswer_base, noanswer_ef, join_ef, saved, vanished, host, again, rule, ownview, rule_ef, scroll, scroll_ef, ef)}
 
 
 if __name__ == '__main__':

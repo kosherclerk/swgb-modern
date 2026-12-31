@@ -1132,6 +1132,49 @@ bool Playing() {
     return OnBattlefield() && world && !world[0x28];
 }
 
+// The engine pauses a battle by itself while another program is in front, and notes that at
+// game +B3Ch (WM_ACTIVATEAPP: 0x429BE0 in Clone Campaigns, 0x429330 in the base game). Coming
+// back it goes on, also if the game menu was opened meanwhile: the battle ran behind the menu.
+// Without the note it stays paused. +B40h says if the battle was paused before the menu came;
+// 0 lets the menu start it again when it closes, as after a plain F10.
+void KeepMenuPause() {
+    const char* dialog = DialogName();
+    if (!g_game || !*g_game || !dialog || strcmp(dialog, "Menu Dialog") != 0) return;
+    uint8_t* game = const_cast<uint8_t*>(*g_game);
+    if (At<uint32_t>(game, 0xB3C) != 1) return;                    // the player had paused, or a network game
+    const uint32_t none = 0;
+    memcpy(game + 0xB3C, &none, 4);
+    memcpy(game + 0xB40, &none, 4);
+    LOG("back in the game: it stays paused, the menu is open");
+}
+
+// A player joins a room: the game connects, then waits on its loading screen for the list of
+// players from the host (docs/GameEngine.md, "Joining a game"). If that never comes, it waited
+// until somebody pressed Esc. The main menu has a note that it waits (+A1Ch, set at 0x51228F in
+// Clone Campaigns and 0x510BEF in the base game) and since when (+A20h), but nothing reads the
+// time. Joining through another program ends after 30 seconds (0x5EF35E), so this does too.
+// WM_USER with 0x17B4 is what the game sends itself when the host turns the player away: its
+// handler (0x51280C) leaves the match, goes back to the menu and says "Unable to join game."
+void WatchJoin(HWND hwnd) {
+    static bool waits = false;
+    static DWORD since = 0;
+    const char* name = ScreenName();
+    const uint8_t* menu = nullptr;
+    if (name && strcmp(name, "Status Screen") == 0)
+        if (const uint8_t* end = At<const uint8_t*>(g_panels, 0x14))        // the list of all panels: +0 the panel, +8 the next one
+            for (const uint8_t* n = At<const uint8_t*>(end, 8); n && n != end && !menu; n = At<const uint8_t*>(n, 8)) {
+                const uint8_t* panel = At<const uint8_t*>(n, 0);
+                const char* its = panel ? At<const char*>(panel, 0x1C) : nullptr;
+                if (its && strcmp(its, "Main Menu") == 0) menu = panel;
+            }
+    if (!menu || At<uint32_t>(menu, 0xA1C) != 1) { waits = false; return; }
+    if (!waits) { waits = true; since = GetTickCount(); }
+    if (GetTickCount() - since < 30000) return;
+    waits = false;
+    LOG("joining: no answer from the host for 30 seconds, back to the menu");
+    PostMessageA(hwnd, WM_USER, 0x17B4, 0);
+}
+
 void TrackScreen() {
     if (g_game) NetLog::Watch(*g_game, OnBattlefield());
     if (g_game && *g_game) Camera::Look(*g_game, OnBattlefield(), InEditor());
