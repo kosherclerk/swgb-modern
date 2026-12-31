@@ -332,14 +332,17 @@ void TakeFocus() {
 //   gets WM_IME_NOTIFY 10h (IMN_WINE_SET_COMP_STRING). That comes while composing a text too,
 //   so it only counts on the bare battlefield, where there is no line to type in.
 // - coming back: WM_INPUTLANGCHANGEREQUEST to the game's window.
-// A quick Alt+Tab is leave, return and leave within 30 ms, so the last word counts.
+// A quick Alt+Tab is leave, return and leave within 30 ms, so the last word counts. With Alt held,
+// the first leave comes with Tab, and return and leave when Alt is let go: the game menu is open by
+// then, so shortly after a return a leave counts there too.
 constexpr UINT_PTR kLeaveTimer = 0x515B;
 constexpr WPARAM kImeText = 0x10;
 WNDPROC g_imeProc = nullptr;
 bool g_away = false;
+ULONGLONG g_backAt = 0;           // when the player came back last
 
 LRESULT CALLBACK ImeWindowProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
-    if (msg == WM_IME_NOTIFY && wp == kImeText && !g_away && Patches::OnBattlefield()) pSetTimer(g_hwnd, kLeaveTimer, 100, nullptr);
+    if (msg == WM_IME_NOTIFY && wp == kImeText && !g_away && (Patches::OnBattlefield() || GetTickCount64() - g_backAt < 500)) pSetTimer(g_hwnd, kLeaveTimer, 100, nullptr);
     return CallWindowProcW(g_imeProc, h, msg, wp, lp);
 }
 
@@ -358,6 +361,7 @@ void WaylandSwitch(bool away) {
     if (g_away == away) return;
     LOG("Wayland: %s", away ? "the player went to another program" : "back in the game");
     g_away = away;
+    if (!away) g_backAt = GetTickCount64();
     pSendMessageA(g_hwnd, WM_ACTIVATEAPP, !away, 0);
 }
 

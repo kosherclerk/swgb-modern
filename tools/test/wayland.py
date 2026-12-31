@@ -45,6 +45,11 @@ with Session(exe=exe, dlls=dlls) as s:
     leave(); back(); leave(); time.sleep(.4)                 # a quick Alt+Tab
     check('away, back and away again: the battle stands still', runs() == 0)
     back(); time.sleep(.6); check('... with the menu (%s)' % screen(), screen() == 'Game Screen / Menu Dialog' and runs() == 0)
+    key(ESC); time.sleep(.6)
+    last = lambda: re.findall(r'Wayland: (.*)', s.log())[-1].strip()
+    leave(); time.sleep(.9); back(); time.sleep(.002); leave(); time.sleep(.5)      # Alt held: back and away again when it is let go
+    check('Alt held for a second: still away (%s)' % last(), last() == 'the player went to another program' and runs() == 0)
+    back(); time.sleep(.6); check('... and back, with the menu (%s, %s)' % (last(), screen()), last() == 'back in the game' and screen() == 'Game Screen / Menu Dialog' and runs() == 0)
     leave(); time.sleep(.4); back(); time.sleep(.4)
     check('away with the menu open: it stays (%s)' % screen(), screen() == 'Game Screen / Menu Dialog' and runs() == 0)
     key(ESC); time.sleep(.6); back(); time.sleep(.3)          # another keyboard layout chosen

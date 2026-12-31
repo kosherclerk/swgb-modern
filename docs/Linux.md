@@ -90,7 +90,7 @@ The intro videos need FFmpeg. Install it with your package manager. In most dist
 
 ## What has been tested
 
-**The game** was tested on one PC with Wine 11, on Wayland and X11, also with Expanding Fronts. Multiplayer was tested with two copies on that PC.
+**The game** was tested on one PC with Wine 11, on Wayland and X11, also with Expanding Fronts. Multiplayer was tested with two copies on that PC. On Wayland, the desktop was KDE Plasma with two monitors of 60 and 75 Hz. [The pause and the refresh rate](HowItWorks.md#linux) work there.
 
 **The setup** of Wine and DirectPlay was tested on fresh systems without a screen, both with the button and with the commands. A small test program then checked that a network connection works. The systems were:
 
@@ -102,10 +102,10 @@ The intro videos need FFmpeg. Install it with your package manager. In most dist
 
 **Not tested yet:**
 
-- On Wayland: the pause when you switch to another program, and two monitors with different refresh rates. [Both were changed](HowItWorks.md#linux) after version 2.1.6 and only tested on Windows so far.
 - Multiplayer between two Linux PCs
 - The game with a Wine older than version 11
 - The password window of each desktop
+- Playing on a Wayland desktop other than KDE Plasma
 - Other distributions
 
 [How the mod works](HowItWorks.md#linux) has the technical details.
