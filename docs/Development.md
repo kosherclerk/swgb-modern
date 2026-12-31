@@ -37,6 +37,7 @@ py -3.15 tools/test/run.py all --version=steam     # the game tests as another v
 - whether anything is left of a hint after the cursor has moved over it many times
 - how much memory the recording of *Diagnostics* takes at 3840x2160
 - that scrolling behind unchanged messages doesn't draw them again
+- that a scrolled technology tree looks the same as one that was drawn again completely
 - damaged image data
 - the mod's faster number conversion, compared with the engine's own
 - the faster calculations for large battles, compared with the engine's own
@@ -86,6 +87,7 @@ Two to eight hidden copies of the game play against each other on one PC. They r
 | `base`, `ef` | The base game and Expanding Fronts |
 | `overlap` | Two changes of the turn length that arrive together must not put the players [out of sync](Multiplayer.md#shorter-turns-on-bad-connections) |
 | `unlucky`, `unlucky_base`, `unlucky_ef` | Forces the random number that [crashed the original at the start of a match](GameEngine.md#the-crash-at-the-start-of-a-match). The match must start normally. |
+| `noanswer`, `noanswer_base`, `noanswer_ef` | The host's game stands still while somebody joins. [After 30 seconds](Multiplayer.md#joining-a-game), the player must be back in the menu and able to join later. |
 | `join_ef` | Puts an instruction that always crashes at the place where [Expanding Fronts crashed when somebody joined](ExpandingFronts.md#crash-when-somebody-joins). The host must not get there. |
 | `gungans` | A map on which [the Gungan bug](Multiplayer.md#gungans) puts the players out of sync |
 | `rule`, `rule_ef` | [The same camera for all](Multiplayer.md#the-same-camera-for-all), with three different screen sizes |
@@ -153,6 +155,9 @@ This builds both DLLs with AddressSanitizer and UndefinedBehaviorSanitizer. It t
 | `tools/test/compare.py <folder>` | Benchmarks the mod against another `ddraw.dll`, such as cnc-ddraw. See [Performance](Performance.md). |
 | `tools/test/vkcheck.sh` | Runs the Vulkan renderer with the Vulkan validation layer |
 | `tools/test/viewlimit.py [program] [own]` | Tests [the fixed view of the map](Settings.md#how-much-of-the-map-you-see) in a campaign, a single battle and the scenario editor. `own`: with EF's own resolution patch. |
+| `tools/test/alttab.py [program] [folder]` | Switches to another window with the real Alt+Tab, a quick one and the Windows key. The battle must stand still until the menu is closed. Needs the screen. |
+| `tools/test/wayland.py [program] [folder]` | The same for Wayland, on Windows: `SWGBM_WAYLAND=1` turns on the mod's code for it, and the test sends the messages that Wine sends |
+| `tools/test/screenrate.py [folder]` | Gives the mod a wrong refresh rate (`SWGBM_HZ`). It must measure the right one. Needs the screen. |
 | `tools/test/efcrash.py battlegrounds_x2.exe` | Crashes Expanding Fronts on purpose, in the main thread and in another one. Both must be [in the log](ExpandingFronts.md#crash-reports). |
 | `tools/test/guard.sh` | Tests the logic that disables failing renderers |
 | `tools/test/failures.sh` | Tests without the game that a crash at the very start leaves a dump, and that another renderer is used when Direct3D 11 can't create one of its objects |

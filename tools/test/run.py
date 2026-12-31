@@ -51,8 +51,8 @@ ingame = [('panels of all civilizations, Clone Campaigns', game('panels.py', 'ba
           ('technology tree, 1440 lines', game('techtree.py', 1, 1440)),
           ('technology tree', game('techtree.py', 0)), ('technology tree, HD text', game('techtree.py', 1)),
           ('arrow keys', game('keys.py')), ('arrow keys, base game', game('keys.py', 'Battlegrounds.exe')),
-          ('focus and screens', game('screens.py')), ('focus taken from another program', game('behind.py')), ('focus and screens with zoom, base game', game('screens.py', 'Battlegrounds.exe', 1)),
-          ('mouse lock', game('mouse.py')), ('mouse lock, base game, windowed', game('mouse.py', 'Battlegrounds.exe', 'windowed')),
+          ('focus and screens', game('screens.py')), ('focus taken from another program', game('behind.py')), ('Alt+Tab pauses the battle', game('alttab.py')), ('Alt+Tab pauses the battle, base game', game('alttab.py', 'Battlegrounds.exe')), ('focus and screens with zoom, base game', game('screens.py', 'Battlegrounds.exe', 1)),
+          ('leaving the game on Wayland', game('wayland.py')), ('leaving the game on Wayland, base game', game('wayland.py', 'Battlegrounds.exe')), ('mouse lock', game('mouse.py')), ('mouse lock, base game, windowed', game('mouse.py', 'Battlegrounds.exe', 'windowed')),
           ('window, closing in the intro, odd settings', game('window.py')),
           ('menus without freezes', game('menus.py')), ('menus without freezes, base game', game('menus.py', 'Battlegrounds.exe')),
           ('first start without a wait', game('start.py')), ('first start without a wait, base game', game('start.py', 'Battlegrounds.exe')),
@@ -67,10 +67,10 @@ ingame = [('panels of all civilizations, Clone Campaigns', game('panels.py', 'ba
           ('driver that crashes at the start', game('safestart.py')), *(('network game: ' + n, game('multiplayer.py', *a)) for n, *a in (
               ('the same camera for all', 'rule'), ('a view for one player only', 'ownview'), ('even scrolling', 'scroll'), ('8 players', 'eight'), ('4 players and 4 computers', 'four'), ('2 players and 6 computers', 'two'), ('a player who vanishes', 'vanished'), ('the host vanishes', 'host'), ('leaving and playing again', 'again'),
               ('saved and loaded', 'saved'), ('base game, Gungans', 'base', 'gungans'), ('short turns', 'fast', 'fastline'), ('short turns, everyone with the mod', 'fastall'), ('a bad line', 'line'), ('lost messages', 'lost'), ('the start on a bad line', 'begins'), ('two changes in a row', 'overlap'),
-              ('a player who is away', 'away'), ('all options against none', 'settings'), ('without the mod', 'unmodded'), ('4 GB and Steam', 'versions'), ('differences are noticed', 'difference'), ('the unlucky number at the start', 'unlucky'), ('the unlucky number at the start, base game', 'unlucky_base'))),
+              ('a player who is away', 'away'), ('all options against none', 'settings'), ('without the mod', 'unmodded'), ('4 GB and Steam', 'versions'), ('differences are noticed', 'difference'), ('the unlucky number at the start', 'unlucky'), ('the unlucky number at the start, base game', 'unlucky_base'), ('the host does not answer', 'noanswer'), ('the host does not answer, base game', 'noanswer_base'))),
           ('nothing grows from battle to battle', game('leaks.py')),
           ('partial updates', game('partial.py', 'd3d11')), ('partial updates in the other renderers', game('partial.py', 'd3d12', 'vulkan', 'd3d10', 'opengl', 'software')),
-          ('renderers and quitting', game('renderers.py'))]
+          ('renderers and quitting', game('renderers.py')), ('refresh rate, measured', game('screenrate.py'))]
 if WINE: ingame.append(('on the screen under Wine', game('onwine.py')))
 ef = 'battlegrounds_x2.exe'
 has_ef = os.path.exists(os.path.join(os.environ.get('SWGB_GAME') or os.path.join(here, '..', '..', '..', '_test_ef', 'Game'), ef))
@@ -80,16 +80,16 @@ eftests = [('Expanding Fronts: ' + n, game(*a)) for n, a in (
     ('the same view in all games', ('viewlimit.py', ef)), ("the same view in all games, EF's resolution", ('viewlimit.py', ef, 'own')), ('a crash is in the log', ('efcrash.py', ef)),
     ('only the visible part is drawn', ('zoomview.py', ef, 1)), ('hint while zoomed', ('hint.py', ef)),
     ('tooltip while zoomed', ('tooltip.py', ef)), ('technology tree', ('techtree.py', ef, 1)), ('HD text', ('hdtext.py', ef)),
-    ('4 GB option', ('fourgb.py', ef)), ('names and chat while typing', ('inputline.py', ef)), ('Save Game with zoom', ('savezoom.py', ef, 1)), ('first attack', ('firstattack.py', ef)), ('network game', ('multiplayer.py', 'ef')), ('network game, the unlucky number at the start', ('multiplayer.py', 'unlucky_ef')), ('network game, somebody joins', ('multiplayer.py', 'join_ef')),
-    ('focus and screens', ('screens.py', ef, 1)), ('the panels of all civilizations', ('panels.py', ef)), ('mouse lock', ('mouse.py', ef)), ('menus without freezes', ('menus.py', ef)), ('autosave', ('autosave.py', ef)), ('nothing grows from battle to battle', ('leaks.py', ef)), ('first start without a wait', ('start.py', ef)))]
+    ('4 GB option', ('fourgb.py', ef)), ('names and chat while typing', ('inputline.py', ef)), ('Save Game with zoom', ('savezoom.py', ef, 1)), ('first attack', ('firstattack.py', ef)), ('network game', ('multiplayer.py', 'ef')), ('network game, the unlucky number at the start', ('multiplayer.py', 'unlucky_ef')), ('network game, somebody joins', ('multiplayer.py', 'join_ef')), ('network game, the host does not answer', ('multiplayer.py', 'noanswer_ef')),
+    ('focus and screens', ('screens.py', ef, 1)), ('Alt+Tab pauses the battle', ('alttab.py', ef)), ('leaving the game on Wayland', ('wayland.py', ef)), ('the panels of all civilizations', ('panels.py', ef)), ('mouse lock', ('mouse.py', ef)), ('menus without freezes', ('menus.py', ef)), ('autosave', ('autosave.py', ef)), ('nothing grows from battle to battle', ('leaks.py', ef)), ('first start without a wait', ('start.py', ef)))]
 everything = offline + nogame + ingame + eftests
 
 # which tests a source file needs (the first that fits); a file not listed here needs all of them
 NEEDS = [(r'ddraw/inputline', 'inputline'), (r'src/launcher/Core/(Installer|CdMusic|GameStart)', 'versions fourgb'), (r'SaveBackups|ddraw/savebackup', 'savebackup autosave'), (r'src/launcher/Lang|tools/(check_lang|cstext)', ''), (r'src/launcher/|docs/|\.md$|^\.|package\.sh|test/(launcher\.ps1|userdotnet|linux\.sh|wine|onwine|window/|mods/)', ''),
          (r'ddraw/text(layer|overlay)', 'leaks hdtext zoom zoomview savezoom dialog tooltip techtree'), (r'ddraw/effects', 'fog camera leaks'),
          (r'ddraw/camera', 'viewlimit multiplayer'), (r'ddraw/zoom', 'viewlimit zoom zoomkeys efzoom zoomstart zoomview hint savezoom dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'panels techtree tooltip savebackup savezoom'),
-         (r'ddraw/patches', 'firstattack panels inputline camera rate fog zoom zoomview hint savezoom dialog tooltip techtree screens mouse autosave start menus multiplayer'), (r'ddraw/netlog', 'multiplayer autosave mouse'), (r'ddraw/(mapground|netturn|netlost)', 'multiplayer'), (r'test/(peer|netstate)\.py', 'multiplayer'),
-         (r'ddraw/(presenter|backends/)|shaders', 'vkcheck autofilter partial renderers safestart inputline'), (r'ddraw/window', 'keys zoomkeys mouse screens behind window dialog inputline savezoom'),
+         (r'ddraw/patches', 'firstattack panels inputline camera rate fog zoom zoomview hint savezoom dialog tooltip techtree screens alttab mouse autosave start menus multiplayer'), (r'ddraw/netlog', 'multiplayer autosave mouse'), (r'ddraw/(mapground|netturn|netlost)', 'multiplayer'), (r'test/(peer|netstate)\.py', 'multiplayer'),
+         (r'ddraw/(presenter|backends/)|shaders', 'vkcheck autofilter partial renderers screenrate safestart inputline'), (r'ddraw/window', 'keys zoomkeys mouse screens behind alttab wayland window dialog inputline savezoom'),
          (r'ddraw/(audiofix|netfix)|src/dsound/', 'sanitize menus versions multiplayer'), (r'ddraw/video', 'window'),
          (r'ddraw/crash', 'efcrash failures sanitize renderers'), (r'ddraw/(capture|diag)', 'sanitize textlayer renderers'), (r'ddraw/dllmain', 'versions menus start autosave sanitize')]
 
@@ -142,7 +142,7 @@ if not has_ef and not WINE and any(t in eftests for t in chosen):
     failed.append('Expanding Fronts (no copy)'); chosen = [t for t in chosen if t not in eftests]
 # only on the screen: the pointer, the focus and the window themselves, and the renderers
 # whose picture can't be read from inside a hidden game (agent.cpp)
-SCREEN = ('mouse', 'screens', 'behind', 'window', 'keys', 'renderers')
+SCREEN = ('mouse', 'screens', 'behind', 'window', 'keys', 'renderers', 'alttab', 'screenrate')
 on_screen = lambda t: os.path.splitext(os.path.basename(t[1][1]))[0] in SCREEN or 'software' in t[1]
 games = [t for t in chosen if t in ingame + eftests]
 version = next((a.split('=')[1] for a in sys.argv if a.startswith('--version=')), None)

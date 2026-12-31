@@ -69,6 +69,8 @@ The technology tree has artwork and row spacing for 600, 768 and 1024 lines. At 
 
 **How it scrolls.** The game moves the picture that is already there and draws only the new cards at the edge. The names are part of that picture, so they aren't drawn again. At 1920×1080, a card is 63 pixels wide and the next one starts after 67 pixels. All names have the same color and font.
 
+In Expanding Fronts, the strip that is drawn after scrolling is one column of pixels wider than the distance the picture was moved. A name that begins in this strip is drawn as a whole, also over its own end, which was already there. We saw this in our recordings of the game's drawing, not in its code.
+
 ## Drawing
 
 The CPU draws everything into an 8-bit image, in which each pixel is a number from 0 to 255. A palette says which color each number stands for. [Color pipeline](ColorPipeline.md) describes the image formats, the palettes and the drawing functions.
@@ -182,6 +184,23 @@ The engine has several places where it waits longer than it needs to:
 | Returning to the menu | It tries every type of network connection to see which ones work. | 2–3 s |
 | Changing screens | It fades the colors in a loop and does nothing else in that time. Leaving a mission has four of these fades. | 130 ms each |
 
+### Switching to another program
+
+The game learns from Windows that it is in front or not (`WM_ACTIVATEAPP`, handled at `0x429BE0` in Clone Campaigns and `0x429330` in the base game). While it is in the background, its main loop (`0x425E60`) only waits for messages. It doesn't draw anything.
+
+**The game pauses by itself.** If a single-player battle is running and the player switches away, the game pauses it. When the player comes back, it goes on. These fields belong to the game object (its address is at `0x6A3684` in Clone Campaigns):
+
+| Field | Meaning |
+|---|---|
+| `+30h` | 1 while the game is in front |
+| `+1DCh` | What the game is doing. It only pauses by itself with the values 4, 6 and 7. |
+| `+B3Ch` | 1 if the game paused by itself. Coming back, it clears this field and ends the pause. |
+| `+B40h` | 1 if the battle was already paused before a menu opened. If it is 0, the battle goes on when the menu closes (`0x45E98D`). |
+
+**A flaw in this:** when the player comes back, the game doesn't check whether a menu has been opened in the meantime. The battle then runs behind the open menu. In the original this can hardly happen, but [the mod opens the menu](HowItWorks.md#mouse-and-keyboard) when you switch away.
+
+**During loading**, nothing has to be paused. The clock of the battle is still at 0, and a mission shows its objectives first.
+
 ## Text and input
 
 **Text.** The game uses Windows' own functions (GDI) to draw all interface text into its 8-bit picture. The text has the resolution of the game and gets blocky when the picture is enlarged.
@@ -276,7 +295,9 @@ For developers, in the 32-bit files of Windows 11 (`10.0.26100.4202`): the helpe
 2. The game of the host adds the new player (`0x436F8A` to `0x43744A`) and sends the list of all players to everyone (`0x435EE0`).
 3. When the new player's game finds itself in this list (`0x43448C`), it opens the room.
 
-**There is no time limit.** The game saves the time at which it started to join (`0x5122A1`), but we found no code that uses it. If the host's game ends after step 1, the other player stays on the loading screen until they press Esc. The list is sent without a guarantee, so a lost list should have the same effect. We saw the first case in Expanding Fronts, where [a bug causes it](ExpandingFronts.md#crash-when-somebody-joins). The second case and the addresses are only read from the code.
+**The original has no time limit.** The main menu notes that it waits (`+A1Ch`) and since when (`+A20h`). Both are set at `0x51228F` in Clone Campaigns and `0x510BEF` in the base game, but we found no code that uses the time. If the host's game ends or hangs after step 1, the other player stays on the loading screen until they press Esc. The list is sent without a guarantee, so a lost list should have the same effect. We saw the first case in Expanding Fronts, where [a bug causes it](ExpandingFronts.md#crash-when-somebody-joins). The second case and the addresses are only read from the code. [The mod adds a limit](Multiplayer.md#joining-a-game).
+
+**How the game ends it.** Esc is handled at `0x4296A9`. If the host turns a player away, the game sends itself the message `WM_USER` with `0x17B4`. The main menu handles it at `0x51280C`: it leaves the match, goes back to the menu and shows "Unable to join game."
 
 **DirectPlay has a limit of its own.** Step 1 can fail with the message "Unable to join game." We saw this once, on a test PC that was very busy: DirectPlay gave up after about 5 seconds. Joining again worked.
 

@@ -24,6 +24,14 @@ The original multiplayer code has two weak points: orders are slow even on a per
 
 In Expanding Fronts, the mod doesn't change turns or messages, because Expanding Fronts has its own solution for both.
 
+## Joining a game
+
+In the original, a player who joins can wait forever on the loading screen if the host's game doesn't answer, for example because it hangs or has just closed. [How the game works](GameEngine.md#joining-a-game) explains why. Up to version 2.1.6, only Esc helped.
+
+With the mod, the wait ends after 30 seconds. The game itself uses the same limit when you join through another program. The player is back in the menu, reads "Unable to join game." and can try again. If the host's PC no longer reacts at all, leaving takes about 5 more seconds, because DirectPlay waits for an answer.
+
+Only the player who joins needs the mod for this.
+
 ## Shorter turns
 
 Setting: `FastTurns`, on by default

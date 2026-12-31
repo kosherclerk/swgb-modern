@@ -61,7 +61,7 @@ Fixes for crashes and for multiplayer games that go out of sync stay on.
 | `MinimapRefreshMs` | `100` | How often the minimap updates, in milliseconds. The original is 333. |
 | `SmoothScroll` | `1` | Scroll smoothly every frame instead of jumping half a tile at a time. Also works in Expanding Fronts. |
 | `ScrollSpeedPct` | `80` | Scroll speed with `SmoothScroll`, as a percentage of the in-game setting |
-| `PauseOnFocusLoss` | `1` | Open the game menu when you switch to another program. This pauses single-player games. |
+| `PauseOnFocusLoss` | `1` | Open the game menu when you switch to another program. This pauses single-player games until you close the menu. |
 | `FastTurns` | `1` | [Faster orders in multiplayer](Multiplayer.md#shorter-turns). Units react about 0.1 seconds after an order instead of 0.4. The game speed stays the same. Only the player who creates the game needs this, but it works best if everyone has the mod. No effect in Expanding Fronts, where orders are already fast. |
 | `AutoSaveMinutes` | `0` | Save single-player games every so many minutes of play, as `Autosave 1`, `Autosave 2` and so on. `0` turns it off. |
 | `AutoSaveFiles` | `5` | How many autosaves to keep. The oldest one is replaced. |

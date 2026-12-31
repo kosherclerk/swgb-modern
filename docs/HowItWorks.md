@@ -122,7 +122,7 @@ The text picture is now divided into strips of 32 rows. The mod calculates a num
 
 Up to version 2.1.5, the mod could mistake other black pixels for such a piece. This happened most often on the bottom panel, because the panel is mostly black. The mod then found the piece again wherever the cursor went, and its list of texts kept growing. In one Expanding Fronts battle, the list had about 4,700 entries after 45 minutes, and 2,800 of them counted as visible, although there was almost no text on the screen. The mod compares each visible text with all the others, so this took more and more time. The frame rate dropped from 60 to about 20, although the processor and the graphics card still had time left. Restarting the game helped, because the list was empty again.
 
-A piece of a text now needs at least 12 pixels of its letters to count. Smaller pieces are dropped. Short texts that are complete, such as a single period, aren't affected.
+A piece of a text now needs at least 12 pixels of its letters to count. Smaller pieces are dropped. There is one exception: a small piece that isn't black counts as long as its letters and the pixels right next to them haven't changed. Short texts that are complete, such as a single period, aren't affected.
 
 **Pieces of names in the technology tree.** When the tree scrolls, a name at the edge can leave the picture. Up to version 2.1.5, the mod kept such a name in its list and checked later whether it was still there. By then, another card was at that place. All names have the same color, and the cards have the same distance from each other. So some strokes of the new name could be at exactly the same pixels as strokes of the old one. The mod could then take the old name for still being there and show pieces of it over the new one. We only saw this in a test program that scrolls a similar tree, not in the game itself.
 
@@ -130,7 +130,11 @@ Now, when a part of the picture is moved over a text, that text is removed from 
 
 **Names cut at the edge.** While the tree scrolls, a name at the edge can be drawn in two parts. The mod draws each part at the size of your screen. Up to version 2.1.5, the position of each part was rounded on its own. If the picture isn't enlarged by a whole number, for example from 1920 to 2560 pixels, the two parts could be one screen pixel apart. The mod now rounds the place where the whole name starts, so all of its parts fit together.
 
-**What is left.** In Expanding Fronts, we still see a small flaw in about 1 of 35,000 pictures while the tree scrolls: three to six pixels at the end of a name are slightly too bright, for one picture only. The pixels are in the game's own font there. One possible reason is the rule for small pieces above, because the end of a name is often just a few pixels when it comes in at the edge. We tried the rule for black texts only. It didn't clearly help in the game, and leftover pieces of hints came back, so it still applies to all colors.
+**White dots at the end of a name.** Up to version 2.1.6, a few bright dots could stay next to a name in Expanding Fronts' technology tree while it scrolled, for one picture. In our test, this happened in about 1 of 900 pictures.
+
+When a card comes in at the left edge, the end of its name appears first, often just two or three pixels. The game then moves the picture, [redraws one column more than necessary](GameEngine.md#the-technology-tree) and draws the whole name over its old end. The mod saw changed pixels right next to such a small piece and dropped it. The remaining pixels then counted as the picture behind the new name, so the mod left them on the screen.
+
+If only the first or last column of a text has changed and everything else is exactly as it was drawn, the rest of the text now counts. In about 4,800 pictures, the dots didn't appear again.
 
 The same layer keeps text at its normal size when you zoom.
 
@@ -209,6 +213,8 @@ We also tried calculating the world less often when a battle gets too slow. The 
 
 **Mouse position.** The game thinks that it runs at its own resolution at the top left of the screen. The mod hooks the Windows functions for the window and the mouse and converts all coordinates.
 
+**Switching to another program.** Setting: `PauseOnFocusLoss`. When you leave a battle, the mod presses F10 for you, so the menu is open when you come back. Up to version 2.1.6, the battle went on behind that menu, because [the game ends its own pause](GameEngine.md#switching-to-another-program) when you return. The mod now removes the game's note about this pause, so the battle waits until you close the menu. If you had paused the game yourself, it stays paused after that. Network games don't pause.
+
 **Mouse lock.** Setting: `LockCursor`. During a battle, the mouse stays inside the picture, so you can scroll at the edge when you have several monitors. It is free in menus, when the game is paused and in other programs.
 
 **Keys.** The mod returns only the [two defined bits](GameEngine.md#text-and-input) of each key's state. This stops the map from scrolling by itself.
@@ -246,6 +252,8 @@ The launcher runs directly on Linux and starts the game with Wine. [The game on 
 - On Wayland, the desktop decides on which monitor the game opens. If you choose a monitor other than the primary one, the game uses X11.
 - If the game runs on X11 on a Wayland desktop with a monitor faster than 62 Hz, the mod uses its own frame rate limiter. VSync would limit the game to about 60 fps there.
 - On Wayland, the mod's picture covers the game's text boxes for names and chat. The mod draws the typed text into the picture instead.
+- On Wayland, Wine 11 doesn't tell a game that you switched to another program, so the battle went on. The mod now watches two other messages from Wine. When you leave, Wine clears the text of your input method (`WM_IME_NOTIFY` with `10h`). When you come back, it reports your keyboard layout (`WM_INPUTLANGCHANGEREQUEST`). The mod then tells the game what Wine doesn't. We recorded these messages on a real Linux PC, but so far tested the new code only on Windows, with the same messages.
+- On Wayland, Wine doesn't know on which monitor the game is. With two monitors of different speeds, the mod could take the wrong refresh rate, for example 75 pictures per second on a 60 Hz monitor. In this case, the mod now measures it: two seconds after the start, it shows 60 pictures without a pause and checks how long that takes. This is also tested only on Windows so far, with a wrong rate given on purpose.
 
 **Multiplayer and the CD check**
 

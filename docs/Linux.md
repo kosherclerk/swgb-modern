@@ -102,6 +102,7 @@ The intro videos need FFmpeg. Install it with your package manager. In most dist
 
 **Not tested yet:**
 
+- On Wayland: the pause when you switch to another program, and two monitors with different refresh rates. [Both were changed](HowItWorks.md#linux) after version 2.1.6 and only tested on Windows so far.
 - Multiplayer between two Linux PCs
 - The game with a Wine older than version 11
 - The password window of each desktop
