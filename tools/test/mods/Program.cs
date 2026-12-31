@@ -407,6 +407,10 @@ try
         Check("a file is replaced as a whole or not at all", refused && new FileInfo(P("Swap", "x.dll")).Length == 1000 && Directory.GetFiles(P("Swap")).Length == 1);
     }
     SafeFile.WriteBytes(P("Swap", "x.dll"), new byte[5], 2); Check("... and replaced when it is free", new FileInfo(P("Swap", "x.dll")).Length == 5);
+    // a virus scanner looks at the settings for a moment: they are saved all the same
+    var held = new FileStream(P("Swap", "x.dll"), FileMode.Open, FileAccess.Read, FileShare.None); var free = Task.Run(() => { Thread.Sleep(400); held.Dispose(); });
+    bool saved = true; try { SafeFile.WriteText(P("Swap", "x.dll"), "ab"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { saved = false; } free.Wait();
+    Check("settings are saved when another program holds the file for a moment", saved && File.ReadAllText(P("Swap", "x.dll")) == "ab");
     var pack = new MemoryStream();
     using (var z = new ZipArchive(pack, ZipArchiveMode.Create, true)) using (var w = z.CreateEntry("ffmpeg-1/bin/ffmpeg.exe").Open()) for (int i = 0; i < 90000; i++) w.Write(Encoding.ASCII.GetBytes($"{i * 7919}, "));
     var damaged = pack.ToArray(); Put(P("Pack", "good.zip"), damaged); Array.Fill(damaged, (byte)0xFF, damaged.Length / 2, 400); Put(P("Pack", "bad.zip"), damaged);

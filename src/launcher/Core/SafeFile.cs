@@ -12,8 +12,8 @@ public static class SafeFile
     /// </summary>
     public static void WriteText(string path, string text) => WriteBytes(path, new UTF8Encoding(false).GetBytes(text));
 
-    /// <summary>tries: more than one for a file that a virus scanner or the game that just ended may still hold.</summary>
-    public static void WriteBytes(string path, byte[] bytes, int tries = 1)
+    /// <summary>tries: a virus scanner or the game that just ended may still hold the file, mostly for a moment.</summary>
+    public static void WriteBytes(string path, byte[] bytes, int tries = 4)
     {
         var temp = path + ".new";
         try
