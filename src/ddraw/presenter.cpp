@@ -101,7 +101,7 @@ void Presenter::SetOverlay(const uint32_t* px, int w, int h, float x, float y, f
         if (resized) o.pixels.assign((size_t)w * h, 0);
         if (y0 < 0 || resized) { y0 = 0; y1 = h; }
         if (y1 > y0) memcpy(o.pixels.data() + (size_t)y0 * w, px + (size_t)y0 * w, (size_t)(y1 - y0) * w * 4);
-        if (!o.visible || ovChanged_ == false) { o.dirtyY0 = y0; o.dirtyY1 = y1; }
+        if (resized || !ovChanged_) { o.dirtyY0 = y0; o.dirtyY1 = y1; }
         else { o.dirtyY0 = std::min(o.dirtyY0, y0); o.dirtyY1 = std::max(o.dirtyY1, y1); }
         o.visible = true; o.width = w; o.height = h; o.x = x; o.y = y; o.w = rw; o.h = rh; o.hideFrame = hideFrame;
         ovChanged_ = true;

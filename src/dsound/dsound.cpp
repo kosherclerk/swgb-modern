@@ -386,6 +386,7 @@ public:
     }
     STDMETHOD(DuplicateSoundBuffer)(LPDIRECTSOUNDBUFFER src, LPDIRECTSOUNDBUFFER* out) override {
         if (!src || !out) return DSERR_INVALIDPARAM;
+        if (((Buffer*)src)->primary_) return DSERR_INVALIDCALL;   // it has no sound of its own to share
         *out = new Buffer(*(Buffer*)src);
         return DS_OK;
     }
