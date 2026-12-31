@@ -28,7 +28,7 @@ bool SlpDecode(const uint8_t* d, size_t size, std::vector<SlpFrame>& out) {
             if (l == -32768 || r == -32768) continue;
             size_t p = U32(d + cmdo + y * 4);
             int x = l;
-            auto put = [&](int v) { if (x >= 0 && x < f.w) f.at(x, y) = (int16_t)v; x++; };
+            auto put = [&](int v) { if (x >= 0 && x < f.w) f.at(x, y) = (int16_t)(v & 255); x++; };       // + 16 can go past the palette
             // the data can be cut short or damaged (mods): past the end reads as 0x0F, end of row
             auto next = [&]() -> int { return p < size ? d[p++] : 0x0F; };
             while (p < size) {
