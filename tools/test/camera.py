@@ -1,7 +1,8 @@
 """Camera movement test in the real game: every displayed frame of a scroll must
 move the picture by the same number of pixels, and only in the scroll direction.
 Uses the exact view positions the DLL records ([Debug] CameraTrace), so it needs
-no guessing from screenshots.   usage: camera.py [program] [smoothfog 0|1] [renderer] [hz] [own]
+no guessing from screenshots. Also changes of direction with both keys down.
+usage: camera.py [program] [smoothfog 0|1] [renderer] [hz] [own]
 hz: as on a monitor that fast (VSync off, limited to that many pictures)
 own: Expanding Fronts sets the size of the game itself"""
 import os
@@ -66,6 +67,26 @@ with Session(exe=exe, ef={'Resolution Patch Enabled': 1} if own else None, dlls=
         if hz and body and abs(sum(gaps) / len(gaps) - 1000 / hz) > 1000 / hz * .1: ok = False   # fewer pictures than wanted
         failed += not ok
         print('%-5s %-16s %2d frames, %.1f ms, step %s, different: %d %s late: %d %s' % ('ok' if ok else 'FAIL', name, len(body), sum(gaps) / max(1, len(gaps)), common[0], len(odd), dict(Counter(odd).most_common(4)) if odd else '', len(late), dict(Counter(late).most_common(4)) if late else ''))
+    # A new direction, pressed while the opposite key is still down: the map has to turn at
+    # once, and turn back when the new key goes up first. The engine alone let left and up win.
+    for name, old, new, way in (('left to right', 0x25, 0x27, (1, 0)), ('right to left', 0x27, 0x25, (-1, 0)), ('up to down', 0x26, 0x28, (0, 1)), ('down to up', 0x28, 0x26, (0, -1))):
+        def went():
+            """the directions of the pictures since the last call, without repeats"""
+            global seen
+            r = rows(); new_ones = r[seen - 1:]; seen = len(r)
+            ways = [tuple((d > 0) - (d < 0) for d in (b[1] - a[1], b[2] - a[2])) for a, b in zip(new_ones, new_ones[1:])]
+            return [w for i, w in enumerate(ways) if w != (0, 0) and (not i or ways[i - 1] != w)]
+        back = (-way[0], -way[1])
+        seen = len(rows())
+        key(old, True); time.sleep(.3); first = went()
+        key(new, True); time.sleep(.3); both = went()
+        key(new, False); time.sleep(.3); again = went()
+        key(new, True); time.sleep(.1); key(old, False); time.sleep(.3); after = went()
+        key(new, False); time.sleep(.3); went()
+        # one picture may still go the old way after a key changed
+        ok = first == [back] and both in ([way], [back, way]) and again in ([back], [way, back]) and after in ([way], [back, way])
+        failed += not ok
+        print('%-5s %-16s %s' % ('ok' if ok else 'FAIL', name, '' if ok else 'old key %s, both %s, old key %s, new key %s' % (first, both, again, after)))
     if not s.alive():
         failed += 1
         print('FAIL the game crashed')

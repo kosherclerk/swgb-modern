@@ -174,6 +174,12 @@ The engine turns the time since the last step into a distance and rounds it down
 
 ### Waiting
 
+**Two opposite arrow keys.** The routine for the arrow keys (`0x5FD480` in Clone Campaigns, `0x5F97A0` in the base game) asks for *left* before *right* and for *up* before *down*, and takes the first one that is held down. If both are down, *left* and *up* always win. Players notice this when they change direction quickly and press the new key before they release the old one: from right to left, the map turns at once. From left to right, it goes on to the left until the old key is up.
+
+The keys aren't fixed. The engine looks them up in its table of shortcuts, group 2 (`0x486B20`, the table is at `+0x12AC` in the game object). Commands 0 to 3 are left, right, up and down. Commands 4 to 7 are the same for a second set of keys.
+
+We found the same order in the technology tree, *left* before *right* (`0x464A99`). This is only read from the code, not tried.
+
 The engine has several places where it waits longer than it needs to:
 
 | When | What happens | How long |

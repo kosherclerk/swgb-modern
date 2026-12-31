@@ -373,6 +373,55 @@ bool ExactCamera() {
     return exact.From(set, 5) && view.From(read, 6);
 }
 
+// Two opposite scroll keys at once. The key routine (CC 0x5fd480) asks for left before right and
+// for up before down, and takes the first that is held. Who changed from left to right and
+// pressed the new key before the old one was up went on to the left until then, while a change
+// from right to left worked at once. Here the key pressed last wins, in all directions: the
+// other one is taken out of the state that the routine reads.
+//   key = keyOf(table, group 2, command, out: three modifiers)   CC 0x486b20
+//   commands 0-3: left, right, up, down; 4-7: the same for a second set of keys
+struct ScrollKeys {
+    using KeyOf = int(__thiscall*)(void* table, int group, int command, uint8_t* a, uint8_t* b, uint8_t* c);
+    KeyOf keyOf = nullptr;
+    void** game = nullptr;                // the game object; its key table is at +12ACh
+    BOOL(WINAPI** state)(PBYTE) = nullptr;
+    struct { bool held[2]; int first; } axis[2] = {{{}, -1}, {{}, -1}};
+} g_scrollKeys;
+
+BOOL WINAPI ScrollKeyState(PBYTE keys) {
+    ScrollKeys& k = g_scrollKeys;
+    const BOOL ok = (*k.state)(keys);
+    void* table = *k.game ? At<void*>((uint8_t*)*k.game, 0x12AC) : nullptr;
+    if (!ok || !table) return ok;
+    for (int a = 0; a < 2; a++) {
+        int key[2][2];
+        bool held[2] = {};
+        for (int side = 0; side < 2; side++)
+            for (int set = 0; set < 2; set++) {
+                uint8_t mod[3];
+                const int v = k.keyOf(table, 2, set * 4 + a * 2 + side, &mod[0], &mod[1], &mod[2]);
+                key[side][set] = v > 0 && v < 256 ? v : 0;
+                held[side] |= key[side][set] && keys[key[side][set]] > 1;
+            }
+        auto& before = k.axis[a];
+        if (!(held[0] && held[1])) before.first = -1;
+        else if (before.first < 0 && before.held[0] != before.held[1]) before.first = before.held[1];
+        before.held[0] = held[0]; before.held[1] = held[1];
+        if (before.first >= 0) for (int v : key[before.first]) keys[v] = 0;
+    }
+    return ok;
+}
+
+bool NewestScrollKey(uintptr_t keyScroll) {
+    const uintptr_t call = keyScroll - 0x25D, ask = keyScroll - 0x219;
+    static const uint8_t callIs[] = {0xFF, 0x15}, gameIs[] = {0xA1}, askIs[] = {0x53, 0x6A, 0x02, 0xE8};   // push ebx (0); push 2; call
+    if (!keyScroll || !PatchCheck(call, callIs, 2) || !PatchCheck(call + 6, gameIs, 1) || !PatchCheck(ask - 3, askIs, sizeof(askIs))) return false;
+    g_scrollKeys.state = At<BOOL(WINAPI**)(PBYTE)>((uint8_t*)call, 2);
+    g_scrollKeys.game = At<void**>((uint8_t*)call, 7);
+    g_scrollKeys.keyOf = (ScrollKeys::KeyOf)(ask + 5 + At<int32_t>((uint8_t*)ask, 1));
+    return PatchJump(call, (void*)&ScrollKeyState, 6, true);
+}
+
 void ApplySmoothScroll(const ExeLayout& L) {
     if (!CfgBool("Fixes", "SmoothScroll", true)) return;
     g_scrollScale = std::clamp(CfgInt("Fixes", "ScrollSpeedPct", 80) / 100.0f, 0.25f, 4.0f);
@@ -421,8 +470,9 @@ void ApplySmoothScroll(const ExeLayout& L) {
             how = "2 px (the fog checkerboard's period)";
         }
     }
-    LOG("smooth scroll: %d of 3 scroll routines patched, view steps %s, speed %d%%", ok, how, (int)(g_scrollScale * 100 + 0.5f));
-    Patched("smooth scrolling", ok == 3 && how != unchanged);
+    const bool newest = NewestScrollKey(L.keyScroll);
+    LOG("smooth scroll: %d of 3 scroll routines patched, view steps %s, speed %d%%, the newest key wins: %s", ok, how, (int)(g_scrollScale * 100 + 0.5f), newest ? "ok" : "no");
+    Patched("smooth scrolling", ok == 3 && how != unchanged && newest);
 }
 
 // Palette fades. The engine changes the palette in a busy loop for 130 ms per

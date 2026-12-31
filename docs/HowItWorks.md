@@ -75,6 +75,8 @@ The position is a multiple of 2 pixels, so that the fog's checkerboard still fit
 
 The mod also fixes the vertical jumps on slopes.
 
+If you hold two opposite arrow keys, the map follows the key you pressed last. In the original, [left and up always win](GameEngine.md#scrolling), so the map seemed to get stuck when you changed direction quickly. This also works with your own shortcuts for scrolling.
+
 In multiplayer games with short turns, the game [doesn't wait for the screen](Multiplayer.md#shorter-turns), so it runs several times for each picture. The mod then counts the pictures that really reach the screen and moves the map once for each of them.
 
 All of this also works in Expanding Fronts, which [needs a few extra changes](ExpandingFronts.md#how-swgb-modern-behaves-under-ef).
