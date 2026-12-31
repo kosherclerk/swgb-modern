@@ -121,10 +121,54 @@ enum class Still { None, Unseen, Part, All };   // Unseen: unchanged, but an out
 // so such a rest was found again wherever the cursor went: 2800 of them after 45 minutes,
 // and 20 pictures per second. (whole: the caller knows that nothing is missing.)
 constexpr int kFewest = 12;
+// Is every letter pixel, with the eight around it, still as it was drawn?
+template <class Item> bool Untouched(const Item& it, const uint8_t* cur, int cp) {
+    const int w = it.w, h = it.h;
+    for (int y = 0; y < h; y++) {
+        const uint8_t* row = &it.letter[(size_t)y * w];
+        for (const uint8_t* l = row; (l = (const uint8_t*)memchr(l, 1, row + w - l)); ) {
+            const int x = (int)(l++ - row);
+            for (int yy = y ? y - 1 : 0; yy <= y + 1 && yy < h; yy++)
+                for (int xx = x ? x - 1 : 0; xx <= x + 1 && xx < w; xx++) {
+                    const size_t i = (size_t)yy * w + xx;
+                    if (cur[(size_t)yy * cp + xx] != it.expect[i] || (!it.lost.empty() && it.lost[i])) return false;
+                }
+            if (l == row + w) break;
+        }
+    }
+    return true;
+}
+// Only the first or the last column of the box has changed? Then all others are still the text's
+// (keep). In Expanding Fronts' technology tree, the strip that is drawn after scrolling is a column
+// wider than the way the picture was moved. A name's end that came in just before has often only two
+// or three pixels beside that column. Not recognized, they counted as the picture under the whole
+// name that is drawn next, and white dots stayed. (few: then nothing else may be missing.)
+template <class Item> bool SideChanged(const Item& it, const uint8_t* cur, int cp, std::vector<uint8_t>& keep, bool few) {
+    const int w = it.w, h = it.h;
+    if (w < 3 || !it.look->d.ink) return false;       // black ones are found by chance
+    for (int left = 1; left >= 0; left--) {
+        bool same = true;
+        for (int y = 0; y < h && same; y++) same = !memcmp(cur + (size_t)y * cp + left, &it.expect[(size_t)y * w + left], w - 1);
+        if (!same) continue;
+        keep.assign((size_t)w * h, 1);
+        for (int y = 0; y < h; y++) keep[(size_t)y * w + (left ? 0 : w - 1)] = 0;
+        bool seen = false;
+        for (size_t i = 0; i < keep.size(); i++) {
+            if (!it.lost.empty() && it.lost[i]) { if (few && keep[i]) return false; keep[i] = 0; }
+            seen = seen || (keep[i] && it.letter[i] && it.bg[i] != it.expect[i]);
+        }
+        return seen;
+    }
+    return false;
+}
 template <class Item> Still Kept(const Item& it, const uint8_t* cur, int cp, std::vector<uint8_t>& keep, bool whole = false) {
     const int w = it.w, h = it.h;
     const bool rest = !whole && (it.piece || !it.lost.empty());
-    if (rest && it.letters < kFewest) return Still::None;
+    // A name in the technology tree that comes in at the edge brings its end first, often a few
+    // pixels. Such a piece counts as long as all its letters and what is right beside them are as
+    // drawn. What is left of a text that something covers has a gap there.
+    const bool few = rest && it.letters < kFewest;
+    if (few && (!it.look->d.ink || !Untouched(it, cur, cp))) return SideChanged(it, cur, cp, keep, true) ? Still::Part : Still::None;
     bool all = true;
     for (int y = 0; y < h && all; y++) all = !memcmp(cur + (size_t)y * cp, &it.expect[(size_t)y * w], w);
     auto visible = [&](size_t i) { return it.letter[i] && it.bg[i] != it.expect[i]; };
@@ -137,6 +181,7 @@ template <class Item> Still Kept(const Item& it, const uint8_t* cur, int cp, std
         }
         return !seen ? Still::Unseen : other ? Still::All : Still::None;
     }
+    if (SideChanged(it, cur, cp, keep, few)) return Still::Part;
     // The game clears a small surface and draws its text there again in every frame:
     // then no letter pixel is as drawn, and that is quickly seen.
     bool some = false;
@@ -308,7 +353,7 @@ template <class Item> Still Kept(const Item& it, const uint8_t* cur, int cp, std
         for (int x = 0; x < w; x++) { k[x] = (uint8_t)(r[x] - 1) < 4; n += k[x] & l[x]; }
     }
     if (!memchr(keep.data(), 1, keep.size())) return Still::None;
-    if ((rest || !it.look->d.ink) && n < kFewest) return Still::None;   // a few pixels are found by chance, most of all black ones
+    if (((rest && !few) || !it.look->d.ink) && n < kFewest) return Still::None;   // a few pixels are found by chance, most of all black ones
     Bridge(it, equal, keep);
     return Still::Part;
 }

@@ -65,7 +65,31 @@ constexpr int kFewest = 12;
 Still Kept(const Item& it, const uint8_t* cur, int cp, std::vector<uint8_t>& keep, bool whole = false) {
     const int w = it.w, h = it.h;
     const bool rest = !whole && (it.piece || !it.lost.empty());
-    if (rest && it.letters < kFewest) return Still::None;
+    const bool few = rest && it.letters < kFewest;
+    auto sideChanged = [&] {                   // only the first or the last column changed
+        if (w >= 3 && it.look->d.ink) for (int side : {0, w - 1}) {
+            bool same = true, seen = false, gap = false;
+            for (int i = 0; i < w * h; i++) same = same && (i % w == side || cur[(size_t)(i / w) * cp + i % w] == it.expect[i]);
+            if (!same) continue;
+            keep.assign((size_t)w * h, 0);
+            for (int i = 0; i < w * h; i++) if (i % w != side) {
+                if (!it.lost.empty() && it.lost[i]) { gap = true; continue; }
+                keep[i] = 1; seen = seen || (it.letter[i] && it.bg[i] != it.expect[i]);
+            }
+            return seen && !(few && gap);
+        }
+        return false;
+    };
+    if (few) {
+        if (!it.look->d.ink) return Still::None;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            if (!it.letter[(size_t)y * w + x]) continue;
+            for (int yy = std::max(0, y - 1); yy <= std::min(h - 1, y + 1); yy++) for (int xx = std::max(0, x - 1); xx <= std::min(w - 1, x + 1); xx++) {
+                const size_t i = (size_t)yy * w + xx;
+                if (cur[(size_t)yy * cp + xx] != it.expect[i] || (!it.lost.empty() && it.lost[i])) return sideChanged() ? Still::Part : Still::None;
+            }
+        }
+    }
     bool all = true;
     for (int y = 0; y < h && all; y++) all = !memcmp(cur + (size_t)y * cp, &it.expect[(size_t)y * w], w);
     auto visible = [&](size_t i) { return it.letter[i] && it.bg[i] != it.expect[i]; };
@@ -78,6 +102,7 @@ Still Kept(const Item& it, const uint8_t* cur, int cp, std::vector<uint8_t>& kee
         }
         return !seen ? Still::Unseen : other ? Still::All : Still::None;
     }
+    if (sideChanged()) return Still::Part;
     // The game clears a small surface and draws its text there again in every frame:
     // then no letter pixel is as drawn, and that is quickly seen.
     bool some = false;
@@ -169,7 +194,7 @@ Still Kept(const Item& it, const uint8_t* cur, int cp, std::vector<uint8_t>& kee
                 reach[k] = (uint8_t)to; todo.push_back((int)k);
             }
     }
-    if (rest || !it.look->d.ink) {   // a few pixels are found by chance, most of all black ones
+    if ((rest && !few) || !it.look->d.ink) {   // a few pixels are found by chance, most of all black ones
         int n = 0;
         for (size_t i = 0; i < reach.size(); i++) n += reach[i] && it.letter[i];
         if (n < kFewest) return Still::None;
@@ -205,13 +230,14 @@ int main(int argc, char** argv) {
         if (R() % 3 == 0) { lost.assign(s, 0); const int from = R() % w; for (size_t i = 0; i < s; i++) if ((int)(i % w) > from || R() % 40 == 0) { lost[i] = 1; if (R() % 5) letter[i] = 0; } }
         int letters = 0; for (uint8_t l : letter) letters += l;
         cur = expect;
-        const int how = wide ? 2 + 5 * (R() % 2) : R() % 8, few = 1 + R() % 60;
+        const int how = wide ? 2 + 5 * (R() % 2) : R() % 9, few = 1 + R() % 60;
         if (how == 1) for (uint8_t& c : cur) if (R() % few == 0) c = (uint8_t)(R() % colors * 40);
         if (how == 2) for (size_t i = 0; i < s; i++) if ((i % w + i / w) & 1) cur[i] = 0;                          // darkened
         if (how == 3 || how == 4) { const int x0 = R() % w, y0 = R() % h, ww = 1 + R() % w, hh = 1 + R() % h; for (int y = y0; y < std::min(h, y0 + hh); y++) for (int x = x0; x < std::min(w, x0 + ww); x++) if (how == 3 || R() % 2) cur[(size_t)y * w + x] = (uint8_t)(R() % colors * 40); }
         if (how == 5) for (uint8_t& c : cur) c = (uint8_t)(R() % colors * 40);
         if (how == 6) for (int k = 0; k < 6; k++) { const int x0 = R() % w; for (int y = 0; y < h; y++) for (int x = x0; x < std::min(w, x0 + 9); x++) if (R() % 3) cur[(size_t)y * w + x] = 0; }
         if (how == 7) for (size_t i = 0; i < s; i++) if (R() % few == 0) cur[i] = 0;
+        if (how == 8) { const int x = R() % 2 ? 0 : w - 1; for (int y = 0; y < h; y++) cur[(size_t)y * w + x] = (uint8_t)(R() % colors * 40); }
         Item a;
         const bool piece = R() % 4 == 0, whole = R() % 3 == 0;
         Put(a, w, h, letter, lost, over, expect, bg, letters, piece);

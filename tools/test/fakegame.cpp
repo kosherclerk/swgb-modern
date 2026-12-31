@@ -307,6 +307,8 @@ struct Tree {
     const char* names[16] = {"Power", "Core", "Factory", "Temple", "Fortress", "Troop", "Center", "Heavy", "Weapons", "Prefab", "Shelter", "Droid", "Energy", "Trooper", "Repeater", "Fighter"};
     std::vector<int> name = std::vector<int>(N * 4 * 2);
     int view = 0;
+    LPDIRECTDRAWSURFACE card = nullptr;           // if there is one, each card is drawn in it and copied
+    bool asGame = false;                          // the new part is a column wider, and a name in it is drawn as a whole (seen in Expanding Fronts)
     Tree() { for (int& n : name) n = rnd(16); }
     // draws what is between the two columns; whole: cards there completely
     void cards(int left, int right, bool whole = true) {
@@ -321,11 +323,15 @@ struct Tree {
             const int x = i * GAP - view, y = TOP + row * ROW;
             RECT r = {std::max(x, left), y, std::min(x + CW, right), y + 70};
             if (r.left >= r.right) continue;
-            fx.dwFillColor = 90; back->Blt(&r, nullptr, nullptr, DDBLT_COLORFILL | DDBLT_WAIT, &fx);
-            HDC dc; back->GetDC(&dc); HGDIOBJ of = SelectObject(dc, fonts[0]); SetBkMode(dc, TRANSPARENT); SetTextColor(dc, INDEX(255));
-            HRGN clip = CreateRectRgnIndirect(&edge); SelectClipRgn(dc, clip);
-            for (int line = 0; line < 2; line++) { const char* n = names[name[(row * N + i) * 2 + line]]; TextOutA(dc, x + 2, y + 38 + line * 11, n, (int)strlen(n)); }
-            SelectClipRgn(dc, nullptr); DeleteObject(clip); SelectObject(dc, of); back->ReleaseDC(dc);
+            const LPDIRECTDRAWSURFACE to = card ? card : back;
+            const int tx = card ? 0 : x, ty = card ? 0 : y;
+            RECT screen = {0, 0, W, H}, all = {0, 0, CW, 70}, part = {r.left - x, 0, r.right - x, 70};
+            fx.dwFillColor = 90; to->Blt(card ? &all : &r, nullptr, nullptr, DDBLT_COLORFILL | DDBLT_WAIT, &fx);
+            HDC dc; to->GetDC(&dc); HGDIOBJ of = SelectObject(dc, fonts[0]); SetBkMode(dc, TRANSPARENT); SetTextColor(dc, INDEX(255));
+            HRGN clip = CreateRectRgnIndirect(card ? &all : asGame ? &screen : &edge); SelectClipRgn(dc, clip);
+            for (int line = 0; line < 2; line++) { const char* n = names[name[(row * N + i) * 2 + line]]; TextOutA(dc, tx + 2, ty + 38 + line * 11, n, (int)strlen(n)); }
+            SelectClipRgn(dc, nullptr); DeleteObject(clip); SelectObject(dc, of); to->ReleaseDC(dc);
+            if (card) back->Blt(&r, card, &part, DDBLT_WAIT, nullptr);
         }
     }
     // the picture that is there is moved, and only the new part at the edge is drawn
@@ -333,7 +339,7 @@ struct Tree {
         view += by;
         RECT from = {std::max(by, 0), 0, W + std::min(by, 0), H}, to = {from.left - by, 0, from.right - by, H};
         back->Blt(&to, back, &from, DDBLT_WAIT, nullptr);
-        if (by > 0) cards(W - by, W, whole); else cards(0, -by, whole);
+        if (by > 0) cards(W - by - asGame, W, whole); else cards(0, -by + asGame, whole);
     }
 };
 static int treeTest(ShownFn shown) {
@@ -366,9 +372,10 @@ static int treeTest(ShownFn shown) {
 
 // The same tree, scrolled in steps of half a card and drawn again as a whole: the window must
 // show the same both times. The two parts of a name that was cut at the edge were a pixel
-// apart up to 2.1.5, as the window is 2.5 times as large as the picture.
-static int treeCutTest(HWND hwnd, bool whole) {
-    Tree tree;
+// apart up to 2.1.5, as the window is 2.5 times as large as the picture. And with cards that
+// are copied, the last pixels of a name were in the game's own font.
+static int treeCutTest(HWND hwnd, bool whole, LPDIRECTDRAWSURFACE card = nullptr, bool asGame = false) {
+    Tree tree; tree.card = card; tree.asGame = asGame;
     int mark = 100, w = 0, h = 0, bad = 0, seen = 0;
     auto show = [&] {                             // waits until the bar at the top has its new colour
         mark ^= 1;
@@ -391,7 +398,7 @@ static int treeCutTest(HWND hwnd, bool whole) {
         int n = 0; for (size_t q = (size_t)w * 40; q < fresh.size(); q++) n += ((scrolled[q] ^ fresh[q]) & 0xFFFFFF) != 0;
         seen++; bad += n > 0;
     }
-    printf("%s names cut at the edge (%s): %d of %d pictures differ from a fresh one\n", bad ? "FAIL" : "ok", whole ? "cards drawn whole" : "cards drawn in parts", bad, seen);
+    printf("%s names cut at the edge (%s): %d of %d pictures differ from a fresh one\n", bad ? "FAIL" : "ok", whole ? "cards drawn whole" : card ? "parts of cards copied" : asGame ? "a column more, whole names" : "cards drawn in parts", bad, seen);
     fflush(stdout);
     return bad;
 }
@@ -459,7 +466,10 @@ int main(int argc, char** argv) {
     ddraw = dd;
     if (argc > 1 && !strcmp(argv[1], "messages")) TerminateProcess(GetCurrentProcess(), messageTest((void (WINAPI*)(LONG*, LONG*))GetProcAddress(dll, "SwgbmTextWork")));
     if (argc > 1 && !strcmp(argv[1], "leftovers")) TerminateProcess(GetCurrentProcess(), leftoverTest(shown));
-    if (argc > 1 && !strcmp(argv[1], "tree")) TerminateProcess(GetCurrentProcess(), treeTest(shown) + treeCutTest(hwnd, true) + treeCutTest(hwnd, false));
+    if (argc > 1 && !strcmp(argv[1], "tree")) {
+        LPDIRECTDRAWSURFACE card; d.dwWidth = Tree::CW; d.dwHeight = 70; dd->CreateSurface(&d, &card, nullptr);
+        TerminateProcess(GetCurrentProcess(), treeTest(shown) + treeCutTest(hwnd, true) + treeCutTest(hwnd, false) + treeCutTest(hwnd, false, card) + treeCutTest(hwnd, false, nullptr, true));
+    }
     if (argc > 1 && !strcmp(argv[1], "recording")) TerminateProcess(GetCurrentProcess(), recordingTest(dd, pal, (LONG(WINAPI*)(BOOL))GetProcAddress(dll, "SwgbmCapture")));
     if (argc > 1 && !strcmp(argv[1], "cut")) TerminateProcess(GetCurrentProcess(), cutTest(hwnd));
     const char* words[] = {"Objectives have changed.", "Mini-map", "200", "4/5", "Tech Level 1", "New Centrif: 660/660", "Command Center",
