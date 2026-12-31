@@ -27,6 +27,7 @@ struct Look {
     int x = 0, y = 0, w = 0, h = 0;        // box in the surface (line coordinates refer to it)
     float sKx = 0, sKy = 0;                // image cache: the text at this scale
     int sw = 0, sh = 0, sPad = 0;
+    float inX = 0, inY = 0;                // where its first line starts in it, not rounded
     std::vector<uint8_t> sprite;           // coverage, sw*sh
     RECT ink = {};                         // the part of it with letters
 };
@@ -213,6 +214,7 @@ void RenderSprite(Look& it, float kx, float ky) {
     it.sh = (int)ceilf(it.h * ky) + 2 * it.sPad;
     it.sprite.assign((size_t)it.sw * it.sh, 0);
     it.ink = {};
+    it.inX = it.inY = 0;
     if (!g_canvas.Ensure(it.sw, it.sh)) return;
     HDC dc = g_canvas.dc;
     for (int y = 0; y < it.sh; y++) memset(g_canvas.bits + (size_t)y * g_canvas.w, 0, (size_t)it.sw * 4);
@@ -257,15 +259,16 @@ void RenderSprite(Look& it, float kx, float ky) {
             dx.resize(n);
             for (int i = 0, at = 0; i < n; i++) { const int e = (int)lroundf(ends[i] * target / nat.cx); dx[i] = e - at; at = e; }
         }
-        int X = (int)lroundf((l.x - it.x) * kx) + it.sPad;
-        int Y;
-        if (align & (TA_BASELINE | TA_BOTTOM)) Y = (int)lroundf((l.y - it.y) * ky) + it.sPad;
-        else Y = (int)lroundf((l.y - it.y + tm1.tmAscent) * ky) - tmh.tmAscent + it.sPad;
+        const bool low = align & (TA_BASELINE | TA_BOTTOM);
+        const float inX = (l.x - it.x) * kx, inY = (l.y - it.y + (low ? 0 : tm1.tmAscent)) * ky;
+        const int X = (int)lroundf(inX) + it.sPad, Y = (int)lroundf(inY) - (low ? 0 : tmh.tmAscent) + it.sPad;
+        if (&l == &it.d.lines[0]) { it.inX = inX; it.inY = inY; }
         RECT clip, *pc = nullptr;
         UINT opts = l.opts & (ETO_GLYPH_INDEX | ETO_RTLREADING);
         if (l.opts & ETO_CLIPPED) {
-            clip = {(LONG)lroundf((l.clip.left - it.x) * kx) + it.sPad, (LONG)lroundf((l.clip.top - it.y) * ky) + it.sPad,
-                    (LONG)lroundf((l.clip.right - it.x) * kx) + it.sPad, (LONG)lroundf((l.clip.bottom - it.y) * ky) + it.sPad};
+            // one pixel more at the sides: the other part of a cut text may be rounded the other way
+            clip = {(LONG)lroundf((l.clip.left - it.x) * kx) + it.sPad - 1, (LONG)lroundf((l.clip.top - it.y) * ky) + it.sPad,
+                    (LONG)lroundf((l.clip.right - it.x) * kx) + it.sPad + 1, (LONG)lroundf((l.clip.bottom - it.y) * ky) + it.sPad};
             pc = &clip;
             opts |= ETO_CLIPPED;
         }
@@ -285,6 +288,11 @@ void RenderSprite(Look& it, float kx, float ky) {
         if (b > a) UnionRect(&it.ink, &it.ink, &row);
     }
 }
+
+// Where the image of a text starts on the canvas, its box being at `box`. The place of the
+// first line (`in` the image) is rounded, not that of the box: scrolling cuts a text into
+// parts with a box each, and they came to lie a pixel apart.
+int SpriteAt(const Look& it, float box, float in) { return (int)lroundf(box + in) - (int)lroundf(in) - it.sPad; }
 
 inline void Blend(uint32_t& d, uint32_t rgb, int a) {   // premultiplied "over"
     if (a <= 0) return;
@@ -741,35 +749,57 @@ void TextOverlay::TransferEnd(DDSurface* dst) {
     g_moving.clear();
 }
 
+// The picture under a text is moved: the text goes along, or what of it is inside `from`.
+// False: nothing of it does.
+static bool Carry(Item& it, const DDSurface* s, const RECT& from, int dx, int dy) {
+    const RECT part = {std::max<LONG>(0, from.left - it.x), std::max<LONG>(0, from.top - it.y),
+                       std::min<LONG>(it.w, from.right - it.x), std::min<LONG>(it.h, from.bottom - it.y)};
+    if (part.right <= part.left || part.bottom <= part.top) return false;
+    static std::vector<uint8_t> keep;
+    const Still still = Kept(it, s->bits_ + (size_t)it.y * s->pitch_ + it.x, s->pitch_, keep);
+    if (still <= Still::Unseen) return false;
+    if (still == Still::Part) { Reduce(it, keep); it.sig = Mix(it.sig, 3); }
+    if (part.left > 0 || part.top > 0 || part.right < it.w || part.bottom < it.h) {
+        // cut off at the edge of the scrolled area: from now on only that part of the text
+        int letters = 0;
+        for (LONG y = part.top; y < part.bottom; y++) for (LONG x = part.left; x < part.right; x++) letters += it.letter[(size_t)y * it.w + x];
+        if (!letters) return false;
+        auto l = std::make_shared<Look>();
+        l->d = it.look->d;
+        l->x = it.look->x + part.left; l->y = it.look->y + part.top;
+        l->w = part.right - part.left; l->h = part.bottom - part.top;
+        ClipLines(l->d, {l->x, l->y, l->x + l->w, l->y + l->h});
+        Crop(it, part.left, part.top, part.right, part.bottom);
+        it.look = std::move(l); it.letters = letters;
+    }
+    it.moved = true;
+    it.x += dx; it.y += dy;   // the look (and its image) stays: it is relative to its box
+    it.sig = Mix(Mix(it.sig, (uint64_t)(uint32_t)it.x << 32 | (uint32_t)it.y), (uint64_t)(uint32_t)it.w << 32 | (uint32_t)it.h);
+    return true;
+}
+// Another part of the picture is moved over a text that stays behind (it was scrolled out at
+// the edge). What is there now can look like the text by chance: in the technology tree, the
+// next card's name has the same color and is often only a pixel or two beside the old one's.
+static void Covered(Item& it, const RECT& d) {
+    const int x0 = std::max<int>(0, d.left - it.x), x1 = std::min<int>(it.w, d.right - it.x);
+    if (x1 <= x0) return;
+    for (int y = std::max<int>(0, d.top - it.y); y < std::min<int>(it.h, d.bottom - it.y); y++) {
+        if (it.lost.empty()) it.lost.assign(it.letter.size(), 0);
+        const size_t at = (size_t)y * it.w + x0;
+        memset(&it.lost[at], 1, x1 - x0);
+        it.letters -= Count(&it.letter[at], x1 - x0);
+        memset(&it.letter[at], 0, x1 - x0);
+    }
+}
+
 void TextOverlay::Shift(const DDSurface* s, const RECT& d, int dx, int dy) {
     if (g_items.empty() || (!dx && !dy)) return;
     const RECT from = {d.left - dx, d.top - dy, d.right - dx, d.bottom - dy};
     for (Item& it : g_items) {
         if (it.surf != s) continue;
-        const RECT part = {std::max<LONG>(0, from.left - it.x), std::max<LONG>(0, from.top - it.y),
-                           std::min<LONG>(it.w, from.right - it.x), std::min<LONG>(it.h, from.bottom - it.y)};
-        if (part.right <= part.left || part.bottom <= part.top) continue;
-        static std::vector<uint8_t> keep;
-        const Still still = Kept(it, s->bits_ + (size_t)it.y * s->pitch_ + it.x, s->pitch_, keep);
-        if (still <= Still::Unseen) continue;
-        if (still == Still::Part) { Reduce(it, keep); it.sig = Mix(it.sig, 3); }
-        if (part.left > 0 || part.top > 0 || part.right < it.w || part.bottom < it.h) {
-            // cut off at the edge of the scrolled area: from now on only that part of the text
-            int letters = 0;
-            for (LONG y = part.top; y < part.bottom; y++) for (LONG x = part.left; x < part.right; x++) letters += it.letter[(size_t)y * it.w + x];
-            if (!letters) continue;
-            auto l = std::make_shared<Look>();
-            l->d = it.look->d;
-            l->x = it.look->x + part.left; l->y = it.look->y + part.top;
-            l->w = part.right - part.left; l->h = part.bottom - part.top;
-            ClipLines(l->d, {l->x, l->y, l->x + l->w, l->y + l->h});
-            Crop(it, part.left, part.top, part.right, part.bottom);
-            it.look = std::move(l); it.letters = letters;
-        }
-        it.moved = true;
-        it.x += dx; it.y += dy;   // the look (and its image) stays: it is relative to its box
-        it.sig = Mix(Mix(it.sig, (uint64_t)(uint32_t)it.x << 32 | (uint32_t)it.y), (uint64_t)(uint32_t)it.w << 32 | (uint32_t)it.h);
+        if (!Carry(it, s, from, dx, dy)) Covered(it, d);
     }
+    g_items.erase(std::remove_if(g_items.begin(), g_items.end(), [](const Item& it) { return it.letters <= 0; }), g_items.end());
 }
 
 void TextOverlay::Wipe(DDSurface* s, const RECT& all, const RECT& part) {
@@ -1001,7 +1031,7 @@ bool TextOverlay::Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, i
                 }
             for (int c = 0; c < p.copies; c++) {
                 RECT a = it.ink;
-                OffsetRect(&a, (int)lroundf(p.ox + p.extra[c][0]) - it.sPad, (int)lroundf(p.oy + p.extra[c][1]) - it.sPad);
+                OffsetRect(&a, SpriteAt(it, p.ox + p.extra[c][0], it.inX), SpriteAt(it, p.oy + p.extra[c][1], it.inY));
                 UnionRect(&p.area, &p.area, &a);
             }
         } else if (v.letter) {
@@ -1061,7 +1091,7 @@ bool TextOverlay::Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, i
             const uint32_t ink = it.d.blend ? it.d.blend & 0xFFFFFF : palette[it.d.ink & 255] & 0xFFFFFF;
             for (int copy = 0; copy < p.copies; copy++) {
                 const float cx = p.ox + p.extra[copy][0], cy = p.oy + p.extra[copy][1];
-                const int bx = (int)lroundf(cx) - it.sPad, by = (int)lroundf(cy) - it.sPad;
+                const int bx = SpriteAt(it, cx, it.inX), by = SpriteAt(it, cy, it.inY);
                 for (int y = std::max<int>(it.ink.top, p.yLo - by); y < std::min<int>(it.ink.bottom, p.yHi - by); y++) {
                     if (!wanted(by + y)) continue;
                     const uint8_t* a = it.sprite.data() + (size_t)y * it.sw;

@@ -297,6 +297,105 @@ static int leftoverTest(ShownFn shown) {
     return most > 0;
 }
 
+// The technology tree: cards in rows, a name on each, all in one color. The game scrolls it by
+// moving the picture and drawing only the new edge. A name that goes out at the edge has no new
+// place: at its old one there is now another card. When the distance is close to that between
+// two cards, some strokes of both names are at the same pixels, and the old name was taken for
+// still being there: pieces of it were shown over the new one.
+struct Tree {
+    enum { CW = 63, GAP = 67, ROW = 110, TOP = 40, N = 60 };
+    const char* names[16] = {"Power", "Core", "Factory", "Temple", "Fortress", "Troop", "Center", "Heavy", "Weapons", "Prefab", "Shelter", "Droid", "Energy", "Trooper", "Repeater", "Fighter"};
+    std::vector<int> name = std::vector<int>(N * 4 * 2);
+    int view = 0;
+    Tree() { for (int& n : name) n = rnd(16); }
+    // draws what is between the two columns; whole: cards there completely
+    void cards(int left, int right, bool whole = true) {
+        for (int i = 0; i < N && whole; i++) {
+            const int x = i * GAP - view;
+            if (x < left && x + CW > left) left = std::max(x, 0);
+            if (x < right && x + CW > right) right = std::min(x + CW, W);
+        }
+        RECT edge = {left, 0, right, H};
+        DDBLTFX fx = {}; fx.dwSize = sizeof(fx); fx.dwFillColor = 60; back->Blt(&edge, nullptr, nullptr, DDBLT_COLORFILL | DDBLT_WAIT, &fx);
+        for (int row = 0; row < 4; row++) for (int i = 0; i < N; i++) {
+            const int x = i * GAP - view, y = TOP + row * ROW;
+            RECT r = {std::max(x, left), y, std::min(x + CW, right), y + 70};
+            if (r.left >= r.right) continue;
+            fx.dwFillColor = 90; back->Blt(&r, nullptr, nullptr, DDBLT_COLORFILL | DDBLT_WAIT, &fx);
+            HDC dc; back->GetDC(&dc); HGDIOBJ of = SelectObject(dc, fonts[0]); SetBkMode(dc, TRANSPARENT); SetTextColor(dc, INDEX(255));
+            HRGN clip = CreateRectRgnIndirect(&edge); SelectClipRgn(dc, clip);
+            for (int line = 0; line < 2; line++) { const char* n = names[name[(row * N + i) * 2 + line]]; TextOutA(dc, x + 2, y + 38 + line * 11, n, (int)strlen(n)); }
+            SelectClipRgn(dc, nullptr); DeleteObject(clip); SelectObject(dc, of); back->ReleaseDC(dc);
+        }
+    }
+    // the picture that is there is moved, and only the new part at the edge is drawn
+    void scroll(int by, bool whole = true) {
+        view += by;
+        RECT from = {std::max(by, 0), 0, W + std::min(by, 0), H}, to = {from.left - by, 0, from.right - by, H};
+        back->Blt(&to, back, &from, DDBLT_WAIT, nullptr);
+        if (by > 0) cards(W - by, W, whole); else cards(0, -by, whole);
+    }
+};
+static int treeTest(ShownFn shown) {
+    Tree tree; int& view = tree.view;
+    const int N = Tree::N, GAP = Tree::GAP, CW = Tree::CW;
+    tree.cards(0, W);
+    static RECT rs[8192];
+    int bad = 0, seen = 0, missing = 0;
+    for (int step = 0; step < 700; step++) {
+        int by = rnd(3) ? (1 + rnd(3)) * GAP + rnd(7) - 3 : 1 + rnd(200);    // mostly near the distance of two cards
+        if (rnd(2)) by = -by;
+        if (view + by < 0 || view + by > N * GAP - W) by = -by;
+        if (view + by < 0 || view + by > N * GAP - W) continue;
+        tree.scroll(by);
+        RECT screen = {0, 0, W, H};
+        prim->Blt(&screen, back, &screen, DDBLT_WAIT, nullptr);
+        const int n = shown(rs, 8192);
+        for (int row = 0; row < 4; row++) for (int i = 0; i < N; i++) for (int line = 0; line < 2; line++) {
+            const int x = i * GAP - view, y = Tree::TOP + row * Tree::ROW + 38 + line * 11 + 6;
+            if (x < 8 || x + CW > W - 8) continue;
+            int here = 0;
+            for (int k = 0; k < n; k++) here += rs[k].left < x + CW && rs[k].right > x && rs[k].top <= y && rs[k].bottom > y;
+            seen++; bad += here > 1; missing += !here;
+        }
+    }
+    printf("%s scrolling the technology tree: of %d names %d with pieces of another one, %d missing\n", bad || missing ? "FAIL" : "ok", seen, bad, missing);
+    fflush(stdout);
+    return bad || missing;
+}
+
+// The same tree, scrolled in steps of half a card and drawn again as a whole: the window must
+// show the same both times. The two parts of a name that was cut at the edge were a pixel
+// apart up to 2.1.5, as the window is 2.5 times as large as the picture.
+static int treeCutTest(HWND hwnd, bool whole) {
+    Tree tree;
+    int mark = 100, w = 0, h = 0, bad = 0, seen = 0;
+    auto show = [&] {                             // waits until the bar at the top has its new colour
+        mark ^= 1;
+        DDBLTFX fx = {}; fx.dwSize = sizeof(fx); fx.dwFillColor = mark; RECT bar = {0, 0, W, 12}; back->Blt(&bar, nullptr, nullptr, DDBLT_COLORFILL | DDBLT_WAIT, &fx);
+        RECT screen = {0, 0, W, H}; prim->Blt(&screen, back, &screen, DDBLT_WAIT, nullptr);
+        const DWORD want = (DWORD)(BYTE)(mark * 37) << 16 | (DWORD)(BYTE)(mark * 91) << 8 | (BYTE)(mark * 53);
+        std::vector<DWORD> now, last;
+        for (int n = 0; n < 500; n++, Sleep(4)) {
+            last.swap(now); now = windowPicture(hwnd, w, h);
+            if (now == last && (now[(size_t)w * 4 + w / 2] & 0xFFFFFF) == want) return now;
+        }
+        printf("the window did not show the picture within 2 s\n"); bad++;
+        return now;
+    };
+    tree.view = 1500; tree.cards(0, W); show();
+    for (int step = 0; step < 80; step++) {
+        tree.scroll((step % 40 < 20 ? -33 : 33) + (rnd(4) ? 0 : rnd(5) - 2), whole);
+        if (step % 4 != 3) { RECT screen = {0, 0, W, H}; prim->Blt(&screen, back, &screen, DDBLT_WAIT, nullptr); continue; }
+        const auto scrolled = show(); tree.cards(0, W); const auto fresh = show();
+        int n = 0; for (size_t q = (size_t)w * 40; q < fresh.size(); q++) n += ((scrolled[q] ^ fresh[q]) & 0xFFFFFF) != 0;
+        seen++; bad += n > 0;
+    }
+    printf("%s names cut at the edge (%s): %d of %d pictures differ from a fresh one\n", bad ? "FAIL" : "ok", whole ? "cards drawn whole" : "cards drawn in parts", bad, seen);
+    fflush(stdout);
+    return bad;
+}
+
 // Diagnostics at 3840x2160 while the view scrolls: the pictures of the last seconds are kept in
 // memory. A third of each picture is noise, which can't be made smaller. Without a limit the
 // recording took more than 1 GB, and the game has 2 to 4 GB in all.
@@ -360,6 +459,7 @@ int main(int argc, char** argv) {
     ddraw = dd;
     if (argc > 1 && !strcmp(argv[1], "messages")) TerminateProcess(GetCurrentProcess(), messageTest((void (WINAPI*)(LONG*, LONG*))GetProcAddress(dll, "SwgbmTextWork")));
     if (argc > 1 && !strcmp(argv[1], "leftovers")) TerminateProcess(GetCurrentProcess(), leftoverTest(shown));
+    if (argc > 1 && !strcmp(argv[1], "tree")) TerminateProcess(GetCurrentProcess(), treeTest(shown) + treeCutTest(hwnd, true) + treeCutTest(hwnd, false));
     if (argc > 1 && !strcmp(argv[1], "recording")) TerminateProcess(GetCurrentProcess(), recordingTest(dd, pal, (LONG(WINAPI*)(BOOL))GetProcAddress(dll, "SwgbmCapture")));
     if (argc > 1 && !strcmp(argv[1], "cut")) TerminateProcess(GetCurrentProcess(), cutTest(hwnd));
     const char* words[] = {"Objectives have changed.", "Mini-map", "200", "4/5", "Tech Level 1", "New Centrif: 660/660", "Command Center",
