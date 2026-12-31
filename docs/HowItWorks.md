@@ -31,7 +31,7 @@ The engine has an interface layout and panel images for [three sizes](GameEngine
 
 To make the panel image wider without cutting through its decorations, the mod looks for the plainest path from top to bottom and repeats the pixels along it. It finds the path with dynamic programming, by comparing the colors of neighboring pixels.
 
-The technology tree gets similar treatment. Its rows and artwork are stretched to the height of your screen.
+The technology tree gets similar treatment. Its rows are spaced for the height of your screen. Up to 1023 lines, the artwork is stretched to fit. Above that, the mod makes it longer by repeating the empty lines around the big numbers. Up to version 2.1.6, it stretched the artwork up to 1200 lines, and at 1080 lines the numbers [covered the text below them](GameEngine.md#the-technology-tree).
 
 Nothing is written to the game's data files.
 

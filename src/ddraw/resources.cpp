@@ -225,9 +225,10 @@ std::string FitScreenArt(const uint8_t* data, size_t size, const ScreenArt& art,
 }
 
 // Technology tree: the art drawn behind the rows (152 pixels wide columns, one
-// set per original height) in the height the rows are spaced for. Up to 1200 lines
-// it is stretched. Further than that the numbers look odd, so it is made longer
-// instead: each of its four bands (256 lines) has scan lines that repeat every 7
+// set per original height) in the height the rows are spaced for. Up to 1023 lines
+// it is stretched. Above that the numbers would look odd, and reach into the text
+// below them ("1st Tech Level"), which the engine writes 25 pixels under the middle of
+// the row at any height (CC 0x46cd5c). So it is made longer instead: each of its four bands (256 lines) has scan lines that repeat every 7
 // lines, with nothing else on them, above its number (from line 44) and below it
 // (from line 200). More of those are put in.
 int TreeRow(int y, int to) {
@@ -251,7 +252,7 @@ std::string FitTreeArt(const uint8_t* data, size_t size, int H) {
         SlpFrame n;
         n.w = f.w; n.h = to; n.hx = f.hx; n.hy = f.hy * to / from;
         n.px.resize((size_t)n.w * n.h);
-        for (int y = 0; y < to; y++) memcpy(&n.at(0, y), &f.at(0, to > 1200 ? TreeRow(y, to) : (2 * y + 1) * from / (2 * to)), n.w * sizeof(int16_t));
+        for (int y = 0; y < to; y++) memcpy(&n.at(0, y), &f.at(0, from == 1024 ? TreeRow(y, to) : (2 * y + 1) * from / (2 * to)), n.w * sizeof(int16_t));
         f = n;
     }
     return SlpEncode(fr);

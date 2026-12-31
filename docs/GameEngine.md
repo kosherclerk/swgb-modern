@@ -69,6 +69,8 @@ The technology tree has artwork and row spacing for 600, 768 and 1024 lines. At 
 
 **How it scrolls.** The game moves the picture that is already there and draws only the new cards at the edge. The names are part of that picture, so they aren't drawn again. At 1920×1080, a card is 63 pixels wide and the next one starts after 67 pixels. All names have the same color and font.
 
+**The text below the numbers.** The engine writes "1st Tech Level" at a fixed distance below the middle of the row: 25 pixels at 769 to 1200 lines, 33 pixels at all others (`0x46CD5C` in Clone Campaigns). The distance doesn't grow with the height of the row. If the artwork is stretched, the big number reaches down into this text.
+
 In Expanding Fronts, the strip that is drawn after scrolling is one column of pixels wider than the distance the picture was moved. A name that begins in this strip is drawn as a whole, also over its own end, which was already there. We saw this in our recordings of the game's drawing, not in its code.
 
 ## Drawing
@@ -172,13 +174,13 @@ With 32 ms, units move about 30 times per second instead of 60. We measured this
 
 The engine turns the time since the last step into a distance and rounds it down to half a tile. That is a jump of 48 pixels about every 50 ms, at any frame rate. On slopes, the whole picture also jumps up or down by 24 pixels, because the engine takes the camera's height from the tile in the middle of the screen.
 
-### Waiting
-
 **Two opposite arrow keys.** The routine for the arrow keys (`0x5FD480` in Clone Campaigns, `0x5F97A0` in the base game) asks for *left* before *right* and for *up* before *down*, and takes the first one that is held down. If both are down, *left* and *up* always win. Players notice this when they change direction quickly and press the new key before they release the old one: from right to left, the map turns at once. From left to right, it goes on to the left until the old key is up.
 
 The keys aren't fixed. The engine looks them up in its table of shortcuts, group 2 (`0x486B20`, the table is at `+0x12AC` in the game object). Commands 0 to 3 are left, right, up and down. Commands 4 to 7 are the same for a second set of keys.
 
 We found the same order in the technology tree, *left* before *right* (`0x464A99`). This is only read from the code, not tried.
+
+### Waiting
 
 The engine has several places where it waits longer than it needs to:
 

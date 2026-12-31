@@ -1,6 +1,7 @@
 """Technology tree: while it scrolls, every picture must be a part of the tree
 as it looks at rest - no torn pieces, no texts left behind or missing.
 Without zoom only: scaled by a fraction, no picture is another one shifted.
+The numbers of the levels must not cover the text below them.
 On a high screen (1440) only: the tree must reach the bottom.
 usage: techtree.py [program] <hdtext 0|1> [height] [folder with the dlls]"""
 import sys
@@ -22,6 +23,11 @@ with Session(exe=exe, dlls=sys.argv[3] if len(sys.argv) > 3 else None, Display__
     empty = [y for y in range(0, H - 40, 40)
              if not any(sum(first.at(int(ox + x * k), int(oy + (y + i) * k))) > 60 for i in range(40) for x in range(1000, 1100, 7))]
     if empty: bad.append('empty at the heights %s of %d' % (empty, H))
+    # the number of a level, "1st" and "Tech Level" below each other: three white parts with room between
+    for level in range(4):
+        white = [any(min(first.at(int(ox + x * k), int(oy + (y + .5) * k))) > 250 for x in range(490, 575, 2)) for y in range(level * H // 4 + 30, level * H // 4 + H // 4 - 40)]
+        parts = sum(a and not b for a, b in zip(white, white[1:]))
+        if parts < 3: bad.append('level %d: the number covers the text below it' % (level + 1))
     move(SW * .1, SH * .5)                                      # beside the tree: boxes under the pointer light up
 
     def scroll(vk, seconds):
