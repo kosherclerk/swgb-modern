@@ -128,9 +128,31 @@ For each possible target, the game asks whether the attacker has an advantage. T
 
 To find a cliff, `0x55DA10` walks from the attacker to the target in steps of half a tile. For each new tile, it calls `0x55D8D0` for that tile and its two neighbors. That function searches the things on the tile for one of class `0x16`, which is a cliff, and compares the direction of the line with the cliff's (byte `+0x45`, table at `0x6924E8`). The game asked this about 67,000 times per second in our battle. Expanding Fronts uses the same code. The base game doesn't have it in this form.
 
-**Shield generators.** We compared the same battle with several shields in view and with an empty part of the map in view. The shields and buildings together cost 3 to 6 percentage points of load and 1 to 2 fps. No single function stood out.
+**Shield generators.** We compared the same battle with several shields in view and with an empty part of the map in view. With the shields and buildings, a frame needed about a quarter more processor time. On a fast PC, that was only 1 to 2 fps, because there was time to spare. On a slow PC, it is much more. The extra time went into these parts:
 
-Some of the places in the table write one byte and read four bytes from the same address right after it (`0x61F22D`, `0x61F31A` and `0x4BE526`). The processor has to wait for the write each time. [The mod makes some of these calculations faster](HowItWorks.md#large-battles).
+- Drawing the sprites (`0x651BC0`, `0x647D60` and `0x6481B0`) and the outlines of units behind buildings (`0x6531E0`). This time is spread over many instructions, so there is no single slow place.
+- The mod's own check whether a hint on the battlefield is still there. The picture under the hint changes all the time, so the check ran several times per frame. [It's now about three times as fast](HowItWorks.md#large-battles).
+- Changing colors, see the next paragraph.
+
+**Colors that change.** The function at `0x472390` changes colors of the palette. It also updates nine tables of shades (at `0x7A1338`, 256 bytes each) if `0x7A1C78` isn't 0. The loop at `0x4724AF` writes each of these values 256 times to the same place. Neither the value nor the place changes in the loop, so 255 of the 256 writes do nothing. A change of 128 colors takes about 570,000 processor cycles this way, and 2,900 if each value is written once. The code is the same in Galactic Battlegrounds, Clone Campaigns and Expanding Fronts, in the GOG versions we compared.
+
+**Lists that the engine searches.** Several parts of the engine walk through a whole list to find one thing. With thousands of units, nearly every step waits for memory:
+
+| Address | What it does |
+|---|---|
+| `0x591580` | Collects the enemies in reach of a computer player's unit. It goes through all units that the player knows, and calls `0x551C60`, `0x623DB0` and `0x4C0410` for each one. |
+| `0x4B22B0` | Checks the things on the map in a square, to find what is in a unit's way. `0x415DD0` is an exact copy of this function. |
+| `0x4A76E0` | Calculates the outline around some points, corner by corner. The way finder uses it to go around obstacles. |
+| `0x624610` | Finds a group of units by its number (`+8`) in the list at map `+0x1B4`. |
+| `0x4989F0` | Adds a tile to the way finder's list of open tiles, sorted by cost. `0x4988D0` calls it for the tiles around one. On average it took 13 steps to find the place, and 97 at most. |
+
+The list of groups grows more than you would expect. In a battle with 7 computer players, it held about 4,000 groups, and the game had made 1.1 million of them since the start. `0x624640` makes a group and gives it the next number (map `+0x1EC`). `0x6246F0` and `0x624760` remove one. The number of groups is at map `+0x1E8`. `0x4BCA50` reads a group from a saved game, with its old number.
+
+The cliffs on a tile are in the tile's list of things. `0x496B60` adds a thing to it, and `0x496A60` and `0x496970` remove one.
+
+**Rounding.** The game sets the processor to calculate with 64 bits of precision (`0x61EE1F` and `0x61F9CF`, control word `0x37F`). Only the game's main thread does this. Windows programs normally use 53 bits. This matters for anyone who replaces a calculation: the last bit of a result can be different, and then network games no longer match.
+
+Some of the places in the first table write one byte and read four bytes from the same address right after it (`0x61F22D`, `0x61F31A` and `0x4BE526`). The processor has to wait for the write each time. [The mod makes some of these calculations faster](HowItWorks.md#large-battles).
 
 **How often the world is calculated.** The check at `0x61E92A` skips the calculation until enough time has passed: 50 ms in the original, and 16 ms with 60 fps. Units move by the time that has passed, so this doesn't change the game speed. It changes the load a lot. In Expanding Fronts, we compared 16 ms with 32 ms:
 

@@ -160,14 +160,32 @@ In [very large battles](GameEngine.md#large-battles), the game needs most of a p
 |---|---|---|
 | Kinds of ground a unit may stand on (251 kinds in Expanding Fronts) | About 400 ns | About 50 ns |
 | Distances while finding a way, for each tile | About 18 ns | About 6 ns |
-| [Cliffs between a unit and its target](GameEngine.md#large-battles) | About 800 ns | About 500 ns, less on open ground |
+| [Cliffs between a unit and its target](GameEngine.md#large-battles) | About 800 ns | About 300 ns, less on open ground, and nothing if the same question comes again in the same moment |
+| Enemies in reach of a computer player's unit, for each enemy | About 13 ns | About 8 ns |
+| Things in a unit's way, for each thing | About 14 ns | About 9 ns |
+| Outline around obstacles | About 690 ns | About 460 ns |
+| Finding a group of units by its number, with up to 5,000 groups | About 6,500 cycles | About 800 cycles |
+| Changing 128 colors | About 570,000 cycles | About 2,900 cycles |
 | Three places where the processor waits for its own memory write | Waits | Doesn't wait |
 
 The results are exactly the same as in the original, so network games stay in sync with players who don't have the mod. A test compares millions of results with the original code. In real battles, 3.8 million answers about the ground and 6.3 million about cliffs were also compared, and none was different.
 
 The first and second change lower the load only a little, by 1 to 4 percentage points in the battles we measured.
 
-The change for cliffs matters most. Computer players choose the targets of all their units at once, about twice per second. In a battle with 7 computer players at Hardest, a frame with these calculations took 60 to 80 ms instead of 17 ms, so the game stuttered. In about 80 seconds of this battle, there were 80 such frames before the change and 2 after it. The average rose from 51 to 55 fps.
+The changes for cliffs and enemies matter most. Computer players choose the targets of all their units at once, about twice per second. In a battle with 7 computer players at Hardest, a frame with these calculations took 60 to 80 ms instead of 17 ms, so the game stuttered. In about 80 seconds of this battle, there were 80 such frames before the change and 2 after it. The average rose from 51 to 55 fps.
+
+**On slower PCs.** These changes matter more there, because a slow processor has no time to spare. We played the same saved battle in two copies of Expanding Fronts, one with all these changes and one with only the first few (ground, distances, waits, and a slower check for cliffs). Both could use only a limited share of one processor core:
+
+| Share of a core | View | Before | After |
+|---|---|---|---|
+| 100% | Shield generators | 52 fps | 59 fps |
+| 80% | Shield generators | 40–45 fps | 55–56 fps |
+| 60% | Shield generators | 30–33 fps | 38–42 fps |
+| 60% | Empty sea | 40 fps | 43 fps |
+
+With the full core and time to spare, the processor time for a frame fell from about 48 to 40 million cycles with shields in view, and from 41 to 37 million elsewhere. The slowest 1% of the frames fell from about 170 to 80–90 million cycles. A slow processor also has less fast memory, which this test can't imitate. The numbers from a real slow PC will be different.
+
+HD text got faster too. For each text, the mod checks which parts are still on the screen. If the picture under a text changes all the time, this check now takes about a third of the time. The result is the same for every pixel, which another test compares.
 
 We also tried calculating the world less often when a battle gets too slow. The load went down, but units moved less smoothly and fewer new pictures reached the screen. The mod therefore doesn't do this on its own. In Expanding Fronts, [you can choose it yourself](ExpandingFronts.md#low-frame-rate-in-large-battles).
 
