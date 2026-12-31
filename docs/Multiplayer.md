@@ -80,7 +80,7 @@ The game shows one pixel of the map for each pixel of its resolution. A player a
 
 How the PCs agree on it:
 
-1. A few seconds after the start, the host's mod sends a normal chat message: "Same camera for all players: 1366x768 (SWGB Modern)".
+1. A few seconds after the start, the host's mod sends a normal chat message: "Same camera for all players: 1366x768 (SWGB Modern)". The other mods only follow it when it comes from the host. (Up to version 2.1.6, any player could type it.)
 2. The mods of the other players recognize the message and set the limit.
 3. They answer with a message that the host's mod doesn't display.
 4. The host's mod tells everyone who hasn't answered.

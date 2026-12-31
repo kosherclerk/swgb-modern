@@ -440,6 +440,10 @@ def ownview():
         check('the host sees as much as with 1366x768', .97 < view(m.a) / (1366 * (768 - 250)) < 1.03, m.log(0)[-900:])
         check('player 2 keeps the own view', 'limited' not in m.log(1) and 'same camera' not in m.log(1).lower().split('screen: game screen')[-1], m.log(1)[-900:])
         check('the host asks nobody', not re.search('camera: (all players|not checked|player)', m.log(0)), m.log(0)[-900:])
+        # anybody can type the line that gives all the same view: it only counts from the host
+        m.b("(key(0x0D), time.sleep(.7), text('Same camera for all players: 1024x720 (SWGB Modern)', True), time.sleep(.3), key(0x0D), time.sleep(2))")
+        m.a("grab().save('own_view_typed.png')"); print('   host number %s' % m.a('n.u(n.u(n.u(n.at) + 0x1B4) + 0x200C)'))
+        check('a player who types the rule changes nothing', 'as the player who created the game wants it' not in m.log(0), m.log(0)[-900:])
 
 
 def rule_ef(): with_ef(lambda: rule('EF', 'battlegrounds_x2.exe', True))

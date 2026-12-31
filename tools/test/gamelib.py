@@ -233,12 +233,12 @@ def typing(seconds=4):
     return not BACKGROUND
 
 
-def text(s):
+def text(s, exact=False):
     # The letters themselves, not keys: the user's keyboard may be set to another alphabet, and
     # Wine on X11 makes no letters of posted keys (real ones are fine)
     line = struct.unpack_from('<I', Agent.memory, 320)[0] if BACKGROUND else 0
-    for c in s.upper():
-        if line and line != Agent.main(): Agent.post(line, 0x102, ord(c.lower()), 1); time.sleep(.04)
+    for c in s if exact else s.upper():                  # exact: also the capitals, only on a hidden desktop
+        if line and line != Agent.main(): Agent.post(line, 0x102, ord(c if exact else c.lower()), 1); time.sleep(.04)
         else: key(ord(c))
 
 

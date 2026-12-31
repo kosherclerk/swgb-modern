@@ -16,6 +16,7 @@
 // A chat line is not a part of the simulation: the worlds stay the same.
 //
 //   net   +18h the chat   +1Ch host   +10E0h own number   +12CCh names, 80h bytes each   +12DCh the highest number
+//         +200Ch number of the host (it comes with the list of players, 0x434802; 0x4379D9 when the host has left)
 //   send(net; number of the sender, for each number 'Y' or 'N', text)      0x438140 in Clone Campaigns
 //   show(chat; name, text, number, 0, 0)                                   0x42D5E0
 #include "camera.h"
@@ -40,6 +41,7 @@ struct Match {
     const uint8_t* world = nullptr;
     DWORD begun = 0;
     bool told = false, asked = false;            // the rule was sent; who has not answered was said
+    uint32_t host = 0;                           // the number of the host. Anybody can type the line
     bool ruled = false;                          // the host's rule counts here
     uint32_t answer = 0;                         // the player to send ours to
     bool has[9] = {};                            // answered
@@ -74,7 +76,7 @@ int __fastcall ShowHook(uint8_t* chat, void* edx, const char* name, const char* 
             if (g_match.told) return 1;          // the host says it in one line for all
         }
         // from the others only right after the start, before anybody can be surprised by it
-        else if (!g_match.told && GetTickCount() - g_match.begun < 60000 && sscanf(text, "Same camera for all players: %dx%d (SWGB Modern)%n", &w, &h, &end) == 2 && end == (int)strlen(text) && Area(w, h)) {
+        else if (!g_match.told && from == g_match.host && GetTickCount() - g_match.begun < 60000 && sscanf(text, "Same camera for all players: %dx%d (SWGB Modern)%n", &w, &h, &end) == 2 && end == (int)strlen(text) && Area(w, h)) {
             Limit(w, h, "as the player who created the game wants it");
             g_match.ruled = true;
             g_match.answer = from;
@@ -125,6 +127,7 @@ void Look(const uint8_t* game, bool battlefield, bool editor) {
     }
     uint8_t* net = At<uint8_t*>(game, 0x1B4);
     const bool host = At<uint32_t>(net, 0x1C) != 0;
+    m.host = At<uint32_t>(net, 0x200C);
     const DWORD now = GetTickCount();
     if (!m.world) {
         if (!battlefield) return;

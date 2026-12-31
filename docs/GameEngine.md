@@ -232,7 +232,7 @@ Steps 2 and 3 are read from the program's code. We have only tested the shuffle.
 
 The game is divided into short **turns**. An order that you give in one turn is carried out two turns later on all PCs. This leaves time for the order to reach everyone. If the orders of one player are missing, everyone waits.
 
-The player who created the game is the **host**. The host's PC decides how long a turn is and tells the others. It calculates two numbers (`0x447FC0`):
+The player who created the game is the **host**. Every PC knows the host's number: it is at `+200Ch` in the network object and arrives with the list of players (`0x434802`). If the host leaves, another player takes over and the number changes (`0x4379D9`, only read from the code). The host's PC decides how long a turn is and tells the others. It calculates two numbers (`0x447FC0`):
 
 - the length of a step, between 30 and 150 ms
 - the number of steps in a turn, at least enough for 250 ms
