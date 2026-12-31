@@ -75,7 +75,8 @@ with Session(exe=exe, ef={'Resolution Patch Enabled': 1} if own else None, dlls=
             global seen
             r = rows(); new_ones = r[seen - 1:]; seen = len(r)
             ways = [tuple((d > 0) - (d < 0) for d in (b[1] - a[1], b[2] - a[2])) for a, b in zip(new_ones, new_ones[1:])]
-            return [w for i, w in enumerate(ways) if w != (0, 0) and (not i or ways[i - 1] != w)]
+            ways = [w for w in ways if w != (0, 0)]                 # a late picture: the map stood still in it
+            return [w for i, w in enumerate(ways) if not i or ways[i - 1] != w]
         back = (-way[0], -way[1])
         seen = len(rows())
         key(old, True); time.sleep(.3); first = went()
