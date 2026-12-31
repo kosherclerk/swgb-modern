@@ -324,6 +324,42 @@ void TakeFocus() {
     pSetTimer(g_hwnd, kFocusTimer, 250, nullptr);
 }
 
+// Wayland: Wine (11.23) does not tell a program that the player went to another one, no
+// WM_ACTIVATEAPP comes and GetForegroundWindow stays the game's (wayland_keyboard.c,
+// keyboard_handle_leave: "FIXME: update foreground window as well"). Two traces are left:
+// - leaving: Wine clears the text an input method was writing. Its window for input methods
+//   gets WM_IME_NOTIFY 10h (IMN_WINE_SET_COMP_STRING). That comes while composing a text too,
+//   so it only counts on the bare battlefield, where there is no line to type in.
+// - coming back: WM_INPUTLANGCHANGEREQUEST to the game's window.
+// A quick Alt+Tab is leave, return and leave within 30 ms, so the last word counts.
+constexpr UINT_PTR kLeaveTimer = 0x515B;
+constexpr WPARAM kImeText = 0x10;
+WNDPROC g_imeProc = nullptr;
+bool g_away = false;
+
+LRESULT CALLBACK ImeWindowProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_IME_NOTIFY && wp == kImeText && !g_away && Patches::OnBattlefield()) pSetTimer(g_hwnd, kLeaveTimer, 100, nullptr);
+    return CallWindowProcW(g_imeProc, h, msg, wp, lp);
+}
+
+void WatchWayland() {
+    if (!OnWayland()) return;
+    typedef HWND(WINAPI* DefaultWindow)(HWND);
+    const HMODULE imm = LoadLibraryW(L"imm32.dll");
+    const auto window = imm ? (DefaultWindow)(void*)GetProcAddress(imm, "ImmGetDefaultIMEWnd") : nullptr;
+    const HWND ime = window ? window(g_hwnd) : nullptr;
+    if (ime) g_imeProc = (WNDPROC)SetWindowLongPtrW(ime, GWLP_WNDPROC, (LONG_PTR)ImeWindowProc);
+    LOG("Wayland: %s", g_imeProc ? "looks itself if the player went to another program" : "can't tell if the player goes to another program");
+}
+
+void WaylandSwitch(bool away) {
+    KillTimer(g_hwnd, kLeaveTimer);
+    if (g_away == away) return;
+    LOG("Wayland: %s", away ? "the player went to another program" : "back in the game");
+    g_away = away;
+    pSendMessageA(g_hwnd, WM_ACTIVATEAPP, !away, 0);
+}
+
 // When the focus at start was refused and TakeFocus had to share an input queue,
 // Windows activates the window only by half: when the player switches away for the
 // first time, no message comes, and the pause menu would stay closed. So this looks
@@ -331,6 +367,7 @@ void TakeFocus() {
 void NoticeSwitch() {
     static bool seen = false;       // not while the game is still coming to the front
     static int off = 0;
+    if (g_away) { off = 0; return; }   // Wayland: Wine still calls the game's window the one in front
     const HWND front = GetForegroundWindow();
     DWORD pid = 0;
     if (front) GetWindowThreadProcessId(front, &pid);
@@ -532,6 +569,9 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (GetTickCount() - t0 >= 5000) { LOG("WM_TIMER(1): %.1f/s", n * 1000.0 / (GetTickCount() - t0)); n = 0; t0 = GetTickCount(); }
     }
     if (msg == WM_TIMER && InputLine::OnTimer(wp)) return 0;
+    if (msg == WM_TIMER && wp == kLeaveTimer) { WaylandSwitch(true); return 0; }
+    // F10 is the one we send ourselves (WM_ACTIVATEAPP)
+    if (g_imeProc && (msg == WM_INPUTLANGCHANGEREQUEST || (g_away && (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && wp != VK_F10))) WaylandSwitch(false);
     if (msg == WM_TIMER && wp == kFocusTimer) { TakeFocus(); return 0; }
     if (msg == WM_TIMER && wp == kLockTimer) { Patches::WatchJoin(g_hwnd); KeepMonitorSize(); NoticeSwitch(); ApplyCursorClip(); Window::PlaceLines(); if (Zoom::AfterMenu()) Presenter::Get().FrameReady(false); return 0; }
     if (msg == WM_TIMER && wp == kLineTimer) { Window::PlaceLines(); return 0; }
@@ -606,6 +646,7 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         break;
     case WM_ACTIVATEAPP:
         g_active = wp != 0;
+        if (wp) Patches::KeepMenuPause();            // before the game itself hears of it
         ApplyCursorClip();
         // Switching to another program: open the game's menu, which pauses a
         // single-player game. Only over the bare battlefield (F10 would close
@@ -646,7 +687,6 @@ void Window::InstallHooks() {
     g_lockCursor = CfgBool("Display", "LockCursor", true);
     g_placeSetting = PlaceSetting();
     g_idleFix = CfgBool("Fixes", "IdleCPU", true);
-        if (wp) Patches::KeepMenuPause();            // before the game itself hears of it
     g_idleWaitMs = (DWORD)std::max(1, std::min(16, CfgInt("Fixes", "IdleWaitMs", 2)));
     struct H { const char* name; void* fn; void** orig; } hooks[] = {
         {"GetCursorPos", (void*)H_GetCursorPos, (void**)&pGetCursorPos},
@@ -683,6 +723,7 @@ void Window::Attach(HWND hwnd) {
     TellLauncher();
     pSetTimer(hwnd, kLockTimer, 100, nullptr);
     InputLine::Install(hwnd);
+    WatchWayland();
     TakeFocus();
 }
 
