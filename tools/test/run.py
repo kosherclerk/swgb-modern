@@ -153,9 +153,10 @@ if version:
     chosen = games = [t for t in games if t not in eftests and not t[1][1].endswith(('versions.py', 'fourgb.py', 'multiplayer.py'))]
 if WINE:
     # Without those that need the launcher, tkinter or the picture on the screen; onwine.py has their
-    # parts that work there. Expanding Fronts when the game folder has it.
+    # parts that work there; and without the imitation of Wayland, whose window for input methods
+    # Wine doesn't show to another process. Expanding Fronts when the game folder has it.
     asked = games
-    chosen = games = [t for t in games if (t not in eftests or has_ef) and not (on_screen(t) and 'onwine.py' not in t[1][1]) and not (t[1][1].endswith(('versions.py', 'fourgb.py', 'inputline.py')) or 'versions' in t[1])]
+    chosen = games = [t for t in games if (t not in eftests or has_ef) and not (on_screen(t) and 'onwine.py' not in t[1][1]) and not (t[1][1].endswith(('versions.py', 'fourgb.py', 'inputline.py', 'wayland.py')) or 'versions' in t[1])]
     left = [n for n, t in asked if (n, t) not in games]
     if left: print('left out under Wine: ' + ', '.join(left))
     if not games: sys.exit('no test left')
