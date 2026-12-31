@@ -366,7 +366,7 @@ private:
         float x, y, w, h;
         OverlayRect(*overlay_, f, vp, x, y, w, h);
         VkViewport v = {x, y, w, h, 0, 1};
-        VkRect2D sr = {{(int32_t)x, (int32_t)y}, {(uint32_t)(w + 0.5f), (uint32_t)(h + 0.5f)}};
+        VkRect2D sr = {{std::max(0, (int32_t)x), std::max(0, (int32_t)y)}, {(uint32_t)(w + 0.5f), (uint32_t)(h + 0.5f)}};
         vkCmdSetViewport(cmd_, 0, 1, &v);
         vkCmdSetScissor(cmd_, 0, 1, &sr);
         vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeOverlay_);
