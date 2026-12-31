@@ -102,7 +102,7 @@ Two to eight hidden copies of the game play against each other on one PC. They r
 | `vanished` | One player's game is ended suddenly |
 | `again` | The game menu, leaving, a second match, then a single-player mission |
 
-Windows' [helper for finding rooms](GameEngine.md#finding-a-game) ends itself when the last game that opened a room has closed. If another match opens a room at that moment, nobody finds it. The tests therefore sign themselves up with the helper, so it keeps running until all matches are over. The scenario `host` checks this.
+Windows' [helper for finding rooms](GameEngine.md#finding-a-game) ends itself when the last game that opened a room has closed. If another match opens a room at that moment, nobody finds it. The tests therefore sign themselves up with the helper, so it keeps running until all matches are over. The scenario `host` checks this. The game that opens the first room also starts the helper. The tests must not close the helper together with that game, because the other matches still need it.
 
 These tests can't replace a match between real PCs. They don't cover routers, firewalls, Wi-Fi and the internet.
 

@@ -129,7 +129,10 @@ class Agent:
         """the game ends with this script, however that ends: Windows closes the job"""
         kernel.CreateJobObjectW.restype = C.c_void_p
         self._job = kernel.CreateJobObjectW(None, None)
-        limits = bytearray(112 if C.sizeof(C.c_void_p) == 4 else 144); struct.pack_into('<I', limits, 16, 0x2000)      # KILL_ON_JOB_CLOSE
+        limits = bytearray(112 if C.sizeof(C.c_void_p) == 4 else 144)
+        # KILL_ON_JOB_CLOSE. In a run with several network games, not what the game itself starts (SILENT_BREAKAWAY_OK):
+        # Windows' helper for finding rooms (multiplayer.Helper) serves all matches, and ended with the match that had started it
+        struct.pack_into('<I', limits, 16, 0x2000 | (0x1000 if os.environ.get('SWGB_RUN') else 0))
         if not kernel.SetInformationJobObject(C.c_void_p(self._job), 9, (C.c_char * len(limits)).from_buffer(limits), len(limits)) or \
            not kernel.AssignProcessToJobObject(C.c_void_p(self._job), C.c_void_p(self._handle)): raise RuntimeError('no job for the game: %d' % kernel.GetLastError())
 
