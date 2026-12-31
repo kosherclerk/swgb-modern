@@ -54,6 +54,13 @@ def program():
     return '%s, %s' % (os.path.basename(path.value), kind.value)
 
 
+def let_go():
+    """A run that was ended in the middle leaves its keys pressed, for the whole PC: no game after it gets any text"""
+    for vk in (TAB, ALT, WIN):
+        if user.GetAsyncKeyState(vk) & 0x8000: press(vk, False)
+
+
+let_go()
 other = subprocess.Popen([sys.executable, __file__, 'window'], stdout=subprocess.PIPE, text=True)
 try:
     other.stdout.readline()
@@ -86,5 +93,5 @@ try:
         check('... and F3 lets it go on (%d ms in 600)' % (b - a), b > a)
         if bad or '-v' in sys.argv: print('\n'.join('      ' + l for l in s.log().splitlines() if re.search(r'focus|screen: |front', l)))
 finally:
-    other.kill()
+    let_go(); other.kill()
 sys.exit(1 if bad else 0)
