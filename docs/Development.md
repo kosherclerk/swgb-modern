@@ -155,7 +155,7 @@ This builds both DLLs with AddressSanitizer and UndefinedBehaviorSanitizer. It t
 | `tools/test/compare.py <folder>` | Benchmarks the mod against another `ddraw.dll`, such as cnc-ddraw. See [Performance](Performance.md). |
 | `tools/test/vkcheck.sh` | Runs the Vulkan renderer with the Vulkan validation layer |
 | `tools/test/viewlimit.py [program] [own]` | Tests [the fixed view of the map](Settings.md#how-much-of-the-map-you-see) in a campaign, a single battle and the scenario editor. `own`: with EF's own resolution patch. |
-| `tools/test/alttab.py [program] [folder]` | Switches to another window with the real Alt+Tab, a quick one and the Windows key. The battle must stand still until the menu is closed. Needs the screen. |
+| `tools/test/alttab.py [program] [folder]` | Switches to another window with the real Alt+Tab, a quick one and the Windows key. The battle must stand still until the menu is closed. Needs the screen, and `run.py` runs it without other games: Alt+Tab would lead to their hidden windows. |
 | `tools/test/wayland.py [program] [folder]` | The same for Wayland, on Windows: `SWGBM_WAYLAND=1` turns on the mod's code for it, and the test sends the messages that Wine sends |
 | `tools/test/screenrate.py [folder]` | Gives the mod a wrong refresh rate (`SWGBM_HZ`). It must measure the right one. Needs the screen. |
 | `tools/test/efcrash.py battlegrounds_x2.exe` | Crashes Expanding Fronts on purpose, in the main thread and in another one. Both must be [in the log](ExpandingFronts.md#crash-reports). |
