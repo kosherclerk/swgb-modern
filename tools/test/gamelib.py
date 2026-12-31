@@ -652,7 +652,7 @@ class Session:
         else: self.screen('Multimedia Screen', 8); time.sleep(.6)      # the briefing
         self.briefing = grab(); before = 0 if self.wrapper else self.log().count('screen: Game Screen')     # of earlier battles
         key(0x1B)
-        if not self.wait_log(r'game (?!800x600)\d+x\d+ ->' if self.wrapper else r'(?s)(screen: Game Screen.*?){%d}' % (before + 1), 25):
+        if not self.wait_log(r'game (?!800x600)\d+x\d+ ->' if self.wrapper else r'(?s)\A(?>.*?screen: Game Screen){%d}' % (before + 1), 25):      # (?>: without going back, or the tenth battle takes hours
             grab().save('no_battle.png'); raise RuntimeError('no battle came: see no_battle.png')
         self.screen('Game Screen / Objective Dialog', 3)
         if not objectives: key(0x0D); self.screen('Game Screen', 3)    # Objectives: OK
