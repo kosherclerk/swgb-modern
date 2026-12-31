@@ -40,6 +40,7 @@ py -3.15 tools/test/run.py all --version=steam     # the game tests as another v
 - damaged image data
 - the mod's faster number conversion, compared with the engine's own
 - the faster calculations for large battles, compared with the engine's own
+- the check which parts of a text are still on the screen, compared with a simple version
 - the mod manager, on a fake game folder
 - that failing renderers get disabled
 - the documents and the launcher's translations

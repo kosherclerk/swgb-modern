@@ -7,6 +7,7 @@
 // screen copy each text is checked with a plain compare. Where something covers
 // a text, exactly those pixels are left out; the rest of it stays redrawn.
 #include "textoverlay.h"
+#include "textkept.h"
 #include "ddraw_impl.h"
 #include "zoom.h"
 #include <array>
@@ -16,6 +17,7 @@
 #include <math.h>
 
 namespace swgbm {
+using namespace TextBox;
 namespace {
 
 // What the presenter needs to draw a text. Immutable once made, except for the
@@ -74,66 +76,6 @@ std::vector<uint8_t> g_rowBuf;
 
 struct Guard : Locked { Guard() : Locked(State().lock) {} };
 
-// Pixel rows. Texts are copied and compared in every frame, so these have no
-// branches: the compiler makes 16 pixels at a time of them.
-// (Written with ?: the compiler loads only one of the two, and does one at a time.)
-inline uint8_t Pick(bool first, uint8_t a, uint8_t b) { return first ? a : b; }
-void PutWhere(const uint8_t* __restrict m, uint8_t* __restrict d, const uint8_t* __restrict s, int n) {
-    for (int i = 0; i < n; i++) d[i] = Pick(m[i], s[i], d[i]);
-}
-// A new text (mask m) over an earlier one. keep: 1 where that is still there.
-// What is under the new letters is what was under the earlier text's (l, ob):
-void Uncover(const uint8_t* __restrict m, const uint8_t* __restrict keep, const uint8_t* __restrict l, uint8_t* __restrict inherited,
-             uint8_t* __restrict bg, const uint8_t* __restrict ob, int n) {
-    for (int i = 0; i < n; i++) {
-        const uint8_t take = (m[i] != 0) & keep[i] & l[i] & (inherited[i] ^ 1);
-        bg[i] = Pick(take, ob[i], bg[i]);
-        inherited[i] |= take;
-    }
-}
-void Clear(const uint8_t* __restrict m, uint8_t* __restrict l, int n) {
-    for (int i = 0; i < n; i++) l[i] &= m[i] == 0;
-}
-// ...the earlier text's expected content is the new pixels there (over: in another colour)...
-void Follow(const uint8_t* __restrict m, const uint8_t* __restrict keep, const uint8_t* __restrict after, uint8_t* __restrict expect,
-            uint8_t* __restrict over, uint8_t ink, int n) {
-    for (int i = 0; i < n; i++) {
-        const uint8_t hit = (m[i] != 0) & keep[i];
-        expect[i] = Pick(hit, after[i], expect[i]);
-        over[i] = Pick(hit, after[i] != ink, over[i]);
-    }
-}
-// ...and where it was no longer there, it is lost for good.
-void Lose(const uint8_t* __restrict m, const uint8_t* __restrict keep, uint8_t* __restrict lost, int n) {
-    for (int i = 0; i < n; i++) lost[i] |= (m[i] != 0) & (keep[i] ^ 1);
-}
-// The picture under copied letters (m: 2 = b has it, else it was there before).
-void Under(const uint8_t* __restrict m, uint8_t* __restrict d, const uint8_t* __restrict b, const uint8_t* __restrict before, int n) {
-    for (int i = 0; i < n; i++) d[i] = Pick(m[i] == 2, b[i], Pick(m[i], before[i], d[i]));
-}
-void Known(const uint8_t* __restrict m, uint8_t* __restrict bg, uint8_t* __restrict inherited, const uint8_t* __restrict known, int n) {
-    for (int i = 0; i < n; i++) { bg[i] = Pick(m[i] >= 2, known[i], bg[i]); inherited[i] = m[i] >= 2; }
-}
-// A copied text's letters: 2, or 1 where the picture under them is transparent.
-void CopyMask(const uint8_t* __restrict l, const uint8_t* __restrict b, uint8_t* __restrict m, uint8_t keyed, uint8_t lo, uint8_t hi, int n) {
-    for (int i = 0; i < n; i++) m[i] = Pick(l[i], 2 - (keyed & (b[i] >= lo) & (b[i] <= hi)), 0);
-}
-bool Any(const uint8_t* m, int n) {
-    uint8_t some = 0;
-    for (int i = 0; i < n; i++) some |= m[i];
-    return some != 0;
-}
-bool AnyEqual(const uint8_t* __restrict l, const uint8_t* __restrict a, const uint8_t* __restrict b, int n) {   // where l is 1
-    uint8_t some = 0;
-    for (int i = 0; i < n; i++) some |= l[i] & (a[i] == b[i]);
-    return some != 0;
-}
-int Count(const uint8_t* m, size_t n) {   // of a mask of ones
-    int c = 0;
-    for (size_t i = 0; i < n; i++) c += m[i];
-    return c;
-}
-
 bool IsZoomScreen(const DDSurface* s) {
     return s && !s->IsPrimary() && Zoom::Splits(s->w_, s->h_);
 }
@@ -159,170 +101,6 @@ uint64_t Signature(const Item& it, const TextOverlay::Draw& d) {
         for (wchar_t c : l.text) h = Mix(h, c);
     }
     return h;
-}
-
-// The redrawn letters have their font's own spacing: in a long line they can be
-// several pixels away from the game's, in what is a gap between its words. So what
-// is unchanged all the way from one part that is still there to the next (or to the
-// end of the box) belongs to the text too, also letters of which too little is left
-// to tell by themselves; and the gap goes on a little above and below (beside a tall
-// letter).
-void Bridge(const Item& it, const std::vector<uint8_t>& equal, std::vector<uint8_t>& keep) {
-    const int w = it.w, h = it.h;
-    static std::vector<uint8_t> gap;
-    gap.assign(keep.size(), 0);
-    for (int y = 0; y < h; y++) {
-        const size_t row = (size_t)y * w;
-        if (!memchr(&keep[row], 1, w)) continue;
-        int from = 0;                        // first pixel of the gap; -1: something else in it
-        for (int x = 0; x < w; x++) {
-            if (keep[row + x]) { if (from >= 0) memset(&gap[row + from], 1, x - from); from = x + 1; }
-            else if (!equal[row + x]) from = -1;
-        }
-        if (from >= 0) memset(&gap[row + from], 1, w - from);
-    }
-    for (int x = 0; x < w; x++)
-        for (int down = 0; down < 2; down++)
-            for (int n = 0, left = 0; n < h; n++) {
-                const size_t i = (size_t)(down ? n : h - 1 - n) * w + x;
-                if (gap[i] == 1) left = 4;
-                else if (left > 0 && !keep[i] && equal[i] && !it.letter[i]) { left--; gap[i] = 2; }
-                else left = 0;
-            }
-    for (size_t i = 0; i < keep.size(); i++) keep[i] |= gap[i] != 0;
-}
-
-// Which pixels of a text's box (cur, row pitch cp) are still the text's?
-// Returns All when nothing changed, None when no letter is left, else Part with
-// keep[] = 1 for them. A single pixel can match by chance (the black of a shadow
-// and of unexplored map), so it starts from letter pixels whose whole
-// surroundings are as drawn. A letter in the colour of the picture under it (an
-// outline over unexplored map) proves nothing by itself: it counts beside a
-// later text's pixels (the text it outlines). From there it goes on from there over matching pixels: along
-// the letters, and up to 3 px into the picture around them (where the redrawn
-// letters may reach).
-enum class Still { None, Unseen, Part, All };   // Unseen: unchanged, but an outline on its own colour with no text over it (yet)
-// What is left of a text counts only while it has some letter pixels. A single black one
-// matches every black line of the panel. The game copies what is under the cursor to and fro,
-// so such a rest was found again wherever the cursor went: 2800 of them after 45 minutes,
-// and 20 pictures per second. (whole: the caller knows that nothing is missing.)
-constexpr int kFewest = 12;
-Still Kept(const Item& it, const uint8_t* cur, int cp, std::vector<uint8_t>& keep, bool whole = false) {
-    const int w = it.w, h = it.h;
-    const bool rest = !whole && (it.piece || !it.lost.empty());
-    if (rest && it.letters < kFewest) return Still::None;
-    bool all = true;
-    for (int y = 0; y < h && all; y++) all = !memcmp(cur + (size_t)y * cp, &it.expect[(size_t)y * w], w);
-    auto visible = [&](size_t i) { return it.letter[i] && it.bg[i] != it.expect[i]; };
-    if (all) {
-        bool seen = false, other = false;    // a text on nothing but its own colour is not to be seen
-        for (size_t i = 0; i < it.letter.size() && !(seen && other); i++) {
-            const bool over = !it.over.empty() && it.over[i];
-            seen = seen || over || visible(i);
-            other = other || over || it.expect[i] != (uint8_t)it.look->d.ink;
-        }
-        return !seen ? Still::Unseen : other ? Still::All : Still::None;
-    }
-    // The game clears a small surface and draws its text there again in every frame:
-    // then no letter pixel is as drawn, and that is quickly seen.
-    bool some = false;
-    for (int y = 0; y < h && !some; y++) some = AnyEqual(&it.letter[(size_t)y * w], cur + (size_t)y * cp, &it.expect[(size_t)y * w], w);
-    if (!some) return Still::None;
-    static std::vector<uint8_t> reach;        // distance to the letters + 1 (0: not reached)
-    static std::vector<int> todo, starts;
-    // Most calls end here while the camera moves: the old frame's texts are
-    // looked for in the new picture. So the first test, whether everything
-    // around a letter pixel is as drawn or blacked out, runs on whole rows (the
-    // compiler makes 16 or 32 pixels at a time of it), with a border of ones.
-    static std::vector<uint8_t> equal, fine;
-    const int fw = w + 2;
-    equal.resize((size_t)w * h);
-    fine.assign((size_t)fw * (h + 2), 1);
-    for (int y = 0; y < h; y++) {
-        const uint8_t* __restrict c = cur + (size_t)y * cp;
-        const uint8_t* __restrict e = &it.expect[(size_t)y * w];
-        uint8_t* __restrict q = &equal[(size_t)y * w];
-        uint8_t* __restrict f = &fine[(size_t)(y + 1) * fw + 1];
-        for (int x = 0; x < w; x++) { q[x] = c[x] == e[x]; f[x] = (c[x] == e[x]) | ((c[x] == 0) & (e[x] != 0)); }
-        if (it.lost.empty()) continue;
-        const uint8_t* __restrict l = &it.lost[(size_t)y * w];
-        for (int x = 0; x < w; x++) { const uint8_t there = l[x] == 0; q[x] &= there; f[x] &= there; }
-    }
-    starts.clear();
-    static std::vector<uint8_t> hit;
-    hit.resize(w);
-    for (int y = 0; y < h; y++) {
-        const uint8_t* __restrict a = &fine[(size_t)y * fw];
-        const uint8_t* __restrict b = a + fw;
-        const uint8_t* __restrict c = b + fw;
-        const uint8_t* __restrict q = &equal[(size_t)y * w];
-        const uint8_t* __restrict l = &it.letter[(size_t)y * w];
-        uint8_t* __restrict o = hit.data();
-        uint8_t some = 0;
-        for (int x = 0; x < w; x++) {
-            o[x] = l[x] & q[x] & a[x] & a[x + 1] & a[x + 2] & b[x] & b[x + 2] & c[x] & c[x + 1] & c[x + 2];
-            some |= o[x];
-        }
-        if (some) for (int x = 0; x < w; x++) if (o[x]) starts.push_back(y * w + x);
-    }
-    if (starts.empty()) return Still::None;
-    // A tooltip's box is darkened in every frame, over its old text too, by
-    // blacking out every other pixel. Black letters (a shadow) look like that
-    // black. But when nothing else changed in the whole box and enough of the
-    // picture is still to be seen, they are the text's. Not recognised, they
-    // would count as the picture under the next text and stay behind as dots.
-    bool dimmed = false;
-    if (!it.look->d.ink) {
-        size_t seen = 0;
-        dimmed = true;
-        for (int y = 0; y < h && dimmed; y++) {
-            dimmed = !memchr(&fine[(size_t)(y + 1) * fw + 1], 0, w);
-            for (int x = 0; x < w; x++) seen += equal[(size_t)y * w + x] && it.expect[(size_t)y * w + x];
-        }
-        dimmed = dimmed && seen * 8 >= (size_t)w * h;
-    }
-    reach.assign((size_t)w * h, 0);
-    todo.clear();
-    auto same = [&](int x, int y) { return equal[(size_t)y * w + x] != 0; };
-    for (const int i : starts) {
-        const int x = i % w, y = i / w;
-        int dark = 0, proof = 0, text = 0;
-        for (int yy = std::max(0, y - 1); yy <= std::min(h - 1, y + 1); yy++)
-            for (int xx = std::max(0, x - 1); xx <= std::min(w - 1, x + 1); xx++) {
-                const size_t k = (size_t)yy * w + xx;
-                if (same(xx, yy)) { proof += it.expect[k] != it.expect[i]; text += !it.over.empty() && it.over[k]; }
-                else dark++;   // the game darkens boxes and fog by blacking out every other pixel
-            }
-        if (dimmed || ((!dark || it.expect[i]) && dark <= 4 && (visible(i) ? proof >= 3 : text > 0))) { reach[i] = 1; todo.push_back(i); }
-    }
-    if (todo.empty()) return Still::None;
-    for (size_t n = 0; n < todo.size(); n++) {      // nearest first, but letters start again at 1
-        const int i = todo[n], x = i % w, y = i / w, d = reach[i];
-        for (int yy = std::max(0, y - 1); yy <= std::min(h - 1, y + 1); yy++)
-            for (int xx = std::max(0, x - 1); xx <= std::min(w - 1, x + 1); xx++) {
-                const size_t k = (size_t)yy * w + xx;
-                const int to = visible(k) ? 1 : d + 1;
-                if (to > 4 || (reach[k] && reach[k] <= to) || !same(xx, yy)) continue;
-                if (it.letter[k]) {   // most around it changed: a stroke that matches by chance
-                    int other = 0, black = 0;
-                    for (int v = std::max(0, yy - 1); v <= std::min(h - 1, yy + 1); v++)
-                        for (int u = std::max(0, xx - 1); u <= std::min(w - 1, xx + 1); u++)
-                            if (!same(u, v)) { other++; black += !cur[(size_t)v * cp + u]; }
-                    if (!it.expect[k] && black > 1 && !dimmed) continue;   // a black outline on black: empty map
-                    if (other > 4 && !dimmed) continue;
-                }
-                reach[k] = (uint8_t)to; todo.push_back((int)k);
-            }
-    }
-    if (rest || !it.look->d.ink) {   // a few pixels are found by chance, most of all black ones
-        int n = 0;
-        for (size_t i = 0; i < reach.size(); i++) n += reach[i] && it.letter[i];
-        if (n < kFewest) return Still::None;
-    }
-    keep.resize(reach.size());
-    for (size_t i = 0; i < reach.size(); i++) keep[i] = reach[i] != 0;
-    Bridge(it, equal, keep);
-    return Still::Part;
 }
 
 // The rest of a partly covered text is all there is of it from now on.
