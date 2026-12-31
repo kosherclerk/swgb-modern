@@ -152,6 +152,8 @@ This builds both DLLs with AddressSanitizer and UndefinedBehaviorSanitizer. It t
 | `tools/test/compare.py <folder>` | Benchmarks the mod against another `ddraw.dll`, such as cnc-ddraw. See [Performance](Performance.md). |
 | `tools/test/vkcheck.sh` | Runs the Vulkan renderer with the Vulkan validation layer |
 | `tools/test/guard.sh` | Tests the logic that disables failing renderers |
+| `tools/test/viewlimit.py [program] [own]` | Tests [the fixed view of the map](Settings.md#how-much-of-the-map-you-see) in a campaign, a single battle and the scenario editor. `own`: with EF's own resolution patch. |
+| `tools/test/efcrash.py battlegrounds_x2.exe` | Crashes Expanding Fronts on purpose, in the main thread and in another one. Both must be [in the log](ExpandingFronts.md#crash-reports). |
 | `tools/test/failures.sh` | Tests without the game that a crash at the very start leaves a dump, and that another renderer is used when Direct3D 11 can't create one of its objects |
 | `tools/test/safestart.py` | Tests the same thing by killing the real game during startup |
 | `tools/crashinfo.py <dump> [map]` | Reads a crash dump. To see the names of the mod's functions, add the `ddraw-v….map.gz` file from the same release, or `build/out/ddraw.map` for your own build. |

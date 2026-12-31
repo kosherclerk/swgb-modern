@@ -1,7 +1,8 @@
 // Local crash dumps: on an unhandled exception write a minidump to
 // the folder "crash dumps" beside the log and a line to the log. Nothing is uploaded anywhere.
-// Not installed under Expanding Fronts, which ships its own crash reporter.
+// Expanding Fronts has a crash reporter of its own for the game's main thread: there, only the line is added.
 #include "crash.h"
+#include "hook.h"
 #include <dbghelp.h>
 #include <time.h>
 #include <new>
@@ -63,6 +64,37 @@ LONG WINAPI Filter(EXCEPTION_POINTERS* ep) {
     return g_prev ? g_prev(ep) : EXCEPTION_CONTINUE_SEARCH;
 }
 
+void ModuleOf(uintptr_t a, char* out, size_t n);
+
+// Expanding Fronts runs the whole game inside a __try of efpatch.dll. A crash in the game's
+// thread goes to SendReport of its crashrpt.dll (the filter at 0x10031890 of efpatch.dll calls
+// it) and never comes to Filter above; one in any other thread does. This writes the line for
+// the first kind. crashrpt.dll is loaded after the start, so SendReport is hooked at that moment.
+int (*oSendReport)(EXCEPTION_POINTERS*) = nullptr;
+int H_SendReport(EXCEPTION_POINTERS* ep) {
+    if (!InterlockedExchange(&g_inCrash, 1)) {
+        char where[160];
+        ModuleOf((uintptr_t)ep->ExceptionRecord->ExceptionAddress, where, sizeof(where));
+        LOG("CRASH: SWGB Modern %s, exception %08lx at %p (%s) - Expanding Fronts writes the report, to a folder in %%TEMP%%", Version(),
+            ep->ExceptionRecord->ExceptionCode, ep->ExceptionRecord->ExceptionAddress, where);
+    }
+    return oSendReport(ep);
+}
+struct UnicodeName { USHORT bytes, room; const wchar_t* text; };
+struct DllLoaded { ULONG flags; const UnicodeName *path, *name; void* base; ULONG size; };
+void CALLBACK OnDll(ULONG reason, const DllLoaded* d, void*) {
+    if (reason != 1 || oSendReport || d->name->bytes != 24 || _wcsnicmp(d->name->text, L"crashrpt.dll", 12)) return;
+    static const uint8_t start[] = {0x55, 0x8B, 0xEC, 0x83, 0x3D};          // push ebp; mov ebp, esp; cmp dword ptr [...], 0
+    const auto at = (const uint8_t*)GetProcAddress((HMODULE)d->base, "SendReport");
+    if (at && !memcmp(at, start, sizeof(start))) oSendReport = (decltype(oSendReport))HookFunction((uintptr_t)at, at, 10, (void*)H_SendReport);
+    LOG("crash reporter of Expanding Fronts: %s", oSendReport ? "ok" : "unknown version, its crashes will not be in this log");
+}
+void BesideEf() {
+    typedef LONG(NTAPI* Register)(ULONG, void(CALLBACK*)(ULONG, const DllLoaded*, void*), void*, void**);
+    static void* cookie;
+    if (auto reg = (Register)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "LdrRegisterDllNotification")) reg(0, OnDll, nullptr, &cookie);
+}
+
 // [Debug] FirstChanceLog: log the first access violations as they happen (with
 // module, offset and return addresses found on the stack) and write a dump of
 // the first one. For crashes that never reach the unhandled-exception filter.
@@ -110,7 +142,8 @@ LONG CALLBACK FirstChance(EXCEPTION_POINTERS* ep) {
 
 void Crash::Install() {
     if (CfgBool("Debug", "FirstChanceLog", false)) AddVectoredExceptionHandler(1, FirstChance);
-    if (!CfgBool("Debug", "CrashDumps", true) || DetectExe() == GameExe::ExpandingFronts) return;
+    if (DetectExe() == GameExe::ExpandingFronts) BesideEf();
+    if (!CfgBool("Debug", "CrashDumps", true)) return;
     g_dumpDir = LogDir() + L"\\crash dumps";       // now: in a crash as little as possible
     DeleteOldDumps(g_dumpDir, 10);
     std::set_new_handler(OutOfMemory);

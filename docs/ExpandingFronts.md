@@ -107,7 +107,7 @@ The first time you open EF or its Configurator, it shows "Preparing game files..
 - It never changes EF's frame rate or game speed.
 - It makes scrolling smooth. EF's 60 FPS option doesn't do that: the map still jumps by 48 pixels, about 20 times per second. EF also rounds the position of the camera to quarters of a tile, and sometimes moves it to the middle of a tile. While `SmoothScroll` is on, the mod skips both, as the camera needs its exact position.
 - EF marks its window thread as DPI-unaware, which made Windows enlarge and crop the image on scaled displays. SWGB Modern creates the game window as per-monitor DPI aware to avoid this.
-- Its crash dumps are turned off, because EF has its own crash reporter.
+- It leaves crashes in the game's main thread to EF's own reporter, and only adds a line to our log. It saves a crash dump for crashes in other threads. See [Crash reports](#crash-reports).
 - EF replaces the engine's conversion of numbers (`0x632BAC`) with its own, after the mod has done the same. The mod leaves EF's version in place, because all EF players need the same rounding in network games.
 
 ### Speed of network games
@@ -130,6 +130,16 @@ EF has a list that says which units may attack which others. It is in the file `
 
 For developers: the game's check is at `0x41C530`. It jumps to EF's code at `0x7B2170`, which reads the file at `0x7B21B0` and remembers that at `0x7B1800`. The test is `tools/test/firstattack.py`.
 
+### Crash reports
+
+EF runs the whole game inside a block of code that catches crashes (`__try` in `efpatch.dll`). When the game crashes, it calls `SendReport` in `crashrpt.dll`. That writes a report to a folder named `battlegrounds_x2.exe_1.5.5.0_<date>_<time>` in the `%TEMP%` folder and closes the game.
+
+This only works for the game's main thread. If any other thread crashes, such as the one that draws the picture, EF doesn't notice, and the game closes without a report.
+
+**What the mod does:** it hooks `SendReport` and writes a line that starts with `CRASH:` to our log. EF then writes its report as usual. For crashes in other threads, the mod saves [its own crash dump](HowItWorks.md#safety). Up to version 2.1.6, the log contained nothing about any crash in EF.
+
+For developers, in EF 1.5.5: the filter of the `__try` block is at `0x10031890` in `efpatch.dll`. `crashrpt.dll` is loaded after our DLL, so the mod waits for it with `LdrRegisterDllNotification`. `crashrpt.dll` can also watch the whole process and block other crash handlers (`0x100023CD`, `0x10001888`), but EF doesn't turn that on. The test is `tools/test/efcrash.py`.
+
 ### Crash when somebody joins
 
 In EF 1.5.5, the game of the player who created the room can crash at the moment another player joins. This happened in 3 of about 60 test rooms. The other player then waits on the loading screen until they press Esc, because [joining has no time limit](GameEngine.md#joining-a-game).
@@ -138,7 +148,7 @@ In EF 1.5.5, the game of the player who created the room can crash at the moment
 
 **The fix:** SWGB Modern restores the first jump, but only if it finds exactly these bytes. EF makes its changes after our DLL is loaded, so the mod does this a little later, when the game opens its window. The player who creates the room needs the mod for this. Others can't prevent the crash.
 
-EF's own crash reporter catches the crash and closes the game, so nothing about it appears in our log. It leaves a folder named `battlegrounds_x2.exe_1.5.5.0_<date>_<time>` in the `%TEMP%` folder.
+EF's own crash reporter catches the crash and closes the game. See [Crash reports](#crash-reports).
 
 For developers: `efpatch.dll` writes both jumps next to each other. The first one is `EB 1E` (to `0x4373C6`) and the second one is `EB 1B` (to `0x4373C3`). The bytes `00 75 EC` there mean `add [ebp-14h], dh`, and `ebp` is the engine's network object. The test is `multiplayer.py join_ef`. It puts an instruction at that place that always crashes.
 
