@@ -184,9 +184,12 @@ def report(name, code, text, t):
 
 t0 = time.time()
 beside = [t for t in chosen if t in offline + nogame]        # they need neither mouse nor screen: at the same time
-runs = [(n, subprocess.Popen(c, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')) for n, c in beside]
-for n, p in runs:
-    out = p.communicate()[0]; report(n, p.returncode, out, time.time() - t0)
+# These record in real time or start all renderers: beside the others, on a busy PC, they came too late
+calm = lambda c: 'recording' in c or c[-1].endswith('failures.sh')
+for wave in (False, True):
+    runs = [(n, subprocess.Popen(c, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')) for n, c in beside if calm(c) == wave]
+    for n, p in runs:
+        out = p.communicate()[0]; report(n, p.returncode, out, time.time() - t0)
 lock, count = threading.Lock(), len(games)
 
 
