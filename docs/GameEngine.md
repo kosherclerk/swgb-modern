@@ -67,13 +67,15 @@ Widescreen sizes such as 1366×768 and 1600×900 have fewer than 1024 lines, so 
 
 The technology tree has artwork and row spacing for 600, 768 and 1024 lines. At any other height, the engine can combine the artwork of one size with the spacing of another. The rows then no longer line up with the tech levels, and the last row can end up below the edge of the screen.
 
+**How it scrolls.** The game moves the picture that is already there and draws only the new cards at the edge. The names are part of that picture, so they aren't drawn again. At 1920×1080, a card is 63 pixels wide and the next one starts after 67 pixels. All names have the same color and font.
+
 ## Drawing
 
 The CPU draws everything into an 8-bit image, in which each pixel is a number from 0 to 255. A palette says which color each number stands for. [Color pipeline](ColorPipeline.md) describes the image formats, the palettes and the drawing functions.
 
 **Only changes are redrawn.** The battlefield keeps two lists, one with the objects in the current picture and one with those in the last picture. It compares them and redraws only the areas that changed. When the camera moves, the engine shifts the existing picture and draws only the new strips at the edges.
 
-**An object can disappear at the lower edge.** A bird flies high above the ground, so it can be visible while the ground below it is outside the picture. When the whole picture is drawn again, for example after a menu was open, the bird can be missing, although it was there before. We saw this at the lower edge at 2744x1436, in the base game and in Clone Campaigns. It didn't happen in the few tries at the original's sizes, and we don't know the exact cause. It is harmless.
+**An object can disappear at the lower edge.** A bird flies high above the ground, so it can be visible while the ground below it is outside the picture. When the whole picture is drawn again, for example after a menu was open, the bird can be missing, although it was there before. We saw this at the lower edge at 2744x1436, in the base game and in Clone Campaigns. It didn't happen in the few tries at the original's sizes, and we don't know the exact cause. When it draws, the engine goes through 24 more half rows of tiles than fit into the picture (`0x60DBE0`, only read from the code). So a lack of rows is probably not the reason. It is harmless.
 
 **The comparison often fails.** Some bytes in these lists are never set, so they contain whatever was in memory before. If they differ, the engine considers every object changed and redraws all of them in every picture. This often happens from the second mission on.
 

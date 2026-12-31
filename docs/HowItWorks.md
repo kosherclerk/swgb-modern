@@ -122,6 +122,12 @@ Up to version 2.1.5, the mod could mistake other black pixels for such a piece. 
 
 A piece of a text now needs at least 12 pixels of its letters to count. Smaller pieces are dropped. Short texts that are complete, such as a single period, aren't affected.
 
+**Pieces of names in the technology tree.** When the tree scrolls, a name at the edge can leave the picture. Up to version 2.1.5, the mod kept such a name in its list and checked later whether it was still there. By then, another card was at that place. All names have the same color, and the cards have the same distance from each other. So some strokes of the new name could be at exactly the same pixels as strokes of the old one. The mod could then take the old name for still being there and show pieces of it over the new one. We only saw this in a test program that scrolls a similar tree, not in the game itself.
+
+Now, when a part of the picture is moved over a text, that text is removed from the list, or the covered part of it.
+
+**Names cut at the edge.** While the tree scrolls, a name at the edge can be drawn in two parts. The mod draws each part at the size of your screen. Up to version 2.1.5, the position of each part was rounded on its own. If the picture isn't enlarged by a whole number, for example from 1920 to 2560 pixels, the two parts could be one screen pixel apart. In Expanding Fronts, this was visible in about 1 of 20,000 pictures, as a few pixels that were slightly too bright. The mod now rounds the place where the whole name starts, so all of its parts fit together.
+
 The same layer keeps text at its normal size when you zoom.
 
 ## Smooth fog
@@ -273,5 +279,5 @@ Since version 2.1.5, the mod fixes this in the base game, Clone Campaigns and Ex
 - **Updates.** The launcher downloads updates only from this project's GitHub releases, over HTTPS, and checks their SHA-256 hash. GitHub's API answers only 60 requests per hour from one network, so the launcher asks GitHub's normal web pages for the newest version first. It uses the API only for the details of a newer version. If the API refuses, the launcher takes the notes from the release feed and the checksum from the file `SHA256SUMS` of that release. The old launcher is renamed to `SWGBModern.exe.old` and only deleted once the new one has started.
 - **Version numbers.** The launcher compares all four numbers of a version: 2.1.5 is followed by the hotfix 2.1.5.1, and that by 2.1.6. A test build like 2.1.5-test.3 counts as older than 2.1.5. Launchers up to 2.1.4 compare only three numbers, so they don't offer a hotfix of their own version, such as 2.1.4.1.
 - **Renderers.** If a renderer keeps crashing or failing, the mod stops using it for a while. See [Rendering](Rendering.md#when-a-renderer-fails).
-- **Crash dumps.** If the game crashes or runs out of memory, the mod saves a dump to `SWGBModern\logs\crash dumps`. It keeps the 10 newest and never uploads them.
+- **Crash dumps.** The mod is ready for a crash as soon as Windows loads it, before the game's own code runs. (Up to version 2.1.5, this began only when the game started to use DirectDraw, so an earlier crash left no dump.) If the game crashes or runs out of memory, the mod saves a dump to `SWGBModern\logs\crash dumps`. It keeps the 10 newest and never uploads them.
 - **Testing.** Both DLLs are tested with random calls in all six renderers, with tools that find memory errors (AddressSanitizer and UndefinedBehaviorSanitizer). See [Building and testing](Development.md#testing).

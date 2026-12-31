@@ -52,7 +52,7 @@ for k in have:
     elif told[k] != have[k]: bad.append('docs/Settings.md: [%s] %s is %s, not %s' % (*k, have[k] or 'empty', told[k] or 'empty'))
 
 # ---- log messages: each one in Troubleshooting is written somewhere, word for word
-code = ''.join(open(f, encoding='utf-8').read() for f in glob.glob(os.path.join(root, 'src', '**', '*.cpp'), recursive=True))
+code = ''.join(open(f, encoding='utf-8').read() for e in ('cpp', 'h') for f in glob.glob(os.path.join(root, 'src', '**', '*.' + e), recursive=True))
 part = re.search(r'^\| In the log .*?(?=\n\n)', read('docs', 'Troubleshooting.md'), re.M | re.S)
 messages = re.findall(r'^\| `([^`]+)` \|', part[0] if part else '', re.M)
 if len(messages) < 5: bad.append('docs/Troubleshooting.md: no table of log messages')

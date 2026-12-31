@@ -61,6 +61,9 @@ Turn on *Write a log file* on the Fixes tab and start the game. The log is `SWGB
 | `none left out` | All changes to the game's program are in place. | Nothing |
 | `LEFT OUT because this program is different` | Some changes didn't fit your version of the game, so the mod skipped them. The line lists them. The game should still run, but without these improvements. | Report it and mention where your game comes from. |
 | `ddraw loaded into Unknown` | The mod doesn't know this program. It draws the picture, but changes nothing in the game. | Start one of the [supported versions](HowItWorks.md#game-versions). |
+| `graphics card:` | The graphics card and the version of its driver, with Direct3D. OpenGL and Vulkan write them in a line that starts with `GL:` or `Vulkan:`. | Nothing |
+| `Direct3D: no` | The graphics driver couldn't create something that the renderer needs. The mod tries again, and then uses another renderer. | Update your graphics driver, or choose another *Renderer*. |
+| `a picture could not be shown` | The graphics driver refused to show a picture. A few times are harmless. | If the picture stays black, choose another *Renderer*. |
 | `(fallback)` | The chosen renderer didn't start, so the mod uses another one. | Update your graphics driver, or choose another *Renderer*. |
 | `is left out, it failed repeatedly` | This renderer crashed twice while starting. | Choose another *Renderer* on the Display tab. |
 | `present failed, recreating` | The graphics driver was reset. Once is harmless. | If it happens often, update your driver or choose another *Renderer*. |

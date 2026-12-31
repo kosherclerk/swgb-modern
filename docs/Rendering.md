@@ -78,6 +78,7 @@ AMD's 32-bit Direct3D 12 and Vulkan drivers have a thread that keeps a CPU core 
 ## When a renderer fails
 
 - **It can't start.** The mod tries the next one: Direct3D 11, OpenGL, Direct3D 12, Vulkan, Direct3D 10.1, then Software. If you picked a renderer yourself, it is tried first.
+- **It starts, but the driver can't create something it needs**, such as a texture. The renderer reports this, and the mod tries again or uses the next one. Up to version 2.1.5, the Direct3D and Vulkan renderers didn't check all of these objects. The picture could stay black, or the game could crash.
 - **The graphics driver resets**, for example during a driver update. The mod recreates the renderer and keeps trying until it works. The game keeps running.
 - **It fails three times within a minute.** The mod stops using it until you restart the game.
 - **It crashes the game on two launches in a row.** The mod avoids it for a week, or until you select a different renderer. This is stored in `SWGBModern.start` in the game folder. Delete that file to reset it.

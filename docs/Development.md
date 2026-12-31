@@ -149,6 +149,7 @@ This builds both DLLs with AddressSanitizer and UndefinedBehaviorSanitizer. It t
 | `tools/test/compare.py <folder>` | Benchmarks the mod against another `ddraw.dll`, such as cnc-ddraw. See [Performance](Performance.md). |
 | `tools/test/vkcheck.sh` | Runs the Vulkan renderer with the Vulkan validation layer |
 | `tools/test/guard.sh` | Tests the logic that disables failing renderers |
+| `tools/test/failures.sh` | Tests without the game that a crash at the very start leaves a dump, and that another renderer is used when Direct3D 11 can't create one of its objects |
 | `tools/test/safestart.py` | Tests the same thing by killing the real game during startup |
 | `tools/crashinfo.py <dump> [map]` | Reads a crash dump. To see the names of the mod's functions, add the `ddraw-v….map.gz` file from the same release, or `build/out/ddraw.map` for your own build. |
 | `tools/dllversion.py <file>` | Prints the version of a built DLL and the commit it comes from |
