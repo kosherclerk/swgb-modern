@@ -109,7 +109,13 @@ with Session(exe=exe, dlls=sys.argv[1] if len(sys.argv) > 1 else None, Display__
     # game changes numbers and order (somebody overtakes) meanwhile; the old font has 1.5 times as many full-coloured ones.
     common = Counter(still[0][i] for i in fixed).most_common(8)
     colours = [c for c, n in common if n >= max(100, common[0][1] / 5)]        # not the shades of their edges
-    def letters(m): n = Counter(m); return [n[c] for c in colours]
+    # Only where the lines are: a building of a player beside them has the same colours.
+    rows, columns = [i // area[2] for i in fixed], [i % area[2] for i in fixed]
+    left, right = max(0, min(columns, default=0) - 8), max(columns, default=0) + 9
+    def letters(m):
+        n = Counter()
+        for y in range(min(rows, default=0), max(rows, default=0) + 1): n.update(m[y * area[2] + left:y * area[2] + min(right, area[2])])
+        return [n[c] for c in colours]
     usual = letters(still[0]); shares = []; most = 0
     for p in shots:
         parts = [a / b for a, b in zip(letters(memoryview(p.data).cast('I')), usual)]
