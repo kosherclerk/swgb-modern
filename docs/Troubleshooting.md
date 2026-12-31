@@ -47,6 +47,7 @@ Windows protects `Program Files`. Run the launcher once as administrator, or mov
 - **It goes out of sync although the files are the same.** Make sure that everyone has the newest version of the mod. It fixes [two bugs](Multiplayer.md#out-of-sync-games) that cause this. A player without the mod can still trigger them.
 - **The host's game closes when somebody joins, in Expanding Fronts.** This is [a bug in Expanding Fronts](ExpandingFronts.md#crash-when-somebody-joins). The mod fixes it since version 2.1.6. The player who creates the game needs the mod.
 - **You join a game and the loading screen never ends.** The host's game has probably closed, and your game doesn't notice it. Press Esc to go back to the main menu.
+- **"Unable to join game."** The connection to the host failed. This can happen when one of the two PCs is very busy. Click OK and join again.
 - **Units react slowly to orders.** The player who creates the game needs the mod, with *Faster orders in multiplayer* turned on. This option is on the Fixes tab and is on by default.
 - **Other players see more of the map.** They play at a larger resolution. The player who creates the game can choose a limit under *Everyone sees at most* on the Display tab. It gives everyone with the mod [the same view](Settings.md#the-same-camera-for-all-players).
 - **Some players don't have the mod.** That's fine. Players with and without the mod can play together.
@@ -73,7 +74,8 @@ Turn on *Write a log file* on the Fixes tab and start the game. The log is `SWGB
 | `device lost or unavailable, retrying` | There is no sound device, or it was disconnected. The sound comes back when there is one. | Check the sound output in Windows. |
 | `waiting for the other players` | The game has stopped because the next turn of another player hasn't arrived. | If it happens often, check the network connection. |
 | `OUT OF SYNC` | The PCs no longer agree about the state of the game. | See [Multiplayer](#multiplayer). |
-| `CRASH:` | The game crashed. The line shows the version of the mod and the name of the crash dump. | Report it with the crash dump. |
+| `DirectPlay error` | Windows' network library DirectPlay reported a problem. The line shows the error number and what the game was doing, for example `Join MP Game`. One line while you look for games or join one can be harmless. | If joining fails, try again. See [Multiplayer](#multiplayer). |
+| `CRASH:` | The game crashed. The line shows the version of the mod and the place in the program. | Report it with the crash dump. If the line names Expanding Fronts, the report is in the newest `battlegrounds_x2.exe_…` folder in `%TEMP%`. |
 
 ## Reporting a bug
 

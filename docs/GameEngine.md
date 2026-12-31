@@ -278,7 +278,11 @@ For developers, in the 32-bit files of Windows 11 (`10.0.26100.4202`): the helpe
 
 **There is no time limit.** The game saves the time at which it started to join (`0x5122A1`), but we found no code that uses it. If the host's game ends after step 1, the other player stays on the loading screen until they press Esc. The list is sent without a guarantee, so a lost list should have the same effect. We saw the first case in Expanding Fronts, where [a bug causes it](ExpandingFronts.md#crash-when-somebody-joins). The second case and the addresses are only read from the code.
 
+**DirectPlay has a limit of its own.** Step 1 can fail with the message "Unable to join game." We saw this once, on a test PC that was very busy: DirectPlay gave up after about 5 seconds. Joining again worked.
+
 Joining through another program is different: there, the game gives up after 30 seconds (`0x5EF33F`). This is also only read from the code.
+
+**Errors of DirectPlay.** The game passes the result of its DirectPlay calls to one function, together with a name such as "Join MP Game" (`0x4305D0`, in the base game `0x42FD30`). The original only writes it to a log that is turned off. The mod adds errors to [its own log](Troubleshooting.md#what-the-log-tells-you), except for three that are part of normal operation: no message waiting (`887700BE`), a buffer that is too small (`8877001E`), and a call that isn't finished yet (`8000000A`).
 
 ### Out of sync
 

@@ -62,4 +62,27 @@ void Install() {
     LOG("network: connection list %s", Patched("connection list", g_enum) ? "hooked" : "not found");
 }
 
+// The engine hands each result of DirectPlay to one function, with a name such as "Join MP Game". That writes it to a
+// log of the game which nobody sees. When joining fails, the player only reads "Unable to join game.".
+typedef uint32_t(__fastcall* ReportFn)(void* self, void* edx, HRESULT result, const char* what);
+static ReportFn g_report;
+
+static uint32_t __fastcall ReportHook(void* self, void* edx, HRESULT result, const char* what) {
+    // "no message is there", "the buffer is too small" and "sent later" are a part of normal work
+    if (result && result != (HRESULT)0x887700BE && result != (HRESULT)0x8877001E && result != E_PENDING) {
+        static HRESULT last = 0;
+        static DWORD at = 0;
+        const DWORD now = GetTickCount();
+        if (result != last || now - at > 5000) { last = result; at = now; LOG("network: DirectPlay error %08lx (%s)", result, what && !IsBadStringPtrA(what, 64) ? what : "?"); }
+    }
+    return g_report(self, edx, result, what);
+}
+
+void NoteErrors(uintptr_t report) {
+    if (!LogEnabled()) return;
+    static const uint8_t first[] = {0x53, 0x56, 0x8B, 0x74, 0x24, 0x0C};       // push ebx; push esi; mov esi,[result]
+    g_report = (ReportFn)HookFunction(report, first, sizeof(first), (void*)&ReportHook);
+    if (!g_report) LOG("network: DirectPlay's errors are not noted, code not recognised");
+}
+
 } }
