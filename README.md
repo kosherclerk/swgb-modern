@@ -1,5 +1,7 @@
 <div align="center">
 
+**English** · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Polski](README.pl.md) · [Português (Brasil)](README.pt.md) · [Українська](README.uk.md)
+
 # SWGB Modern
 
 **Play Star Wars: Galactic Battlegrounds on modern Windows and Linux, with widescreen, 60 fps, sharp text and zoom.**
@@ -75,7 +77,7 @@ Want to keep the game or Expanding Fronts exactly as it is, but with a better pi
 - The mouse stays inside the game while you play, but not in menus or when the game is paused.
 - Intro videos work again. If Windows lacks the old codec, the launcher can convert them for you.
 - Autosave for single-player games, and backups when you save over an existing game.
-- Launcher in English, German, Polish and Ukrainian.
+- Launcher in English, French, German, Polish, Portuguese, Spanish and Ukrainian.
 - Hotkey editor in the launcher.
 - Multiplayer check that finds different game files before they cause an out-of-sync error.
 - Choose how much of the map you see, the same on any screen. In multiplayer, you can give all players the same view, so that a larger monitor is no advantage.

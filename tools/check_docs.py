@@ -9,7 +9,8 @@ import sys
 
 root = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 read = lambda *p: open(os.path.join(root, *p), encoding='utf-8-sig').read()
-files = ['README.md', 'CONTRIBUTING.md', 'SECURITY.md'] + ['docs/' + os.path.basename(f) for f in sorted(glob.glob(os.path.join(root, 'docs', '*.md')))]
+readmes = sorted(os.path.basename(f) for f in glob.glob(os.path.join(root, 'README.*.md')))      # README.md in other languages
+files = ['README.md', *readmes, 'CONTRIBUTING.md', 'SECURITY.md'] + ['docs/' + os.path.basename(f) for f in sorted(glob.glob(os.path.join(root, 'docs', '*.md')))]
 bad = []
 
 
@@ -33,6 +34,19 @@ for f in files:
         to = os.path.normpath(os.path.join(os.path.dirname(f), path)).replace('\\', '/') if path else f
         if not os.path.exists(os.path.join(root, to)): bad.append('%s: no such file: %s' % (f, link))
         elif part and part not in anchors(to): bad.append('%s: no such heading: %s' % (f, link))
+
+# ---- the README in other languages: the same headings, links, pictures and numbers as the English one
+def shape(name):
+    text = read(name)
+    links = [l for l in re.findall(r'\]\(([^)\s]+)\)|(?:src|href)="([^"]+)"', text) if not re.match(r'#|README', l[0])]
+    return dict(headings=re.findall(r'^#+ ', text, re.M), links=links, points=len(re.findall(r'^(?:- |\d\. |\|)', text, re.M)),
+                numbers=sorted(re.findall(r'\d+', re.sub(r'\]\([^)]*\)|(?:src|alt)="[^"]*"', '', text))))
+
+
+for f in readmes:
+    for what, there in shape('README.md').items():
+        if shape(f)[what] != there: bad.append('%s: other %s than README.md' % (f, what))
+    if '](%s)' % f not in read('README.md'): bad.append('README.md: no link to ' + f)
 
 # ---- settings: the file that players get, and the table
 have, section = {}, None
@@ -61,8 +75,9 @@ for m in messages:
 
 # ---- names in the launcher; those of other programs, and words that are only stressed
 OTHER = {'Window Mode', 'Resolution patch', 'Restore Default Settings', 'Alternative Text Rendering', 'Properties > General > Launch options', 'Run as administrator', 'Start Game'}
-texts = [t for t in json.loads(read('src', 'launcher', 'Lang', 'de.json'))]
+english = json.loads(read('src', 'launcher', 'Lang', 'de.json'))
 for f in files:
+    texts = json.loads(read('src', 'launcher', 'Lang', f.split('.')[1] + '.json')).values() if f in readmes else english
     for name in re.findall(r'(?<![*\w\\])\*(?!\*)([^*\n]+?)(?<!\*)\*(?![*\w])', plain(read(f))):
         if name[0].isupper() and name not in OTHER and not any(t.lower().startswith(name.lower()) or name == t for t in texts): bad.append('%s: not in the launcher: *%s*' % (f, name))
 

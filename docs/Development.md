@@ -146,7 +146,7 @@ This builds both DLLs with AddressSanitizer and UndefinedBehaviorSanitizer. It t
 |---|---|
 | `tools/test/look.py` | Takes screenshots of common scenes |
 | `tools/test/play.ps1` | Clicks PLAY in the launcher for one or more test copies of the game. It uses separate settings. |
-| `tools/check_docs.py` | Checks the links in the documents, the table of settings, the log messages in Troubleshooting, and the names of buttons and options from the launcher. Part of `quick`. |
+| `tools/check_docs.py` | Checks the links in the documents, that the README has the same structure in every language, the table of settings, the log messages in Troubleshooting, and the names of buttons and options from the launcher. Part of `quick`. |
 | `tools/test/window` | Draws every tab and dialog of the launcher in every language and saves the pictures. Doesn't need a screen. On Linux, it also tests how the launcher uses Wine. Part of `quick`. |
 | `tools/test/linux.sh <file>` | Starts the finished launcher on Linux, on Wayland and on X11 |
 | `tools/test/wine.sh <python> <game> wayland` | Runs the game tests on Linux, on Wayland or `x11`. It needs the Windows version of Python, which runs in Wine. The game folder must be a copy. |

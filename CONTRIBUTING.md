@@ -17,6 +17,7 @@ A few rules:
 - **No game files.** Don't add files from the game or from other mods, not even for tests.
 - **Multiplayer must stay in sync.** Every PC in a network game runs the same simulation. Don't change its steps, even if single player looks right.
 - **Keep comments that explain addresses.** The game's source code isn't available, so these comments are the only record of what was found in it.
+- **The README exists in seven languages.** If you change `README.md`, change the other `README.*.md` files too. All other documents are in English only.
 - **Don't include personal data.** Logs and crash dumps can contain your user name.
 
 ## Before you open a pull request
