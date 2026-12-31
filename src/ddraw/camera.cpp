@@ -2,14 +2,14 @@
 //
 // The game shows as much of the map as its picture has pixels: with 3840x2160 almost ten times
 // as much as with 1366x768. Neither the original nor Expanding Fronts has a rule for that ("Auto"
-// in EF is just the size of the monitor). [Zoom] Camera=1366x768 is one: in a network game nobody
-// with this setting sees more of the map than a player with that screen, on any monitor and at any
-// size of the interface. The same number of pixels, not the same rectangle, because screens
-// have different shapes. Zoom::SetLimit does the rest.
+// in EF is just the size of the monitor). [Zoom] Camera=1366x768 is one: this player sees as much
+// of the map as a player with that screen, on any monitor and at any size of the interface, in
+// every kind of game (the scenario editor always shows all it can). The same number of pixels,
+// not the same rectangle, because screens have different shapes. Zoom::SetLimit does the rest.
 //
-// The player who creates the game decides for all who have this mod. That goes through the
-// game's chat, because it works in every version of the game, with or without the mod, and
-// everybody can read what was agreed on:
+// In a network game, the player who creates it can give the same view to all who have this mod
+// ([Zoom] CameraForAll). That goes through the game's chat, because it works in every version of
+// the game, with or without the mod, and everybody can read what was agreed on:
 //   the host, to all          "Same camera for all players: 1366x768 (SWGB Modern)"
 //   each mod, to the host     "Same camera is set (SWGB Modern)", which the host's mod doesn't show
 //   the host, to all          who has not answered
@@ -52,9 +52,16 @@ void Say(uint8_t* net, const char* text, uint32_t only = 0) {
     g_send(net, nullptr, At<uint32_t>(net, 0x10E0), to, text);
 }
 
+// in a network game
 void Limit(int w, int h, const char* whose) {
     LOG("camera: like a screen of %dx%d, %s", w, h, whose);
-    Zoom::SetLimit(Area(w, h));
+    Zoom::SetLimit(Area(w, h), true);
+}
+
+// Without the key: up to 2.1.6, Camera was a rule for all.
+bool ForAll() {
+    static const bool all = Wanted() && CfgBool("Zoom", "CameraForAll", true);
+    return all;
 }
 
 int __fastcall ShowHook(uint8_t* chat, void* edx, const char* name, const char* text, uint32_t from, int a, int b) {
@@ -103,14 +110,19 @@ void Apply(uintptr_t send, uintptr_t show, bool ef) {
     if (!PatchCheck(send, sendIs, sizeof(sendIs))) { LOG("camera: chat not recognised"); Patched("same camera for all", false); return; }
     g_show = (ShowFn)HookFunction(show, showIs, sizeof(showIs), (void*)&ShowHook);
     if (Patched("same camera for all", g_show)) g_send = (SendFn)send;
-    LOG("camera: %s", !g_show ? "chat not recognised" : Wanted() ? "the same for all in network games" : "as large as the screen, if the host has no rule");
+    LOG("camera: %s%s", !Wanted() ? "as large as the screen" : ForAll() ? "limited, in network games for all" : "limited", g_show ? "" : ", chat not recognised");
 }
 
-void Look(const uint8_t* game, bool battlefield) {
+void Look(const uint8_t* game, bool battlefield, bool editor) {
     Match& m = g_match;
     const uint8_t* world = At<const uint8_t*>(game, 0x420);
-    if (m.world && world != m.world) { m = {}; Zoom::SetLimit(0); }
-    if (!world || !NetLog::NetworkGame(game)) return;                // a limit stays when the others have left
+    if (m.world && world != m.world) m = {};
+    if (!world || !NetLog::NetworkGame(game)) {
+        // The limit of a network game stays when the others have left. "Only the picture" leaves
+        // the game as it is, except where the players have to be equal.
+        if (!m.world) Zoom::SetLimit(editor || PictureOnly() ? 0 : Wanted(), false);
+        return;
+    }
     uint8_t* net = At<uint8_t*>(game, 0x1B4);
     const bool host = At<uint32_t>(net, 0x1C) != 0;
     const DWORD now = GetTickCount();
@@ -122,7 +134,7 @@ void Look(const uint8_t* game, bool battlefield) {
     if (!g_send) return;
     if (m.answer) { const uint32_t to = m.answer; m.answer = 0; Say(net, kAnswer, to); }
     // The others need a moment until their battle is there too: a chat line before that is lost.
-    if (host && Wanted() && !m.told && !m.ruled && now - m.begun > 4000) {
+    if (host && ForAll() && !m.told && !m.ruled && now - m.begun > 4000) {
         m.told = true;
         char s[96];
         snprintf(s, sizeof(s), kRule, g_own.w, g_own.h);

@@ -17,6 +17,7 @@ bool g_enabled = false;            // [Zoom] Enabled
 float g_zMin = 1, g_zMax = 1;      // the furthest the game's picture allows, and the closest
 float g_zPlayer = 1;               // the furthest the player wants
 int g_area = 0;                    // see SetLimit
+volatile bool g_hideRest = false;
 volatile float g_zLimit = 0;       // the zoom that shows this much; 0: no limit
 float g_step = 1.1f;               // zoom factor per wheel notch
 bool g_detent = true;              // stop at 100% and at the starting zoom on the way through
@@ -63,23 +64,24 @@ void UseLimit() {
     g_kept = g_area ? Home() : std::clamp(g_start, Least(), Most());
     g_backAt = 0;
     g_target = g_menu ? 1.0f : g_kept;
-    LOG("zoom: %s, %.0f%%-%.0f%%", g_area ? "the same view for all players" : "no limit", Least() * 100, Most() * 100);
+    LOG("zoom: %s, %.0f%%-%.0f%%", g_area ? "limited view" : "no limit", Least() * 100, Most() * 100);
 }
 
-// The part of the battlefield that is not more than the limit, or all of it. In whole steps like Needed().
+// The part of the battlefield that may be seen, also in a menu. In whole steps like Needed().
 RECT Allowed() {
-    if (g_zLimit <= 0) return {0, 0, g_bw, g_bh};
+    if (g_zLimit <= 0 || !g_hideRest) return {0, 0, g_bw, g_bh};
     const int x = std::max(0, (int)((g_bw - g_dw / g_zLimit) * 0.5f) - 2) & ~7, y = std::max(0, (int)((g_bh - (g_dh - g_panel) / g_zLimit) * 0.5f) - 2) & ~1;
     return {x, y, g_bw - x, g_bh - y};
 }
 } // namespace
 
-void Zoom::SetLimit(int area) {
+void Zoom::SetLimit(int area, bool hideRest) {
+    g_hideRest = hideRest;
     if (area == g_area) return;
     g_area = area;
     if (g_on) UseLimit();              // else as soon as Adopt() knows the size
 }
-bool Zoom::Limited() { return g_on && g_zLimit > 0; }
+bool Zoom::HidesRest() { return g_on && g_zLimit > 0 && g_hideRest; }
 bool Zoom::Adopted() { return g_adopted; }
 
 void Zoom::Wait() {
@@ -114,7 +116,7 @@ void Zoom::Init() {
     g_iw = g_dw; g_ih = g_dh;
     bool widescreen = CfgBool("Fixes", "Widescreen", true) && g_dw >= 800 && g_dh >= 600 && !(g_dw == 1280 && g_dh == 1024);
     ReadSettings();
-    // The common camera can show more than this screen: then the game's picture has to be larger.
+    // The chosen view can show more than this screen: then the game's picture has to be larger.
     if (widescreen && Camera::Wanted()) g_zMin = std::clamp(ForArea(Camera::Wanted()), 0.4f, g_zMin);
     g_on = widescreen && (g_zMin < 1.0f || g_zMax > 1.0f);
     if (!g_on) { Wait(); return; }
@@ -124,6 +126,7 @@ void Zoom::Init() {
     g_iw = g_bw;
     g_target = g_start;                // the first menu puts it aside (SetMenu), the first battle brings it back
     g_ih = g_bh + g_panel;
+    if (g_area) UseLimit();
     LOG("zoom: display %dx%d, game renders %dx%d (battlefield %dx%d), zoom %.0f%%-%.0f%%", g_dw, g_dh, g_iw, g_ih, g_bw, g_bh,
         g_zMin * 100, g_zMax * 100);
 }

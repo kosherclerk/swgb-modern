@@ -637,7 +637,7 @@ void PaintUnderDialog() {
     const char *name = ScreenName(), *dialog = DialogName();
     RECT all, now, need;
     if (busy || !g_view || !Zoom::On() || !name || !dialog || strcmp(name, "Game Screen") != 0) return;
-    const bool black = g_newDialog && Zoom::Limited();
+    const bool black = g_newDialog && Zoom::HidesRest();
     g_newDialog = false;
     if (!ViewPlace(g_view, all, now, need) || (EqualRect(&now, &need) && !black)) return;
     busy = true;
@@ -645,7 +645,7 @@ void PaintUnderDialog() {
         const auto panel = At<uint8_t*>(g_panels, field);
         At<RedrawFn>(*(uint8_t**)panel, 0x2C)(panel, nullptr, 2);
         At<PanelFn>(*(uint8_t**)panel, 0x60)(panel, nullptr);
-        if (field == 0x10 && Zoom::Limited()) Blacken(all, need);      // before the window on it
+        if (field == 0x10 && Zoom::HidesRest()) Blacken(all, need);      // before the window on it
     }
     busy = false;
 }
@@ -1065,6 +1065,11 @@ bool OnBattlefield() {
     return name && strcmp(name, "Game Screen") == 0 && !DialogName();
 }
 
+static bool InEditor() {
+    const char* name = ScreenName();
+    return name && strcmp(name, "Scenario Editor Screen") == 0;
+}
+
 bool Playing() {
     if (!g_panels) return true;   // unknown program
     const uint8_t* world = World();
@@ -1073,7 +1078,7 @@ bool Playing() {
 
 void TrackScreen() {
     if (g_game) NetLog::Watch(*g_game, OnBattlefield());
-    if (g_game && *g_game) Camera::Look(*g_game, OnBattlefield());
+    if (g_game && *g_game) Camera::Look(*g_game, OnBattlefield(), InEditor());
     if (g_game) Presenter::Get().Hurry((g_ownTurns || NetTurn::Short()) && NetLog::NetworkGame(*g_game));
     if (Zoom::AfterMenu()) Presenter::Get().FrameReady(false);
     const char *name = ScreenName(), *dialog = DialogName();
@@ -1088,7 +1093,7 @@ void TrackScreen() {
     g_newDialog = true;
     Zoom::SetMenu(!OnBattlefield(), strcmp(lastDialog, "Send Quick Message Dialog") == 0);
     // The technology tree, loading and others fill the picture: no battlefield to cut out
-    const bool battle = strcmp(name, "Game Screen") == 0 || strcmp(name, "Scenario Editor Screen") == 0;
+    const bool battle = strcmp(name, "Game Screen") == 0 || InEditor();
     Zoom::SetPicture(IsPage() ? Zoom::Picture::Corner : battle ? Zoom::Picture::Battle : Zoom::Picture::Whole);
     Window::PlaceLines();
 }

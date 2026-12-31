@@ -99,7 +99,8 @@ Fixes for crashes and for multiplayer games that go out of sync stay on.
 | `MaxOut` | `70` | How far you can zoom out, from 40 to 100 percent. Lower values show more of the map but use more CPU. |
 | `MaxIn` | `125` | How far you can zoom in, from 100 to 200 percent |
 | `Start` | `100` | Zoom at the start of a battle, in percent, between `MaxOut` and `MaxIn` |
-| `Camera` | empty | Multiplayer: nobody sees more of the map than a player with this screen size, such as `1366x768`. Empty means no limit. Also works with `Enabled=0`. See [below](#the-same-camera-for-all-players). |
+| `Camera` | empty | See as much of the map as on a screen of this size, such as `1366x768`, in every game. Empty means as much as fits on your screen. Also works with `Enabled=0`. See [below](#how-much-of-the-map-you-see). |
+| `CameraForAll` | `0` | Give this view to all players in the multiplayer games you create. See [below](#the-same-camera-for-all-players). |
 | `ChosenMaxOut` | not set | Used by the launcher only. While `Start` is below 100, it remembers the zoom-out limit you chose. |
 | `SnapAt100` | `1` | Stop at 100% and at `Start` when zooming past them |
 | `KeyIn`, `KeyOut` | `ctrl+plus`, `ctrl+minus` | Keys that zoom in and out one step. The keys on the number pad work too. Leave one empty to turn it off. |
@@ -110,18 +111,25 @@ Fixes for crashes and for multiplayer games that go out of sync stay on.
 
 **Menus.** You can only zoom while you play. When you open a menu or a window such as the objectives, the zoom goes to 100%. It returns when you close the window. While you type a chat message, the zoom keys do nothing.
 
+### How much of the map you see
+
+Normally, a larger resolution shows more of the map. With `Camera=1366x768`, you see as much as a player with a 1366 × 768 screen, whatever your own screen and resolution are. This works in every kind of game: campaigns, single battles, custom scenarios, saved games and multiplayer. Only the scenario editor always shows as much as it can. In the launcher, this is *View of the map* on the Display tab.
+
+- **Do I see the same rectangle as on that screen?** No, but the same amount of the map. On a wide monitor, the view is wider and lower.
+- **Can I still zoom?** Yes, if zoom is turned on. You can zoom in, but not further out. `MaxOut` and `Start` have no effect.
+- **Can I see more than my screen normally shows?** Yes, with widescreen, if you choose a larger size than your own. The game then draws a larger picture, which uses more CPU. In Expanding Fronts with its own resolution patch, this isn't possible.
+- **What about "Only the picture"?** Then the setting only counts in multiplayer.
+
 ### The same camera for all players
 
-Normally, a player with a larger resolution sees more of the map. With `Camera=1366x768`, nobody who has the mod sees more than a player with a 1366 × 768 screen. In the launcher, this is *Everyone sees at most* on the Display tab.
+With `CameraForAll=1`, all players in the multiplayer games you create get your view, so nobody has an advantage from a larger screen. In the launcher, this is the box under *View of the map*.
 
-- **Who decides?** The player who creates the game. If that player hasn't set a limit, your own setting limits only your own view.
-- **Do all players see the same rectangle?** No, but the same amount of the map. On a wide monitor, the view is wider and lower.
-- **Can I still zoom?** Yes, if zoom is turned on. You can zoom in, but not further out than the limit.
+- **Who decides?** The player who creates the game. If that player has turned this on, their choice replaces yours for this match. If not, your own setting limits only your own view.
 - **How do I know that it works?** A few seconds after the start, a chat message tells all players about the limit. About ten seconds later, a second message says whether it works for everyone, or names the players who don't have the mod. Their view can't be limited.
 - **My resolution is smaller than the limit.** Then you may see less than the others. Ask the host to choose your screen size, or set the same limit in your own settings before the game starts.
-- **Why are there black areas when I open a menu?** Menus are shown at 100%, where you could see more of the map than allowed. The mod hides that part.
+- **Why are there black areas when I open a menu?** In multiplayer, menus are shown at 100%, where you could see more of the map than allowed. The mod hides that part. In single player, nothing is hidden.
 
-Single-player games are not affected. [How multiplayer works](Multiplayer.md#the-same-camera-for-all) explains the technical side.
+Up to version 2.1.6, `Camera` only worked in multiplayer and always counted for all players. If your settings file has `Camera` but no `CameraForAll`, it still counts for all players. [How multiplayer works](Multiplayer.md#the-same-camera-for-all) explains the technical side.
 
 ## [Video]
 

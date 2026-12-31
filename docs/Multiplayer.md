@@ -74,9 +74,9 @@ Players without the mod, or with version 2.1.0 or older, still get separate conf
 
 ## The same camera for all
 
-Setting: [`Camera`](Settings.md#the-same-camera-for-all-players), off by default
+Settings: [`Camera` and `CameraForAll`](Settings.md#the-same-camera-for-all-players), off by default
 
-The game shows one pixel of the map for each pixel of its resolution. A player at 3840×2160 therefore sees about ten times as much of the map as a player at 1366×768. With this setting, the host chooses a screen size, and nobody sees more of the map than a player with that screen.
+The game shows one pixel of the map for each pixel of its resolution. A player at 3840×2160 therefore sees about ten times as much of the map as a player at 1366×768. With these settings, the host chooses a screen size, and nobody sees more of the map than a player with that screen.
 
 How the PCs agree on it:
 

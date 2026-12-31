@@ -49,7 +49,7 @@ Windows protects `Program Files`. Run the launcher once as administrator, or mov
 - **You join a game and the loading screen never ends.** The host's game has probably closed, and your game doesn't notice it. Press Esc to go back to the main menu.
 - **"Unable to join game."** The connection to the host failed. This can happen when one of the two PCs is very busy. Click OK and join again.
 - **Units react slowly to orders.** The player who creates the game needs the mod, with *Faster orders in multiplayer* turned on. This option is on the Fixes tab and is on by default.
-- **Other players see more of the map.** They play at a larger resolution. The player who creates the game can choose a limit under *Everyone sees at most* on the Display tab. It gives everyone with the mod [the same view](Settings.md#the-same-camera-for-all-players).
+- **Other players see more of the map.** They play at a larger resolution. The player who creates the game can choose a size under *View of the map* on the Display tab and check the box below it. This gives everyone with the mod [the same view](Settings.md#the-same-camera-for-all-players).
 - **Some players don't have the mod.** That's fine. Players with and without the mod can play together.
 
 **Reporting a network problem.** Turn on *Write a log file* on the Fixes tab on every PC, play until the problem appears, and send the logs of all players. The log shows when players left, when the game waited for others and whether the PCs stayed in sync. It doesn't contain player names. If you want to look yourself, search for `OUT OF SYNC`. There is also [a script](Development.md#network-games) that compares the logs of two players.

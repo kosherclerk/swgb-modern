@@ -108,14 +108,20 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
     public ObservableCollection<Choice> ZoomInChoices { get; } = [new("100", T("Off")), new("125", T("Up to 125%")), new("150", T("Up to 150%")), new("200", T("Up to 200%"))];
     public string ZoomIn { get; set { if (Set(ref field, value ?? field)) { On(nameof(ZoomEnabled)); On(nameof(CanSnap)); } } } = "100";
-    /// <summary>Multiplayer: everybody sees as much of the map as a player with this screen (src/ddraw/camera.cpp).</summary>
-    public ObservableCollection<Choice> Cameras { get; } = [new("", T("No limit")), .. new[] { "1024x768", "1280x1024", "1366x768", "1600x900", "1920x1080", "2560x1440" }.Select(CameraChoice)];
-    private static Choice CameraChoice(string size) => new(size, F($"What a {size} screen shows"));
-    public string Camera { get; set => Set(ref field, value ?? field); } = "";
+    /// <summary>How much of the map is seen: as much as on this screen (src/ddraw/camera.cpp). Empty: as much as fits.</summary>
+    public ObservableCollection<Choice> Cameras { get; } = [new("", T("As much as fits on your screen")), .. new[] { "1024x768", "1280x1024", "1366x768", "1600x900", "1920x1080", "2560x1440" }.Select(CameraChoice)];
+    private static Choice CameraChoice(string size) => new(size, F($"As much as on a {size} screen"));
+    public string Camera { get; set { if (Set(ref field, value ?? field)) foreach (var n in new[] { nameof(HasCamera), nameof(NoCamera), nameof(CanZoomOut), nameof(CameraOnlyMultiplayer), nameof(SizeSummary) }) On(n); } } = "";
+    public bool HasCamera => Camera != "";
+    public bool NoCamera => !HasCamera;
+    public bool CameraForAll { get; set => Set(ref field, value); }
+    /// <summary>"Only the picture" leaves the game as it is, except where the players have to be equal.</summary>
+    public bool CameraOnlyMultiplayer => HasCamera && PictureOnly;
     public bool ZoomSnap { get; set => Set(ref field, value); } = true;
     // zoom is on when it can go either way from 100%
     public bool ZoomEnabled => ZoomOut != "100" || ZoomIn != "100";
     public bool CanZoom => EnhWidescreen && !PictureOnly;
+    public bool CanZoomOut => CanZoom && NoCamera;
     public bool CanSnap => CanZoom && (ZoomEnabled || StartZoom() < 100);
     public List<Choice> PanelStyles { get; } = [new("stretch", T("Full width")), new("center", T("Original size, centered"))];
     public List<Choice> Resamplers { get; } = [new("sinc", T("Best (sinc)")), new("cubic", T("Medium (cubic)")), new("linear", T("Low (linear)"))];
@@ -159,7 +165,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             On(); On(nameof(UseEverything)); On(nameof(ProfileText)); PictureOnlyChanged();
         }
     }
-    private void PictureOnlyChanged() { foreach (var n in new[] { nameof(CanDetail), nameof(CanZoom), nameof(CanSnap) }) On(n); }
+    private void PictureOnlyChanged() { foreach (var n in new[] { nameof(CanDetail), nameof(CanZoom), nameof(CanZoomOut), nameof(CanSnap), nameof(CameraOnlyMultiplayer) }) On(n); }
     public bool UseEverything { get => !PictureOnly; set => PictureOnly = !value; }
     /// <summary>Where the selected version runs: the game's folder or the mod's own copy.</summary>
     /// <summary>The launcher's log goes to the game's logs folder, but not into a game without the mod.</summary>
@@ -288,7 +294,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
     private void SizeChanged()
     {
-        foreach (var n in new[] { nameof(Size), nameof(IsCustomSize), nameof(EnhWidescreen), nameof(CanDetail), nameof(CanZoom), nameof(CanSnap), nameof(ProfileText), nameof(SizeSummary) }) On(n);
+        foreach (var n in new[] { nameof(Size), nameof(IsCustomSize), nameof(EnhWidescreen), nameof(CanDetail), nameof(CanZoom), nameof(CanZoomOut), nameof(CanSnap), nameof(ProfileText), nameof(SizeSummary) }) On(n);
     }
     public bool IsCustomSize => Size == "custom";
     private SystemInfo.ScaleOption? Scale => _scales.FirstOrDefault(o => o.Percent == Size);
@@ -356,6 +362,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (!EnhWidescreen) return T("The game runs at its original resolutions, up to 1280x1024, and is enlarged for your screen.");
             var (w, h) = EffectiveResolution();
+            if (HasCamera) return F($"The interface has the same size as on a {$"{w}x{h}"} screen, and you see as much of the map as on a {Camera} screen. You can't zoom out any further.");
             int start = StartZoom(), far = Math.Min(start, int.Parse(ZoomOut));
             string Seen(double percent) => $"{(int)Math.Round(w * 100 / percent)}x{(int)Math.Round(h * 100 / percent)}";
             var s = start < 100 ? F($"The interface has the same size as on a {$"{w}x{h}"} screen. The units are smaller, so you see as much of the map as on a {Seen(Math.Max(40, 10000 / Enlarged))} screen.")
@@ -472,6 +479,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var camera = ini.GetString("Zoom", "Camera", "").Trim().ToLowerInvariant();
         if (System.Text.RegularExpressions.Regex.IsMatch(camera, @"^\d{4}x\d{3,4}$") && Cameras.All(c => c.Value != camera)) Cameras.Add(CameraChoice(camera));      // set by hand
         Camera = Pick(Cameras, camera, "");
+        CameraForAll = ini.GetBool("Zoom", "CameraForAll", HasCamera);      // up to 2.1.6, the view was always for all
         ZoomSnap = ini.GetBool("Zoom", "SnapAt100", true);
         var mon = ini.GetString("Display", "Monitor", "");
         Monitor = Monitors.Any(m => m.Value == mon) ? mon : "";
@@ -565,6 +573,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         new ZoomSettings(int.Parse(ZoomOut), int.Parse(ZoomIn), StartZoom()).Save(ini);
         ini.Set("Zoom", "SnapAt100", ZoomSnap);
         ini.Set("Zoom", "Camera", Camera);
+        ini.Set("Zoom", "CameraForAll", CameraForAll);
         if (!IsMod) ini.Set("General", "Use", PictureOnly ? "picture" : "everything");      // a mod has its own file, see CopySettingsTo
         ini.Set("Display", "Monitor", Monitor);
         ini.Set("Fixes", "GameFPS", GameFps);
@@ -585,7 +594,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ini.Set("Video", "PlayIntro", PlayIntro);
         ini.Set("Debug", "CrashDumps", CrashDumps);
         ini.Save();
-        LauncherLog.Write($"settings saved: {Renderer} {Mode} {ScaleMode} {Filter} vsync {VSync}, {w}x{h} size {Size} units {Units}, {GameFps} fps, HD text {HdText}, smooth fog {SmoothFog}, zoom {ZoomOut}-{ZoomIn}, camera {(Camera == "" ? "free" : Camera)}, picture only {PictureOnly}, " +
+        LauncherLog.Write($"settings saved: {Renderer} {Mode} {ScaleMode} {Filter} vsync {VSync}, {w}x{h} size {Size} units {Units}, {GameFps} fps, HD text {HdText}, smooth fog {SmoothFog}, zoom {ZoomOut}-{ZoomIn}, camera {(NoCamera ? "free" : CameraForAll ? Camera + " for all" : Camera)}, picture only {PictureOnly}, " +
                           $"audio {AudioEnabled}, intro {PlayIntro}, log {Log || Diagnostics}, 4 GB {LargeAddressAware}");
     }
 }

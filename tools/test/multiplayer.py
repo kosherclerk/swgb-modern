@@ -409,7 +409,7 @@ def join_ef():
 
 def view(p):
     """how many pixels of the battlefield a player sees, from the log of the mod"""
-    log = p('s.log()'); sizes = re.findall(r"zoom: (?:display|the game's own size) (\d+)x(\d+)", log); zooms = re.findall(r'the same view for all players, (\d+)%-(\d+)%', log)
+    log = p('s.log()'); sizes = re.findall(r"zoom: (?:display|the game's own size) (\d+)x(\d+)", log); zooms = re.findall(r'limited view, (\d+)%-(\d+)%', log)
     if not sizes or not zooms: return 0
     w, h = map(int, sizes[-1]); return w * (h - (200 if 'panel of 200' in log else 250)) / (int(zooms[-1][0]) / 100) ** 2
 
@@ -417,17 +417,29 @@ def view(p):
 def rule(folder='Game', exe='battlegrounds_x1.exe', own=False):
     """the host wants the same camera for all: players with other screens, with and without zoom"""
     want = 1366 * (768 - (200 if own else 250))          # the height of the panel in Expanding Fronts and in the original
-    large = {'Display__GameWidth': 1920, 'Display__GameHeight': 1080}; small = dict(FEW, Display__GameWidth=1280, Display__GameHeight=720)
-    with Match(dict(ALL, Zoom__Camera='1366x768'), large, exe=(exe,) * 2, folder=folder, more=[small]) as m:
+    large = {'Display__GameWidth': 1920, 'Display__GameHeight': 1080}; small = dict(FEW, Display__GameWidth=1280, Display__GameHeight=720, Display__Renderer='d3d11')     # the software renderer is not in pictures of a hidden desktop
+    # without CameraForAll (or with nothing there) it is a rule for all, as in 2.1.6 and before
+    with Match(dict(ALL, Zoom__Camera='1366x768', Zoom__CameraForAll='' if own else 1), large, exe=(exe,) * 2, folder=folder, more=[small]) as m:
         m.room(); m.start(0); m.play(18); m.same(3)
         for i, p in enumerate(m.both):
             print('  player %d: %.0f pixels' % (i + 1, view(p))); p("grab().save('camera_%d%s.png')" % (i + 1, '_ef' * own))
+            check('player %d has a picture' % (i + 1), p('any(grab(0, SH // 4, SW, 40).data[1::4])'))
         # the third one has no larger picture to zoom out in, unless it is EF's own size
         for i in (0, 1): check('player %d sees as much as with 1366x768' % (i + 1), .97 < view(m.both[i]) / want < 1.03, m.log(i)[-900:])
         check('player 3 does not see more', 0 < view(m.both[2]) < want * 1.03, m.log(2)[-900:])
         check('the host knows that all have it', 'camera: all players have it' in m.log(0), m.log(0)[-900:])
         for i, p in enumerate(m.both): p('(key(0x79), time.sleep(1.5))'); print('  ', p('n.screen()')); p("grab().save('camera_%d_menu%s.png')" % (i + 1, '_ef' * own))
         m.look(); check('still the same world', not m.wrong, m.wrong[:6])
+
+
+def ownview():
+    """the host chose the view only for themselves: the others keep theirs, and nobody is told anything"""
+    with Match(dict(ALL, Zoom__Camera='1366x768', Zoom__CameraForAll=0), {'Display__GameWidth': 1920, 'Display__GameHeight': 1080, 'Zoom__Enabled': 1}) as m:
+        m.room(); m.start(0); m.play(18); m.same(3)
+        for i, p in enumerate(m.both): p("grab().save('own_view_%d.png')" % (i + 1))
+        check('the host sees as much as with 1366x768', .97 < view(m.a) / (1366 * (768 - 250)) < 1.03, m.log(0)[-900:])
+        check('player 2 keeps the own view', 'limited' not in m.log(1) and 'same camera' not in m.log(1).lower().split('screen: game screen')[-1], m.log(1)[-900:])
+        check('the host asks nobody', not re.search('camera: (all players|not checked|player)', m.log(0)), m.log(0)[-900:])
 
 
 def rule_ef(): with_ef(lambda: rule('EF', 'battlegrounds_x2.exe', True))
@@ -728,7 +740,7 @@ def again():
         check('autosave works again when playing alone', re.search(r'^autosave \d', m.log(0), re.M), m.log(0)[-600:])
 
 
-SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, lost, begins, overlap, difference, unlucky, unlucky_base, unlucky_ef, join_ef, saved, vanished, host, again, rule, rule_ef, scroll, scroll_ef, ef)}
+SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, lost, begins, overlap, difference, unlucky, unlucky_base, unlucky_ef, join_ef, saved, vanished, host, again, rule, ownview, rule_ef, scroll, scroll_ef, ef)}
 
 
 if __name__ == '__main__':

@@ -30,11 +30,12 @@ void Wait();
 bool Waiting();
 bool Adopted();
 void Adopt(int w, int h, int battlefieldH);
-// The same view for all players of a network game, see camera.cpp: no more than `area`
-// game pixels of the battlefield are shown, and everybody may zoom out exactly that far. 0: no limit.
-// The view starts there. In a menu, where it goes to 100%, the rest of the battlefield is black.
-void SetLimit(int area);
-bool Limited();
+// How much of the map is seen, see camera.cpp: no more than `area` game pixels of the
+// battlefield are shown, and the player may zoom out exactly that far. 0: no limit. The view
+// starts there. In a menu it goes to 100%: with hideRest (network games), the rest of the
+// battlefield is black then, so that nobody gets to see more by opening a menu.
+void SetLimit(int area, bool hideRest);
+bool HidesRest();
 bool On();
 int DisplayW();
 int DisplayH();

@@ -78,7 +78,7 @@ Want to keep the game or Expanding Fronts exactly as it is, but with a better pi
 - Launcher in English, German, Polish and Ukrainian.
 - Hotkey editor in the launcher.
 - Multiplayer check that finds different game files before they cause an out-of-sync error.
-- The same camera for all players in multiplayer, so that a larger monitor is no advantage.
+- Choose how much of the map you see, the same on any screen. In multiplayer, you can give all players the same view, so that a larger monitor is no advantage.
 - Faster orders in multiplayer: units react after about 0.1 seconds instead of 0.4.
 - Optional 4 GB memory mode.
 - Built-in mod manager, with support for Expanding Fronts.

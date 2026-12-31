@@ -91,6 +91,8 @@ The engine has no zoom. The mod lets the game draw a picture that is large enoug
 
 **Full-screen pages.** Save Game and the scenario editor would fill the entire large picture, with tiny text or with buttons outside of the visible part. The mod gives these pages the size of your screen instead (`0x4B7970`) and shows only that part of the picture.
 
+**A fixed view of the map.** The setting `Camera=1366x768` shows as much of the map as a screen of this size. The mod multiplies the width by the height without the panel (250 rows, or 200 at the smallest sizes) and gets a number of map pixels. It then finds the zoom at which your battlefield shows that many. This zoom becomes the starting point and the furthest zoom-out. The scenario editor is left out, because there you need to see as much as possible.
+
 **Expanding Fronts.** If its own resolution patch is on, the mod can't make the picture larger. You can then zoom in, but not out.
 
 ## HD text

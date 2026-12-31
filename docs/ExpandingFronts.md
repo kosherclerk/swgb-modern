@@ -26,7 +26,7 @@ EF's resolution patch and SWGB Modern's widescreen change the same parts of the 
 
 If EF sets the resolution, the launcher asks once what you want when you click Play. To switch later, click *EF settings...* on the Play tab and choose *Widescreen and zoom at 60 fps*. The frame rate always comes from EF's own 60 FPS option. Scrolling is smooth with and without it.
 
-**The same view in multiplayer.** In EF, a player with a larger monitor sees more of the map. SWGB Modern can give everyone [the same camera](Settings.md#the-same-camera-for-all-players). This works with both settings above.
+**How much of the map you see.** In EF, a player with a larger monitor sees more of the map. In SWGB Modern, you can choose [how much you see](Settings.md#how-much-of-the-map-you-see), and give all players in your multiplayer games [the same view](Settings.md#the-same-camera-for-all-players). This works with both settings above.
 
 ## Playing EF as it is
 

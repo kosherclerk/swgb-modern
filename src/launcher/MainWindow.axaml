@@ -186,7 +186,7 @@
                 <TextBlock Classes="hint" VerticalAlignment="Center" Margin="12,0,0,0" Text="at least 1280 x 720"/>
               </StackPanel>
               <TextBlock Grid.Row="2" Classes="label" Text="Units on the map" IsVisible="{Binding CanDetail}"/>
-              <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left" MinWidth="340" AutomationProperties.Name="Units on the map" ItemsSource="{Binding UnitChoices}" SelectedValue="{Binding Units}" SelectedValueBinding="{Binding Value}" IsVisible="{Binding CanDetail}"/>
+              <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left" MinWidth="340" AutomationProperties.Name="Units on the map" ItemsSource="{Binding UnitChoices}" SelectedValue="{Binding Units}" SelectedValueBinding="{Binding Value}" IsVisible="{Binding CanDetail}" IsEnabled="{Binding NoCamera}"/>
               <TextBlock Grid.Row="3" Classes="label" Text="Command panel" IsVisible="{Binding EnhWidescreen}"/>
               <ComboBox Grid.Row="3" Grid.Column="1" HorizontalAlignment="Left" MinWidth="340" AutomationProperties.Name="Command panel" ItemsSource="{Binding PanelStyles}" SelectedValue="{Binding PanelStyle}" SelectedValueBinding="{Binding Value}" IsVisible="{Binding EnhWidescreen}"/>
             </Grid>
@@ -194,26 +194,29 @@
             </StackPanel>
             <TextBlock Classes="hint" Text="If the game is running, restart it to use a new size."/>
 
+            <TextBlock Classes="section" Text="HOW MUCH OF THE MAP YOU SEE"/>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+              <TextBlock Grid.Row="0" Classes="label" Text="View of the map"/>
+              <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Left" MinWidth="340" AutomationProperties.Name="View of the map" ItemsSource="{Binding Cameras}" SelectedValue="{Binding Camera}" SelectedValueBinding="{Binding Value}"/>
+              <CheckBox Grid.Row="1" Grid.Column="1" Content="In multiplayer games I create, give all players this view" IsChecked="{Binding CameraForAll}" IsEnabled="{Binding HasCamera}"/>
+            </Grid>
+            <TextBlock Classes="hint" Foreground="{StaticResource Accent}" IsVisible="{Binding CameraOnlyMultiplayer}" Text="This only works in multiplayer at the moment, because you chose 'Only the picture' on the Play tab."/>
+            <TextBlock Classes="hint" Text="A larger screen normally shows more of the map. If you choose a fixed view, you see the same amount on any screen, in every kind of game: campaigns, single battles, custom scenarios and multiplayer. You can still zoom in, but not further out."/>
+            <TextBlock Classes="hint" Text="If the box is checked, nobody in your multiplayer games has an advantage from a larger screen. When another player creates the game, that player's choice counts. Players without SWGB Modern can't be limited, but a chat message names them."/>
+
             <TextBlock Classes="section" Text="ZOOM WITH THE MOUSE WHEEL"/>
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
               <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
               <TextBlock Grid.Row="0" Classes="label" Text="Zoom out"/>
-              <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Left" MinWidth="340" AutomationProperties.Name="Zoom out" ItemsSource="{Binding ZoomChoices}" SelectedValue="{Binding ZoomOut}" SelectedValueBinding="{Binding Value}" IsEnabled="{Binding CanZoom}"/>
+              <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Left" MinWidth="340" AutomationProperties.Name="Zoom out" ItemsSource="{Binding ZoomChoices}" SelectedValue="{Binding ZoomOut}" SelectedValueBinding="{Binding Value}" IsEnabled="{Binding CanZoomOut}"/>
               <TextBlock Grid.Row="1" Classes="label" Text="Zoom in"/>
               <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" MinWidth="340" AutomationProperties.Name="Zoom in" ItemsSource="{Binding ZoomInChoices}" SelectedValue="{Binding ZoomIn}" SelectedValueBinding="{Binding Value}" IsEnabled="{Binding CanZoom}"/>
               <CheckBox Grid.Row="2" Grid.Column="1" Content="Stop at the normal size when zooming past it" IsChecked="{Binding ZoomSnap}" IsEnabled="{Binding CanSnap}"/>
             </Grid>
             <TextBlock Classes="hint" Text="You can also zoom with Ctrl+Plus and Ctrl+Minus. Ctrl+Backspace returns to the normal size. Zooming out uses more CPU. Zoom needs widescreen."/>
-
-            <TextBlock Classes="section" Text="FAIR VIEW IN MULTIPLAYER"/>
-            <Grid>
-              <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
-              <Grid.RowDefinitions><RowDefinition/></Grid.RowDefinitions>
-              <TextBlock Grid.Row="0" Classes="label" Text="Everyone sees at most"/>
-              <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Left" MinWidth="340" AutomationProperties.Name="Everyone sees at most" ItemsSource="{Binding Cameras}" SelectedValue="{Binding Camera}" SelectedValueBinding="{Binding Value}"/>
-            </Grid>
-            <TextBlock Classes="hint" Text="A larger screen shows more of the map, which is an advantage. With a limit, nobody sees more than a player with the chosen screen. The player who creates the game decides for everyone. Players without SWGB Modern can't be limited, but a chat message names them. Single player is not affected."/>
 
             <TextBlock Classes="section" Text="MOUSE AND ALT+TAB"/>
             <CheckBox Content="Keep the mouse inside the game while playing (not in menus or when paused)" IsChecked="{Binding LockCursor}"/>

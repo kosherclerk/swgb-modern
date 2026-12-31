@@ -192,7 +192,12 @@ public static class WindowTest
         var ef = vm.SelectedGame!; vm.SelectedGame = vm.Games.First(g => g != ef); vm.SaveAll(); one &= !vm.PictureOnly && Use() == "everything";
         vm.SelectedGame = ef; one &= vm.PictureOnly; vm.UseEverything = true; vm.SaveAll(); vm.Reload();
         Check($"{language}: only the picture, for one version", one && !vm.PictureOnly && Use() == "everything");
-        Check($"{language}: the camera for multiplayer is kept", vm.Camera == "1366x768"); vm.Camera = ""; vm.SaveAll(); Settle();
+        Check($"{language}: the view of the map is kept, for this player only", vm.Camera == "1366x768" && !vm.CameraForAll && !vm.CanZoomOut);
+        vm.CameraForAll = true; vm.SaveAll(); vm.Reload(); bool all = vm.CameraForAll; vm.CameraForAll = false; vm.SaveAll(); vm.Reload(); all &= !vm.CameraForAll;
+        ini = new IniFile(Path.Combine(game, Installer.IniName)); var lines = File.ReadAllLines(ini.Path).Where(l => !l.StartsWith("CameraForAll")).ToArray(); File.WriteAllLines(ini.Path, lines); vm.Reload();
+        Check($"{language}: the view is for all if the player says so, or chose it before there was a box for it", all && vm.CameraForAll);
+        tabs.SelectedIndex = 3; vm.SaveAll(); Settle();
+        tabs.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.IsEffectivelyVisible).Offset = new Avalonia.Vector(0, 260); Picture(w, $"{language} view"); vm.Camera = ""; vm.CameraForAll = false; vm.SaveAll(); Settle();
         string Use() => new IniFile(Path.Combine(game, Installer.IniName)).GetString("General", "Use", "");
 
         tabs.SelectedIndex = 3; Settle();
