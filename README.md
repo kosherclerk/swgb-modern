@@ -87,6 +87,7 @@ Want to keep the game or Expanding Fronts exactly as it is, but with a better pi
 - If a graphics driver keeps crashing the game, the mod switches to a different renderer.
 - Changes to the game are made in memory only. Players with and without the mod can play together.
 - Fixes for two bugs that could put network games out of sync, one with Gungans and one in Expanding Fronts.
+- A fix for a crash in Expanding Fronts when another player joins your game.
 - Crash dumps stay on your PC. Nothing is uploaded.
 
 ## Performance

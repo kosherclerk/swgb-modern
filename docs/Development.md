@@ -86,6 +86,7 @@ Two to eight hidden copies of the game play against each other on one PC. They r
 | `base`, `ef` | The base game and Expanding Fronts |
 | `overlap` | Two changes of the turn length that arrive together must not put the players [out of sync](Multiplayer.md#shorter-turns-on-bad-connections) |
 | `unlucky`, `unlucky_base`, `unlucky_ef` | Forces the random number that [crashed the original at the start of a match](GameEngine.md#the-crash-at-the-start-of-a-match). The match must start normally. |
+| `join_ef` | Puts an instruction that always crashes at the place where [Expanding Fronts crashed when somebody joined](ExpandingFronts.md#crash-when-somebody-joins). The host must not get there. |
 | `gungans` | A map on which [the Gungan bug](Multiplayer.md#gungans) puts the players out of sync |
 | `rule` | [The same camera for all](Multiplayer.md#the-same-camera-for-all), with three different screen sizes |
 | `scroll`, `scroll_ef` | The map must move by the same distance in every picture that reaches the screen. Also in Expanding Fronts. |
@@ -125,6 +126,8 @@ It imitates six connections: a perfect one, a slow one, and four that are slow a
 - how much data is sent
 
 To see every packet, set `SWGBM_PACKETS` to an empty folder before you start a match. `netpackets.py <folder>` then lists what each game sent, by kind of message.
+
+If a game closes during a test without a line in its log, set `SWGBM_ENDS` to an empty folder. Each game then writes there which call ended it, and where that call came from.
 
 ### Fuzzing
 

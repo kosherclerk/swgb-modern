@@ -130,6 +130,18 @@ EF has a list that says which units may attack which others. It is in the file `
 
 For developers: the game's check is at `0x41C530`. It jumps to EF's code at `0x7B2170`, which reads the file at `0x7B21B0` and remembers that at `0x7B1800`. The test is `tools/test/firstattack.py`.
 
+### Crash when somebody joins
+
+In EF 1.5.5, the game of the player who created the room can crash at the moment another player joins. This happened in 3 of about 60 test rooms. The other player then waits on the loading screen until they press Esc, because [joining has no time limit](GameEngine.md#joining-a-game).
+
+**The bug:** for each new player, the original game clears a list of messages (`0x4373A6` to `0x4373C5`). EF numbers its messages differently and wants to skip this part, so `efpatch.dll` writes a jump over it. A second change then goes to the same address, most likely by mistake, and makes the jump three bytes shorter. The program now lands in the middle of an instruction, at `0x4373C3`. What it finds there is still a valid instruction, but it changes a byte of memory that doesn't belong to it. Often nobody notices. If no memory is in use at that place, the game crashes.
+
+**The fix:** SWGB Modern restores the first jump, but only if it finds exactly these bytes. EF makes its changes after our DLL is loaded, so the mod does this a little later, when the game opens its window. The player who creates the room needs the mod for this. Others can't prevent the crash.
+
+EF's own crash reporter catches the crash and closes the game, so nothing about it appears in our log. It leaves a folder named `battlegrounds_x2.exe_1.5.5.0_<date>_<time>` in the `%TEMP%` folder.
+
+For developers: `efpatch.dll` writes both jumps next to each other. The first one is `EB 1E` (to `0x4373C6`) and the second one is `EB 1B` (to `0x4373C3`). The bytes `00 75 EC` there mean `add [ebp-14h], dh`, and `ebp` is the engine's network object. The test is `multiplayer.py join_ef`. It puts an instruction at that place that always crashes.
+
 ### Text rendering
 
 EF's *Alternative Text Rendering* patches the Windows functions `TextOutA`, `DrawTextA`, `GetTextExtentPoint32A` and their wide versions. It draws text with DirectWrite **directly into the game's frame, at the game's resolution**. From then on the text is just pixels, so scrolling, fog and overlapping windows affect it like anything else.

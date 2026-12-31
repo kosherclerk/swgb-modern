@@ -45,6 +45,8 @@ Windows protects `Program Files`. Run the launcher once as administrator, or mov
 - LAN and direct IP games need DirectPlay, an optional Windows feature. You can install it on the Fixes tab. On Linux, click *Set up...* on the Play tab. The launcher [downloads it for you](Linux.md#multiplayer).
 - **A game goes out of sync.** The most common reason is that the players' files are different. Click *Multiplayer check...* on the Play tab and compare codes with the other player. It tells you which files don't match.
 - **It goes out of sync although the files are the same.** Make sure that everyone has the newest version of the mod. It fixes [two bugs](Multiplayer.md#out-of-sync-games) that cause this. A player without the mod can still trigger them.
+- **The host's game closes when somebody joins, in Expanding Fronts.** This is [a bug in Expanding Fronts](ExpandingFronts.md#crash-when-somebody-joins). The mod fixes it since version 2.1.6. The player who creates the game needs the mod.
+- **You join a game and the loading screen never ends.** The host's game has probably closed, and your game doesn't notice it. Press Esc to go back to the main menu.
 - **Units react slowly to orders.** The player who creates the game needs the mod, with *Faster orders in multiplayer* turned on. This option is on the Fixes tab and is on by default.
 - **Other players see more of the map.** They play at a larger resolution. The player who creates the game can choose a limit under *Everyone sees at most* on the Display tab. It gives everyone with the mod [the same view](Settings.md#the-same-camera-for-all-players).
 - **Some players don't have the mod.** That's fine. Players with and without the mod can play together.

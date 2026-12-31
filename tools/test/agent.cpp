@@ -556,6 +556,38 @@ static int WSAAPI hWSASendTo(SOCKET s, WSABUF* b, DWORD n, DWORD* sent, DWORD f,
     return oWSASendTo(s, b, n, sent, f, a, size, o, done);
 }
 
+// SWGBM_ENDS=<folder>: how a game ends goes to a file there, <process>.txt: each call that can end it, with the
+// addresses on the stack that point into a program or DLL. A game that ends without a crash leaves no other trace.
+static wchar_t g_ends[MAX_PATH];
+static void Ends(const char* what, int value) {
+    wchar_t file[MAX_PATH + 20];
+    wsprintfW(file, L"%s\\%u.txt", g_ends, GetCurrentProcessId());
+    HANDLE f = CreateFileW(file, FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, 0, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return;
+    char b[300]; DWORD n;
+    auto line = [&] { WriteFile(f, b, lstrlenA(b), &n, nullptr); };
+    wsprintfA(b, "[%8u] %s(%d) in thread %u\r\n", GetTickCount(), what, value, GetCurrentThreadId()); line();
+    auto at = (uintptr_t*)__builtin_frame_address(0);
+    MEMORY_BASIC_INFORMATION m;
+    VirtualQuery(at, &m, sizeof(m));
+    int left = 60;
+    for (auto end = (uintptr_t*)((char*)m.BaseAddress + m.RegionSize); at < end && left; at++) {
+        if (*at < 0x10000 || !VirtualQuery((void*)*at, &m, sizeof(m)) || m.Type != MEM_IMAGE || !(m.Protect & 0xF0)) continue;
+        auto c = (const uint8_t*)*at;                                    // after a call?
+        if ((uintptr_t)c - (uintptr_t)m.BaseAddress < 7 || !(c[-5] == 0xE8 || c[-2] == 0xFF || c[-3] == 0xFF || c[-6] == 0xFF || c[-7] == 0xFF)) continue;
+        char name[MAX_PATH] = "?";
+        GetModuleFileNameA((HMODULE)m.AllocationBase, name, MAX_PATH);
+        const char* s = name; for (const char* c = name; *c; c++) if (*c == '\\') s = c + 1;
+        wsprintfA(b, "    %s+%x\r\n", s, *at - (uintptr_t)m.AllocationBase); line(); left--;
+    }
+    CloseHandle(f);
+}
+static void(WINAPI* oExitProcess)(UINT); static void WINAPI hExitProcess(UINT code) { Ends("ExitProcess", code); oExitProcess(code); }
+static decltype(&TerminateProcess) oTerminateProcess;
+static BOOL WINAPI hTerminateProcess(HANDLE p, UINT code) { if (GetProcessId(p) == GetCurrentProcessId()) Ends("TerminateProcess", code); return oTerminateProcess(p, code); }
+static decltype(&PostQuitMessage) oPostQuitMessage; static void WINAPI hPostQuitMessage(int code) { Ends("PostQuitMessage", code); oPostQuitMessage(code); }
+static decltype(&DestroyWindow) oDestroyWindow; static BOOL WINAPI hDestroyWindow(HWND w) { if (w == g_main) Ends("DestroyWindow", 0); return oDestroyWindow(w); }
+
 BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID) {
     if (reason != DLL_PROCESS_ATTACH) return TRUE;
     Several();
@@ -577,6 +609,10 @@ BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID) {
     oWSASend = Detour("WSASend", &hWSASend, "ws2_32.dll"); oWSASendTo = Detour("WSASendTo", &hWSASendTo, "ws2_32.dll");
     if (!(oBind = Detour("bind", &hBind, "ws2_32.dll")) || !(oSendTo = Detour("sendto", &hSendTo, "ws2_32.dll")) || !(oSend = Detour("send", &hSend, "ws2_32.dll"))) return FALSE;
     if (GetEnvironmentVariableW(L"SWGBM_FIRST_START", nullptr, 0)) FirstStart();
+    if (GetEnvironmentVariableW(L"SWGBM_ENDS", g_ends, MAX_PATH)) {
+        oExitProcess = Detour("ExitProcess", &hExitProcess, "kernel32.dll"); oTerminateProcess = Detour("TerminateProcess", &hTerminateProcess, "kernel32.dll");
+        oPostQuitMessage = Detour("PostQuitMessage", &hPostQuitMessage); oDestroyWindow = Detour("DestroyWindow", &hDestroyWindow);
+    }
     if (GetEnvironmentVariableW(L"SWGBM_AGENT", nullptr, 0)) return TRUE;
     wchar_t name[64];
     wsprintfW(name, L"Local\\swgbm-agent-%u", GetCurrentProcessId());

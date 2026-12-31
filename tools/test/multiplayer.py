@@ -185,6 +185,12 @@ class Match:
         if not a("n.wait('MP Setup Screen', 20)"): raise RuntimeError('it was not restored: ' + a('n.screen()'))
         self.join()
 
+    def running(self):
+        """a player who waits for a game that has ended would only be "did not join" """
+        for i, p in enumerate(self.both):
+            code = p('s.p.poll()')
+            if code is not None: raise RuntimeError('the game of player %d ended while others joined, code %#x%s' % (i + 1, code, '' if code else ' (Expanding Fronts ends like this after a crash: %TEMP%, battlegrounds_x2.exe_1.*)'))
+
     def join(self, again=False):
         out = list(self.both[1:])
         for tries in range(15):                                    # its list of games is filled every few seconds
@@ -193,6 +199,7 @@ class Match:
                 b.send("(s.menu(560, 236), s.menu(603, 403), n.wait('MP Setup Screen', 2))[2]"); time.sleep(.3)
             out = [b for b, there in [(b, b.answer()) for b in out] if not there]
             if not out: break
+            self.running()
             if again and tries == 5 and len(out) == len(self.both) - 1 and not gamelib.WINE and not announced(): self.reopen()
         else:
             i = self.both.index(out[0]); out[0]("grab().save('not_joined.png')")
@@ -368,6 +375,17 @@ def with_ef(play):
 def ef():
     def play():
         with Match(ALL, FEW, exe=('battlegrounds_x2.exe',) * 2, folder='EF') as m: m.room(); m.start(); m.play(30); m.same(10)
+    with_ef(play)
+
+
+def join_ef():
+    """Expanding Fronts makes its own program jump into the middle of an instruction, 0x4373C3, on the host's PC when
+    somebody joins. Now and then that crashed (ApplyJoin in src/ddraw/patches.cpp). Here there is an instruction that
+    always crashes: the host must not get there"""
+    def play():
+        with Match(ALL, FEW, exe=('battlegrounds_x2.exe',) * 2, folder='EF') as m:
+            m.a("n.wait('Main Menu', 10)"); m.a('n.write(0x4373C3, bytes([0x0F, 0x0B]))'); m.room()
+            check('the other player is in the room, and the host still runs', m.a('n.screen()') == 'MP Setup Screen', m.a('n.screen()'))
     with_ef(play)
 
 
@@ -691,7 +709,7 @@ def again():
         check('autosave works again when playing alone', re.search(r'^autosave \d', m.log(0), re.M), m.log(0)[-600:])
 
 
-SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, lost, begins, overlap, difference, unlucky, unlucky_base, unlucky_ef, saved, vanished, host, again, rule, rule_ef, scroll, scroll_ef, ef)}
+SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, lost, begins, overlap, difference, unlucky, unlucky_base, unlucky_ef, join_ef, saved, vanished, host, again, rule, rule_ef, scroll, scroll_ef, ef)}
 
 
 if __name__ == '__main__':

@@ -957,6 +957,24 @@ void ApplyFirstAttack() {
     LOG("Expanding Fronts, first attack of a game: %s", Patched("first attack", ok) ? "ok" : "not recognised");
 }
 
+// The host of a network game crashed now and then when somebody joined, and the other player
+// waited on the loading screen. For a new player, the engine clears a list (0x4373A6 to 0x4373C5). EF
+// numbers its messages in another way and skips that: efpatch.dll writes a jump there, EB 1E, to
+// 0x4373C6. But its next change goes to the same address, by mistake, and makes that EB 1B: to
+// 0x4373C3, into the middle of an instruction. The bytes there, 00 75 EC, mean add [ebp-14h],dh:
+// that changes a byte in front of the engine's network object (ebp). Where no memory is in use
+// there, it is a crash: in 3 of about 60 test rooms (EF 1.5.5). EF writes it after this DLL is
+// loaded, so this waits for the first call of DirectDraw.
+void ApplyJoin() {
+    const uintptr_t at = 0x4373A6;
+    static const uint8_t wrong[] = {0xEB, 0x1B}, right[] = {0xEB, 0x1E}, after[] = {0x00, 0x75, 0xEC, 0x53, 0x8B, 0xCD};
+    if (!PatchCheck(at + 29, after, sizeof(after)) || !PatchCheck(at, wrong, sizeof(wrong))) {
+        LOG("Expanding Fronts, crash when somebody joins: %s", PatchCheck(at, right, sizeof(right)) ? "not in this version" : "not recognised");
+        return;
+    }
+    LOG("Expanding Fronts, crash when somebody joins: %s", PatchBytes((void*)at, right, sizeof(right)) ? "fixed" : "could not be fixed");
+}
+
 // The game's loop makes one step for each picture, and looks for messages once for each. In a
 // network game with short turns it must not wait for the screen. EF's turns are from 34 ms,
 // with 3 steps in them: with the wait that took 50 ms at 60 Hz, so turns were twice as long as
@@ -1033,6 +1051,9 @@ void Apply(GameExe exe) {
     else if (exe == GameExe::BaseGame) ApplyEngine(kBaseGame);
     else if (exe == GameExe::ExpandingFronts) ApplyExpandingFronts(kCloneCampaigns);
     if (exe != GameExe::Unknown) PatchSummary();
+}
+void Started(GameExe exe) {
+    if (exe == GameExe::ExpandingFronts) ApplyJoin();
 }
 // Is the battlefield on top, with no menu, dialog or question over it?
 bool OnBattlefield() {

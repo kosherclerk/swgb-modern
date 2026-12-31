@@ -98,7 +98,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
 HRESULT WINAPI DirectDrawCreate(GUID*, LPDIRECTDRAW* out, IUnknown*) {
     Init();
     static bool checked = false;
-    if (!checked) { checked = true; CheckEfWindowMode(); }
+    if (!checked) { checked = true; CheckEfWindowMode(); Patches::Started(DetectExe()); }
     if (!out) return DDERR_INVALIDPARAMS;
     *out = new DDraw();
     LOG("DirectDrawCreate%s", g_patched ? "" : ": the program's code was never recognized, it runs without the patches");

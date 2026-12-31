@@ -264,6 +264,16 @@ The game doesn't answer searches for its room itself. Windows starts a small hel
 
 In one of 32 test matches, with several games running on one PC, this didn't happen. The room was open, but no helper was running, and the other player never found the room. We don't know why. With one game per PC, we have never seen it.
 
+### Joining a game
+
+1. The player who joins opens the connection (`0x43CB60`). The game shows its loading screen.
+2. The game of the host adds the new player (`0x436F8A` to `0x43744A`) and sends the list of all players to everyone (`0x435EE0`).
+3. When the new player's game finds itself in this list (`0x43448C`), it opens the room.
+
+**There is no time limit.** The game saves the time at which it started to join (`0x5122A1`), but we found no code that uses it. If the host's game ends after step 1, the other player stays on the loading screen until they press Esc. The list is sent without a guarantee, so a lost list should have the same effect. We saw the first case in Expanding Fronts, where [a bug causes it](ExpandingFronts.md#crash-when-somebody-joins). The second case and the addresses are only read from the code.
+
+Joining through another program is different: there, the game gives up after 30 seconds (`0x5EF33F`). This is also only read from the code.
+
 ### Out of sync
 
 Every 40 turns, each PC sends checksums of its own world (`0x4496A0`). The engine compares them. If they differ, it ends the match without saying what was different.
