@@ -24,6 +24,10 @@ class Memory(C.Structure):
 def kinds(process):
     """how many handles of each kind a process has, by the number Windows gives the kind; and each handle's kind"""
     size = 1 << 20
+    if WINE:                        # has no list of them, only their number
+        n = W.DWORD()
+        if not kernel.GetProcessHandleCount(process, C.byref(n)): raise OSError('no number of handles')
+        return collections.Counter({0: n.value}), {}
     while True:
         b = C.create_string_buffer(size); r = C.WinDLL('ntdll').NtQueryInformationProcess(process, 51, b, size, None)
         if not r: break
@@ -35,7 +39,7 @@ def kinds(process):
     return collections.Counter(each.values()), each
 
 
-with open(__file__) as f: FILE = kinds(C.c_void_p(-1))[1][msvcrt.get_osfhandle(f.fileno())]
+with open(__file__) as f: FILE = kinds(C.c_void_p(-1))[1].get(msvcrt.get_osfhandle(f.fileno()))
 
 
 def opened(s):

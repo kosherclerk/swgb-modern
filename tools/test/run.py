@@ -181,6 +181,8 @@ def slot(n):
 
 def report(name, code, text, t):
     print('%s  %s (%.0f s)' % ('ok  ' if code == 0 else 'FAIL', name, t), flush=True)
+    for l in text.splitlines():                     # what was not tested must not look like a pass
+        if not code and l.strip().startswith('left out'): print('      ' + l.strip(), flush=True)
     if code:
         failed.append(name); print('      ' + text.strip().replace('\n', '\n      '), flush=True)
 

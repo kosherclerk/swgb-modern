@@ -313,7 +313,7 @@ def settings():
 def unmodded():
     """one player with the mod but the turns of the original, the other with another ddraw.dll and the game as it was made"""
     other = os.path.join(gamelib.ROOT, '..', '_wrappers', 'Game_cnc')
-    if not os.path.exists(os.path.join(other, 'ddraw.dll')): print('  left out: no ' + other); return
+    if not os.path.exists(os.path.join(other, 'ddraw.dll')): print('  left out: no copy of the game with another ddraw.dll'); return
     with Match(dict(ALL, Fixes__FastTurns=0), dict(wrapper=other, wrapper_ini={'renderer': 'gdi'})) as m:
         m.room(); m.start(); m.play(30); m.same(10)
 
@@ -664,7 +664,7 @@ def lost():
     half a second then: turns of 500 to 700 ms. With the mod, it must hardly be seen, and with one player who has it, less"""
     plain = os.path.join(gamelib.ROOT, '..', '_wrappers', 'Game_cnc')
     for other, most in ((FEW, 200), (dict(wrapper=plain, wrapper_ini={'renderer': 'gdi'}), 400)):
-        if 'wrapper' in other and not os.path.exists(os.path.join(plain, 'ddraw.dll')): print('  left out: no ' + plain); continue
+        if 'wrapper' in other and not os.path.exists(os.path.join(plain, 'ddraw.dll')): print('  left out: no copy of the game with another ddraw.dll'); continue
         with Match(ALL, other, line='20,3,30') as m:
             m.room(); m.start(0); m.play(14); ms = m.a('n.longest(25)'); m.look(); m.same(4)
             print('  %s: longest turns %s ms;' % ('one player with the mod' if 'wrapper' in other else 'both with the mod', ms), re.findall(r'after \d+ s: .*', m.log(0)))
