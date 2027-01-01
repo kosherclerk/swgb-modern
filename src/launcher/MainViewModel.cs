@@ -175,7 +175,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string Facts()
     {
         var (w, h) = EffectiveResolution();
-        var s = $"game: {SelectedGame?.Name}, {SelectedGame?.ExePath}\r\ninstallations: {string.Join("; ", Installs)}\r\nstate: {(IsInstalled ? "installed" : "not installed")}, 4 GB {LargeAddressAware}\r\n" +
+        var s = $"game: {SelectedGame?.Name}, {SelectedGame?.ExePath}\r\ninstallations: {string.Join("; ", Installs.Select(i => i.Kind + ": " + i.Dir))}\r\nstate: {(IsInstalled ? "installed" : "not installed")}, 4 GB {LargeAddressAware}\r\n" +
                 $"game size: {w}x{h} (size {Size}, units {Units}), monitors: {string.Join("; ", SystemInfo.Monitors().Select(m => $"{m.W}x{m.H} at {m.Hz} Hz{(m.Primary ? " (primary)" : "")}"))}\r\nlanguage: {Lang.Current}, system {System.Globalization.CultureInfo.InstalledUICulture.Name}";
         return IsExpandingFronts && ActiveDir is { } dir ? s + "\r\nExpanding Fronts: " + new EfSettings(dir).Describe() : s;
     }

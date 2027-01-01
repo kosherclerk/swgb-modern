@@ -23,7 +23,7 @@ public sealed record GameInstall(string Dir)
 {
     public string Kind => GameLocator.KindOf(Dir);
     /// <summary>In the launcher's list.</summary>
-    public override string ToString() => Kind + ": " + Dir;
+    public override string ToString() => (Kind == "Other" ? T("Other") : Kind) + ": " + Dir;
 }
 
 /// <summary>Finds the Galactic Battlegrounds installations (GOG, Steam, retail CD).</summary>

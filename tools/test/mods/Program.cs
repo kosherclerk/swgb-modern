@@ -381,6 +381,8 @@ try
     var installs = GameLocator.Installs([null, P("Gog two"), own1, own2, P("Gog two", "Game").ToUpperInvariant() + @"\", P("Copy"), P("nowhere")]);
     Check("each installation once, in order", installs.Select(x => x.Dir).SequenceEqual([P("Gog two", "Game"), Path.Combine(own2, "Game"), P("Copy")]));
     Check("... and where it comes from", installs.Select(x => x.Kind).SequenceEqual(["GOG", "Steam", "Other"]));
+    Lang.Use("de"); var inList = installs.Select(x => x.ToString().Split(':')[0]).ToList(); Lang.Use("en");
+    Check($"... in the player's language: {string.Join(", ", inList)}", inList.SequenceEqual(["GOG", "Steam", "Andere"]));
     Check("started by Steam: its installation", GameLocator.FromArguments(["--updated", Path.Combine(own2, "swgbg.exe")]) == Path.Combine(own2, "Game") && GameLocator.FromArguments(["swgbg.exe", P("nowhere", "a.exe")]) == null);
 
     // 2.0.4 replaced the old file
