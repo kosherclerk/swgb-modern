@@ -178,6 +178,8 @@ The engine turns the time since the last step into a distance and rounds it down
 
 The keys aren't fixed. The engine looks them up in its table of shortcuts, group 2 (`0x486B20`, the table is at `+0x12AC` in the game object). Commands 0 to 3 are left, right, up and down. Commands 4 to 7 are the same for a second set of keys.
 
+**Shortcuts with Ctrl, Alt or Shift crash the game here.** For these, `0x486B20` adds `40000000h`, `20000000h` or `10000000h` to the key. The routine for the arrow keys then takes the whole number as the place in its list of 256 keys (`0x5FD4FA` and seven more places), which is far outside the list. The routine for the mouse wheel does it right and uses only the lowest byte (`0x4F91CB`). We tried it with Ctrl+Right in both programs: the game crashed as soon as a battle started.
+
 The technology tree has the same order, *left* before *right* (`0x464A99` in Clone Campaigns, `0x464069` in the base game). It always uses the Left and Right keys, not the table of shortcuts. We tried it: with both keys down, the tree went on to the left until its end.
 
 **Scrolling comes before the calculation.** For each picture, the game does three things in this order:

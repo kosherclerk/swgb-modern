@@ -83,6 +83,8 @@ In network games with short turns, this stays as it was, see below.
 
 If you hold two opposite arrow keys, the map follows the key you pressed last. In the original, [left and up always win](GameEngine.md#scrolling), so the map seemed to get stuck when you changed direction quickly. This also works with your own shortcuts for scrolling, and in the technology tree with Left and Right.
 
+Shortcuts for scrolling can also use Ctrl, Alt or Shift, for example Ctrl+Right. In the original, [the game crashes](GameEngine.md#scrolling) at the start of every battle with such a shortcut. This fix is always on, also if the mod only changes the picture.
+
 In multiplayer games with short turns, the game [doesn't wait for the screen](Multiplayer.md#shorter-turns), so it runs several times for each picture. The mod then counts the pictures that really reach the screen and moves the map once for each of them.
 
 All of this also works in Expanding Fronts, which [needs a few extra changes](ExpandingFronts.md#how-swgb-modern-behaves-under-ef).

@@ -455,11 +455,18 @@ bool ExactCamera() {
 // pressed the new key before the old one was up went on to the left until then, while a change
 // from right to left worked at once. Here the key pressed last wins, in all directions: the
 // other one is taken out of the state that the routine reads.
-//   key = keyOf(table, group 2, command, out: three modifiers)   CC 0x486b20
+//   key = keyOf(table, group 2, command, out: Ctrl, Alt, Shift)   CC 0x486b20
 //   commands 0-3: left, right, up, down; 4-7: the same for a second set of keys
+//
+// A shortcut for scrolling with Ctrl, Alt or Shift crashed the game as soon as the map was shown:
+// keyOf adds 40000000h, 20000000h or 10000000h for them, and the routine takes the whole number as
+// the place in its list of 256 keys. The one for the mouse wheel (0x4f91cb) uses only the lowest
+// byte. Here these eight calls get the key alone, and 0, which is no key, while the others are up.
 struct ScrollKeys {
     using KeyOf = int(__thiscall*)(void* table, int group, int command, uint8_t* a, uint8_t* b, uint8_t* c);
     KeyOf keyOf = nullptr;
+    bool newest = false;
+    bool with[3] = {};                    // Ctrl, Alt and Shift are held
     void** game = nullptr;                // the game object; its key table is at +12ACh
     BOOL(WINAPI** state)(PBYTE) = nullptr;
     BOOL(WINAPI** treeState)(PBYTE) = nullptr;
@@ -475,20 +482,29 @@ struct ScrollKeys {
         }
         static bool Down(const BYTE* keys, const int (&key)[2]) { return (key[0] && keys[key[0]] > 1) || (key[1] && keys[key[1]] > 1); }
     } axis[2], tree;
+    int Key(void* table, int group, int command, uint8_t* a, uint8_t* b, uint8_t* c) const {
+        const int v = keyOf(table, group, command, a, b, c) & 0xFFFFFFF;
+        return v > 255 || (*a && !with[0]) || (*b && !with[1]) || (*c && !with[2]) ? 0 : v;
+    }
 } g_scrollKeys;
+
+// __fastcall with an unused edx takes its arguments as the engine's __thiscall does
+int __fastcall ScrollKey(void* table, void*, int group, int command, uint8_t* a, uint8_t* b, uint8_t* c) { return g_scrollKeys.Key(table, group, command, a, b, c); }
 
 BOOL WINAPI ScrollKeyState(PBYTE keys) {
     ScrollKeys& k = g_scrollKeys;
     const BOOL ok = (*k.state)(keys);
+    keys[0] = 0;
+    static constexpr int with[3] = {VK_CONTROL, VK_MENU, VK_SHIFT};
+    for (int i = 0; i < 3; i++) k.with[i] = ok && keys[with[i]] > 1;
     void* table = *k.game ? At<void*>((uint8_t*)*k.game, 0x12AC) : nullptr;
-    if (!ok || !table) return ok;
+    if (!ok || !table || !k.newest) return ok;
     for (int a = 0; a < 2; a++) {
         int key[2][2];
         for (int side = 0; side < 2; side++)
             for (int set = 0; set < 2; set++) {
-                uint8_t mod[3];
-                const int v = k.keyOf(table, 2, set * 4 + a * 2 + side, &mod[0], &mod[1], &mod[2]);
-                key[side][set] = v > 0 && v < 256 ? v : 0;
+                uint8_t mod[3] = {};
+                key[side][set] = k.Key(table, 2, set * 4 + a * 2 + side, &mod[0], &mod[1], &mod[2]);
             }
         k.axis[a].KeepNewest(keys, key);
     }
@@ -511,14 +527,20 @@ bool NewestTreeKey() {
     return PatchJump((uintptr_t)at + 5, (void*)&TreeKeyState, 6, true);
 }
 
-bool NewestScrollKey(uintptr_t keyScroll) {
+void ApplyScrollKeys(uintptr_t keyScroll) {
     const uintptr_t call = keyScroll - 0x25D, ask = keyScroll - 0x219;
     static const uint8_t callIs[] = {0xFF, 0x15}, gameIs[] = {0xA1}, askIs[] = {0x53, 0x6A, 0x02, 0xE8};   // push ebx (0); push 2; call
-    if (!keyScroll || !PatchCheck(call, callIs, 2) || !PatchCheck(call + 6, gameIs, 1) || !PatchCheck(ask - 3, askIs, sizeof(askIs))) return false;
+    if (!keyScroll || !PatchCheck(call, callIs, 2) || !PatchCheck(call + 6, gameIs, 1) || !PatchCheck(ask - 3, askIs, sizeof(askIs))) { LOG("scroll keys: not recognised"); Patched("scroll keys", false); return; }
     g_scrollKeys.state = At<BOOL(WINAPI**)(PBYTE)>((uint8_t*)call, 2);
     g_scrollKeys.game = At<void**>((uint8_t*)call, 7);
     g_scrollKeys.keyOf = (ScrollKeys::KeyOf)(ask + 5 + At<int32_t>((uint8_t*)ask, 1));
-    return PatchJump(call, (void*)&ScrollKeyState, 6, true);
+    std::vector<uintptr_t> asks;
+    for (uintptr_t at = ask; at < keyScroll; at++)
+        if (*(uint8_t*)at == 0xE8 && at + 5 + At<int32_t>((uint8_t*)at, 1) == (uintptr_t)g_scrollKeys.keyOf) asks.push_back(at);
+    bool ok = asks.size() == 8 && PatchJump(call, (void*)&ScrollKeyState, 6, true);
+    for (uintptr_t at : asks) ok = ok && PatchJump(at, (void*)&ScrollKey, 5, true);
+    g_scrollKeys.newest = ok && CfgBool("Fixes", "SmoothScroll", true) && NewestTreeKey();
+    LOG("scroll keys: %s, the newest key wins: %s", Patched("scroll keys", ok) ? "ok" : "failed", g_scrollKeys.newest ? "ok" : "no");
 }
 
 void ApplySmoothScroll(const ExeLayout& L) {
@@ -569,10 +591,9 @@ void ApplySmoothScroll(const ExeLayout& L) {
             how = "2 px (the fog checkerboard's period)";
         }
     }
-    const bool newest = NewestScrollKey(L.keyScroll) && NewestTreeKey();
     const bool late = ok == 3 && ApplyLateScroll(L.mapView);
-    LOG("smooth scroll: %d of 3 scroll routines patched, view steps %s, speed %d%%, the newest key wins: %s, late pictures: %s", ok, how, (int)(g_scrollScale * 100 + 0.5f), newest ? "ok" : "no", late ? "ok" : "no");
-    Patched("smooth scrolling", ok == 3 && how != unchanged && newest && late);
+    LOG("smooth scroll: %d of 3 scroll routines patched, view steps %s, speed %d%%, late pictures: %s", ok, how, (int)(g_scrollScale * 100 + 0.5f), late ? "ok" : "no");
+    Patched("smooth scrolling", ok == 3 && how != unchanged && late);
 }
 
 // Palette fades. The engine changes the palette in a busy loop for 130 ms per
@@ -1130,6 +1151,7 @@ void ApplyEngine(const ExeLayout& L) {
     ApplyFtol(L);
     ApplyFrameRate(L);
     ApplySmoothScroll(L);
+    ApplyScrollKeys(L.keyScroll);
     ApplyViewRounding(L);
     ApplyScreens(L);
     ApplyMapView(L);
@@ -1210,6 +1232,7 @@ void ApplyExpandingFronts(const ExeLayout& L) {
         ApplyViewRounding(L);
         LOG("Expanding Fronts, exact camera: %s", Patched("exact camera", ExactCamera()) ? "ok" : "not recognised");
     }
+    ApplyScrollKeys(L.keyScroll);
     ApplyScreens(L);                       // EF has not touched the fades (compared in memory, EF 1.5.5)
     ApplyMapView(L);
     ApplyAutoSave(L);
