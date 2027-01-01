@@ -62,9 +62,11 @@ for name in names:
             time.sleep(.3); a = camera(); key(0x25, True); time.sleep(.6); key(0x25, False); check(name, 'an arrow key does too', camera() != a)
             time.sleep(.5); a = camera(); time.sleep(1); check(name, 'then it stands still', camera() == a)
             net = Net(s.p._handle)
+            # Half a second between presses: on X11, quick Pause presses made with SendInput get lost, and it is
+            # not known why. Those of the desktop all count, 80 ms apart. pausekey.py tests quick ones.
             for what, k in (('F3', 0x72), ('the Pause key', 0x13)):
                 for n, paused in ((1, True), (2, False)) * 2:
-                    key(k); check(name, '%s, press %d: %s' % (what, n, 'paused' if paused else 'playing'), settles(net.paused, paused, 2) == paused)
+                    key(k); check(name, '%s, press %d: %s' % (what, n, 'paused' if paused else 'playing'), settles(net.paused, paused, 2) == paused); time.sleep(.5)
             key(0x12, True); key(0x0D); key(0x12, False); time.sleep(1.5)
             r = rect(w); check(name, 'Alt+Enter: a window %s' % (r,), r != whole)
             key(0x12, True); key(0x0D); key(0x12, False)
