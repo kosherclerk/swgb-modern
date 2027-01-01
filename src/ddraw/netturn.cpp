@@ -36,6 +36,9 @@
 // is not active (+30h). Only its 50 ms timer goes on (0x428E80), with one step each time. That
 // can be too slow for a turn, and then all others wait: 420 ms per turn instead of 120,
 // measured with a game without the menu open. Here the loop goes on like that of an active game.
+// Expanding Fronts changes this loop too (0x425EA6, 0x425EC1: it never waits while a battle runs), but
+// not the question before it, so its game waits in the background as well: turns of 740 ms instead of
+// 40, and the world of all players at a third of its speed. It gets the same change.
 //   game +30h active   net +1E3Ch 5 while a game is played
 #include "netturn.h"
 #include "hook.h"
@@ -53,11 +56,13 @@ int __cdecl GoesOn(const uint8_t* game) {
     const bool on = NetLog::NetworkGame(game) && At<uint32_t>(At<const uint8_t*>(game, 0x1B4), 0x1E3C) == 5;
     if (on && !told) LOG("network game: goes on while the player is in another program");
     told = on;
-    if (on) NetLog::Watch(game, false);                            // else called with each picture, and there is none now
+    if (on) NetLog::Watch(game, false);                            // else called with each picture, and a minimized game has none
     return on;
 }
 
-void ApplyLoop(uintptr_t at) {
+} // namespace
+
+void GoOn(uintptr_t at) {
     // cmp byte [..],bl; jne peek; cmp [esi+30h],ebx; je wait; mov eax,[esi+1DCh]
     static const uint8_t code[] = {0x75, 0x4A, 0x39, 0x5E, 0x30, 0x74, 0x23, 0x8B, 0x86, 0xDC, 0x01};
     if (!PatchCheck(at + 6, code, sizeof(code))) { LOG("network games in the background: not recognised"); Patched("network games in the background", false); return; }
@@ -68,6 +73,8 @@ void ApplyLoop(uintptr_t at) {
     c.jmp(at + 0x30);                                              // jmp wait
     LOG("network games in the background: %s", Patched("network games in the background", c.From(at + 8, 5)) ? "ok" : "failed");
 }
+
+namespace {
 
 typedef int(__fastcall* CalcFn)(uint8_t* speed, void* edx, uint32_t* gran, uint32_t* buf, int send);
 typedef int(__fastcall* StepFn)(uint8_t* speed, void* edx, uint32_t turn);
@@ -340,7 +347,7 @@ void ApplyTurns(uintptr_t calc, uintptr_t end) {
 bool Short() { return g_short; }
 
 void Apply(uintptr_t loop, uintptr_t calc, uintptr_t end) {
-    ApplyLoop(loop);
+    GoOn(loop);
     ApplyTurns(calc, end);
 }
 

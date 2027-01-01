@@ -1162,7 +1162,7 @@ void ApplyEngine(const ExeLayout& L) {
     ApplySmoothScroll(L);
     ApplyViewRounding(L);
     ApplyCommon(L, false);
-    NetTurn::Apply(L.loop, L.turnCalc, L.turnEnd);      // EF has its own netturn.cpp: turns from 34 ms, and it goes on in the background
+    NetTurn::Apply(L.loop, L.turnCalc, L.turnEnd);      // EF has short turns of its own, from 34 ms
     ApplyScreenSize(L);
 }
 
@@ -1230,6 +1230,7 @@ void ApplyExpandingFronts(const ExeLayout& L) {
         LOG("Expanding Fronts, exact camera: %s", Patched("exact camera", ExactCamera()) ? "ok" : "not recognised");
     }
     ApplyCommon(L, true);
+    NetTurn::GoOn(L.loop);
     if (!own) { ApplyScreenSize(L); return; }
     Zoom::Wait();
     ApplyTooltip(L);
