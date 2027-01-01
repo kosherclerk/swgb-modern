@@ -79,6 +79,17 @@ public static class WindowTest
         return _bad;
     }
 
+    /// <summary>No text may be cut off, on one line or on several.</summary>
+    private static void FitTest(Visual of, string where)
+    {
+        foreach (var t in of.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.Bounds.Size != default && t.Text is { Length: > 3 }))   // 0x0: taken out of a list, not drawn
+        {
+            // the space at the end of a wrapped line may be outside
+            double wide = t.TextWrapping == TextWrapping.NoWrap ? t.TextLayout.WidthIncludingTrailingWhitespace : t.TextLayout.Width, high = t.TextLayout.Height;
+            if (wide > t.Bounds.Width + 1 || high > t.Bounds.Height + 1) Check($"{where}: no room for \"{t.Text}\" ({wide:0}x{high:0} in {t.Bounds.Width:0}x{t.Bounds.Height:0})", false);
+        }
+    }
+
     /// <summary>The first start takes the system's language, or English without a translation. A choice stays.</summary>
     private static void FirstLanguageTest()
     {
@@ -188,8 +199,12 @@ public static class WindowTest
                 SizeTest(vm, language);
             }
             foreach (var t in tabs.GetVisualDescendants().OfType<TextBlock>()) if (t.Text is { Length: > 3 } s) texts.Add(s);
-            foreach (var t in tabs.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.Text is { Length: > 3 } && t.TextWrapping == TextWrapping.NoWrap))
-                if (t.TextLayout.WidthIncludingTrailingWhitespace > t.Bounds.Width + 1) Check($"{language}, tab {i + 1}: no room for \"{t.Text}\"", false);
+            FitTest(tabs, $"{language}, tab {i + 1}");
+            // Linux has no Segoe UI. The launcher brings Inter, which is wider.
+            w.FontFamily = new FontFamily("fonts:Inter#Inter"); Settle();
+            FitTest(tabs, $"{language}, tab {i + 1}, Inter");
+            if (i == 5) Picture(w, $"{language} {i + 1} Inter");
+            w.ClearValue(Window.FontFamilyProperty); Settle();
             var scroll = tab.GetVisualDescendants().Concat(tabs.GetVisualDescendants()).OfType<ScrollViewer>().First();
             if (scroll.Extent.Height > scroll.Viewport.Height + 1) { scroll.ScrollToEnd(); Picture(w, $"{language} {i + 1} end"); }
         }
