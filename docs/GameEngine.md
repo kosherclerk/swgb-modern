@@ -30,6 +30,12 @@ The game's data is in the `Data` folder:
 
 Every resource in a `.drs` archive has a number. The game loads all of them through a single function that takes the type and the number. That makes it easy to replace a resource: a mod only has to change what this one function returns.
 
+### One thread
+
+The game's program does everything on one thread. It never creates another one itself and has no locks (neither function is among its imports). Its functions for files and memory, such as `0x6330B1` (opens a file) and `0x6340C7` (reads from it), are only safe on this thread.
+
+So never call the engine from another thread. One of our tests did, and made Expanding Fronts read a text file while the game opened a speech. In 1 of about 12 runs, the game crashed at `0x547003` with a division by zero. That is the place where the MP3 player (`0x546E40`) divides by a number from the file's header. That the two files got mixed up is our conclusion from the code. We didn't watch it happen.
+
 ### What the game leaves open
 
 We played the same campaign mission six times in one session and counted what was still open in the main menu. The number of windows and drawing objects stayed the same. Memory grew by about 1 MB per battle. The number of open handles grew by 12 to 16 per battle. None of those we could trace come from the mod:
