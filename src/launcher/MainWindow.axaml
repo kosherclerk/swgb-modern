@@ -36,7 +36,11 @@
             <Grid Margin="0,0,0,6">
               <Grid.ColumnDefinitions><ColumnDefinition Width="160"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
               <TextBlock Classes="label" Text="Game folder"/>
-              <ComboBox Grid.Column="1" ItemsSource="{Binding Installs}" SelectedItem="{Binding SelectedInstall}" ToolTip.Tip="{Binding SelectedInstall}" AutomationProperties.Name="Game folder" AutomationProperties.HelpText="{Binding SelectedInstall}" IsEnabled="{Binding ModIdle}"/>
+              <ComboBox Grid.Column="1" ItemsSource="{Binding Installs}" SelectedItem="{Binding SelectedInstall}" ToolTip.Tip="{Binding SelectedInstall}" AutomationProperties.Name="Game folder" AutomationProperties.HelpText="{Binding SelectedInstall}" IsEnabled="{Binding ModIdle}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="core:GameInstall"><TextBlock Text="{Binding}" TextTrimming="PathSegmentEllipsis"/></DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
               <Button Grid.Column="2" Content="Browse..." Margin="8,0,0,0" Click="Browse_Click" IsEnabled="{Binding ModIdle}"/>
             </Grid>
             <Grid>

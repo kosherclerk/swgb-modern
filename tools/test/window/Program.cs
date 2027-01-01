@@ -54,7 +54,7 @@ public static class WindowTest
         if (args[0] == "distro") return DistroTest.Run(args[1..]);
         _to = Path.GetFullPath(args[0]); Directory.CreateDirectory(_to);
         var root = Path.Combine(Path.GetTempPath(), "swgbm-window-" + Guid.NewGuid().ToString("N")[..8]);
-        var game = args.Length > 1 && args[1] != "-" ? Path.GetFullPath(args[1]) : Path.Combine(root, "Game");
+        var game = args.Length > 1 && args[1] != "-" ? Path.GetFullPath(args[1]) : Path.Combine(root, "a folder with a name too long for the list", "Star Wars - Galactic Battlegrounds Saga", "Game");
         try
         {
             if (!Directory.Exists(game))
@@ -79,7 +79,7 @@ public static class WindowTest
         return _bad;
     }
 
-    /// <summary>No text may be cut off, on one line or on several.</summary>
+    /// <summary>No text may be cut off, on one line or on several. Ending in "..." is fine for a path.</summary>
     private static void FitTest(Visual of, string where)
     {
         foreach (var t in of.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.Bounds.Size != default && t.Text is { Length: > 3 }))   // 0x0: taken out of a list, not drawn
