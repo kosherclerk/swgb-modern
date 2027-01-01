@@ -34,7 +34,21 @@ struct ChangedRows {
 };
 
 struct Frame : ChangedRows {
-    int width = 0, height = 0;          // game resolution
+    int width = 0, height = 0;          // game resolution, and `extra` rows
+    // A window over the zoomed battlefield (dialoglayer.h) is shown at a scale of its own. Its
+    // picture is in the last `extra` rows, from the left, with kPad more pixels of its edge on each
+    // side for the filters. dialog: where it is in the game's picture; empty: there is none.
+    // dialogPart: without the empty margin, from the corner of `dialog`.
+    static constexpr int kPad = 4;
+    int extra = 0;
+    RECT dialog = {}, dialogPart = {};
+    bool dialogMoved = false;           // opened, closed or moved since the last frame
+    int Rows() const { return height - extra; }        // of the game's picture
+    // A row of the game's picture with the window in it again, as the game has drawn it
+    void DialogRow(int y, uint8_t* row) const {
+        if (y < dialog.top || y >= dialog.bottom) return;
+        memcpy(row + dialog.left, pixels.data() + (size_t)(Rows() + kPad + y - dialog.top) * width + kPad, dialog.right - dialog.left);
+    }
     std::vector<uint8_t> pixels;        // width*height indices, tightly packed
     uint32_t palette[256];              // 0x00RRGGBB entries
     // Backends upload only the changed rows (none = indices unchanged).
@@ -51,7 +65,7 @@ struct Frame : ChangedRows {
             if (y1 > m) upload(0, m, width, y1);
         });
     }
-    bool Dirty() const { return dirtyY1 > dirtyY0 || paletteChanged; }
+    bool Dirty() const { return dirtyY1 > dirtyY0 || paletteChanged || dialogMoved; }
     void MarkAll() { dirtyY0 = 0; dirtyY1 = height; spans.clear(); paletteChanged = true; partY = 0; }
 };
 

@@ -74,7 +74,7 @@ Want to keep the game or Expanding Fronts exactly as it is, but with a better pi
 
 ### Sound and quality of life
 - New audio engine with better sound quality. It follows your default Windows audio device.
-- The mouse stays inside the game while you play, but not in menus or when the game is paused.
+- The mouse stays inside the game, in battles and in menus. Alt+Tab or the Windows key frees it.
 - Intro videos work again. If Windows lacks the old codec, the launcher can convert them for you.
 - Autosave for single-player games, and backups when you save over an existing game.
 - Launcher in English, French, German, Polish, Portuguese, Spanish and Ukrainian.

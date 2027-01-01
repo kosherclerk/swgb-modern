@@ -1,6 +1,7 @@
 // Software emulation of the DirectDraw 1 subset used by the Genie engine.
 #include "ddraw_impl.h"
 #include "capture.h"
+#include "dialoglayer.h"
 #include "zoom.h"
 #include "patches.h"
 #include "textoverlay.h"
@@ -373,11 +374,11 @@ bool DDSurface::JoinShift(const RECT& d, const RECT& s) {
 // the changed rows (see CopyRowIfChanged).
 // With the text layer, rows holding visible texts are copied with the texts
 // replaced by their background (TextOverlay::Patch).
-static void CopyToScreen(std::vector<int>& rows, uint8_t* db, int dp, const RECT& d, const uint8_t* sb, int sp, const RECT& s, bool patched) {
+static void CopyToScreen(std::vector<int>& rows, uint8_t* db, int dp, const RECT& d, const uint8_t* sb, int sp, const RECT& s, bool patched, bool noWindow) {
     const int dw = d.right - d.left, dh = d.bottom - d.top;
     for (int y = 0; y < dh; y++) {
         const uint8_t* sr = sb + (size_t)(s.top + y) * sp + s.left;
-        if (patched) sr = TextOverlay::Patch(d.top + y, sr, d.left, dw);
+        if (patched) sr = TextOverlay::Patch(d.top + y, sr, d.left, dw, noWindow);
         if (CopyRowIfChanged(db + (size_t)(d.top + y) * dp + d.left, sr, dw)) rows.push_back(d.top + y);
     }
 }
@@ -458,17 +459,20 @@ HRESULT DDSurface::Blt(LPRECT dstRect, LPDIRECTDRAWSURFACE srcI, LPRECT srcRect,
             }
             if (plain && IsPrimary() && src != this) {
                 // texts go to the text layer instead (HD text, zoom)
+                const bool window = frame && DialogLayer::Ready(src);      // before Prepare: it tells the text layer
                 bool patched = TextOverlay::Prepare(src, d, s, w_, h_);
+                if (window) DialogLayer::Take(src, patched);
                 static std::vector<int> rows;      // that changed
                 rows.clear();
                 RECT part = {};                    // above part.bottom only its columns
                 // Zoom: around the part that is shown, the game draws nothing. The first
                 // whole copy after that finds what is different there.
                 if (frame && EqualRect(&d, &s) && !d.left && !d.top && Patches::ShownPart(part) && d.right >= part.right && d.bottom >= part.bottom) {
-                    CopyToScreen(rows, bits_, pitch_, part, src->bits_, src->pitch_, part, patched);
+                    CopyToScreen(rows, bits_, pitch_, part, src->bits_, src->pitch_, part, patched, window);
                     d.top = s.top = part.bottom = Zoom::InternalH() - Zoom::PanelH();
                 } else part = {};
-                CopyToScreen(rows, bits_, pitch_, d, src->bits_, src->pitch_, s, patched);
+                CopyToScreen(rows, bits_, pitch_, d, src->bits_, src->pitch_, s, patched, window);
+                if (window) DialogLayer::PutBack(src);
                 // Still under the lock: SnapshotPrimary takes the rows, their texts and how
                 // far the zoom may go together.
                 if (frame) Patches::PictureCopied();
@@ -694,11 +698,17 @@ bool SnapshotPrimary(Frame& out) {
     Patches::TraceShown();
     TextOverlay::Latch();   // the texts of exactly this picture
     Zoom::Latch();
-    bool resized = out.width != p->w_ || out.height != p->h_;
+    // The rows for a window over the battlefield stay until the picture gets another size: a new
+    // size costs the renderers more than a few rows that are not shown.
+    const auto& window = st.dialog;
+    int extra = out.width == p->w_ && out.Rows() == p->h_ ? out.extra : 0;
+    if (window.shown) extra = std::max(extra, (int)(window.at.bottom - window.at.top + 2 * Frame::kPad + 63) & ~63);
+    bool resized = out.width != p->w_ || out.height != p->h_ + extra || out.extra != extra;
     out.width = p->w_;
-    out.height = p->h_;
+    out.height = p->h_ + extra;
+    out.extra = extra;
     int y0 = std::max(0, st.dirtyY0), y1 = std::min(p->h_, st.dirtyY1);
-    if (resized) { out.pixels.assign((size_t)p->w_ * p->h_, 0); y0 = 0; y1 = p->h_; }
+    if (resized) { out.pixels.assign((size_t)p->w_ * out.height, 0); y0 = 0; y1 = p->h_; }
     // The engine re-blits the whole back buffer even when nothing moved, so
     // compare with the previous snapshot and keep only rows that really changed.
     // Rows a screen blit reported as changed are copied directly.
@@ -722,6 +732,35 @@ bool SnapshotPrimary(Frame& out) {
     st.changedY0 = 1 << 30; st.changedY1 = 0;
     out.partY = resized ? 0 : st.partY; out.partX0 = st.partX0; out.partX1 = st.partX1;
     st.partY = 0;
+    const RECT at = window.shown ? window.at : RECT{};
+    out.dialogMoved = !EqualRect(&at, &out.dialog) || !EqualRect(&window.part, &out.dialogPart);
+    out.dialog = at; out.dialogPart = window.part;
+    if (window.shown) {
+        const int w = at.right - at.left, h = at.bottom - at.top, pad = Frame::kPad;
+        const RECT place = Zoom::WindowPlace(at);
+        const int width = p->w_;
+        static std::vector<uint8_t> line;
+        line.resize(w + 2 * pad);
+        int from = 1 << 30, to = 0;
+        for (int y = 0; y < h + 2 * pad; y++) {
+            const uint8_t* row = window.px.data() + (size_t)std::clamp(y - pad, 0, h - 1) * w;
+            memcpy(line.data() + pad, row, w);
+            // where the window draws nothing, the zoomed battlefield is seen
+            const uint8_t* hole = window.hole.data() + (row - window.px.data());
+            for (int x = 0; x < w; x++)
+                if (hole[x]) {
+                    const POINT p = Zoom::Behind(place.left + x, place.top + std::clamp(y - pad, 0, h - 1));
+                    line[pad + x] = out.pixels[(size_t)p.y * width + p.x];
+                }
+            memset(line.data(), line[pad], pad);
+            memset(line.data() + pad + w, line[pad + w - 1], pad);
+            uint8_t* dst = out.pixels.data() + (size_t)(p->h_ + y) * p->w_;
+            if (!memcmp(dst, line.data(), line.size())) continue;
+            memcpy(dst, line.data(), line.size());
+            from = std::min(from, p->h_ + y); to = p->h_ + y + 1;
+        }
+        if (to) spans.push_back({from, to});
+    }
     out.dirtyY0 = spans.empty() ? 0 : spans.front().first;
     out.dirtyY1 = spans.empty() ? 0 : spans.back().second;
     out.paletteChanged = st.paletteDirty || resized;

@@ -46,6 +46,7 @@ struct Item {
     bool moved = false;                    // carried along when the picture under it was scrolled
     // result of the last screen copy
     bool shown = false;
+    bool dialog = false;                   // it is in the window over the battlefield (SetDialog)
     int offX = 0, offY = 0;                // surface -> frame
     std::shared_ptr<std::vector<uint8_t>> gone;   // w*h, 1 = no longer the text's (null: all intact)
     uint64_t goneHash = 0;
@@ -57,6 +58,7 @@ struct Visible {                           // published with the frame
     std::shared_ptr<std::vector<uint8_t>> gone, letter;   // letter: only without HD text
     int fx, fy;                            // frame position of the box
     uint64_t sig, goneHash;                // as in Item
+    bool dialog;
 };
 
 bool g_hd = false;
@@ -65,6 +67,8 @@ std::vector<Item> g_items;                 // in drawing order (all under State(
 std::vector<Visible> g_visible;            // texts of the current screen picture
 unsigned g_serial = 1;                     // changes with g_visible
 uint64_t g_visibleHash = 0;
+RECT g_dialog = {}, g_latchedDialog = {};  // see SetDialog
+TextOverlay::Pointer g_pointer, g_latchedPointer;
 // presenter's copy, taken together with the frame (Latch)
 std::vector<Visible> g_latched;
 unsigned g_latchedSerial = 0, g_builtSerial = 0;
@@ -828,8 +832,10 @@ bool TextOverlay::Prepare(const DDSurface* src, RECT& d, RECT& s, int pw, int ph
     bool any = false, changedOutside = false;
     for (Item& it : g_items) {
         if (it.surf != src) { if (full) it.shown = false; continue; }
+        const POINT mid = {it.x + offX + it.w / 2, it.y + offY + it.h / 2};
+        it.dialog = PtInRect(&g_dialog, mid);
         // zoom without HD text: only the texts at the battlefield's edges
-        if (!g_hd && (!IsZoomScreen(src) || it.y + offY >= Zoom::InternalH() - Zoom::PanelH() || (IsRectEmpty(&it.look->d.box) && Centred(it.x + offX, it.y + offY, it.w, it.h)))) { it.shown = false; it.seen = now; continue; }
+        if (!g_hd && (it.dialog || !IsZoomScreen(src) || it.y + offY >= Zoom::InternalH() - Zoom::PanelH() || (IsRectEmpty(&it.look->d.box) && Centred(it.x + offX, it.y + offY, it.w, it.h)))) { it.shown = false; it.seen = now; continue; }
         any = true;
         const uint8_t* cur = src->bits_ + (size_t)it.y * src->pitch_ + it.x;
         const bool was = it.shown;
@@ -852,14 +858,14 @@ bool TextOverlay::Prepare(const DDSurface* src, RECT& d, RECT& s, int pw, int ph
     g_items.erase(std::remove_if(g_items.begin(), g_items.end(), [&](const Item& it) { return it.surf == src && !it.shown && now - it.seen > 1500; }), g_items.end());
     if (changedOutside && src->w_ == pw && src->h_ == ph && offX == 0 && offY == 0) s = d = {0, 0, pw, ph};
     // publish
-    uint64_t h = 7;
+    uint64_t h = Mix(Mix(7, (uint64_t)(uint32_t)g_dialog.left << 32 | (uint32_t)g_dialog.top), (uint64_t)(uint32_t)g_dialog.right << 32 | (uint32_t)g_dialog.bottom);
     for (const Item& it : g_items) if (it.shown) h = Mix(Mix(Mix(h, it.sig), it.goneHash), (uint64_t)(uint32_t)it.offX << 32 | (uint32_t)it.offY);
     if (h != g_visibleHash) {
         g_visibleHash = h; g_serial++;
         g_visible.clear();
         for (const Item& it : g_items) {
             if (!it.shown) continue;
-            Visible v = {it.look, it.gone, nullptr, it.x + it.offX, it.y + it.offY, it.sig, it.goneHash};
+            Visible v = {it.look, it.gone, nullptr, it.x + it.offX, it.y + it.offY, it.sig, it.goneHash, it.dialog};
             if (!g_hd) v.letter = std::make_shared<std::vector<uint8_t>>(it.letter);
             g_visible.push_back(std::move(v));
         }
@@ -874,12 +880,21 @@ bool TextOverlay::Prepare(const DDSurface* src, RECT& d, RECT& s, int pw, int ph
     return !g_rowRefs.empty();
 }
 
-const uint8_t* TextOverlay::Patch(int dy, const uint8_t* row, int dx0, int w) {
+void TextOverlay::SetDialog(const RECT& r) { g_dialog = r; }
+
+void TextOverlay::SetPointer(Pointer&& p) {
+    if (p.w == g_pointer.w && p.h == g_pointer.h && p.x == g_pointer.x && p.y == g_pointer.y && p.px == g_pointer.px && p.on == g_pointer.on) return;
+    g_pointer = std::move(p);
+    g_serial++;
+}
+
+const uint8_t* TextOverlay::Patch(int dy, const uint8_t* row, int dx0, int w, bool noDialog) {
     if (dy < 0 || dy >= (int)g_rowHead.size() || g_rowHead[dy] < 0) return row;
     if ((int)g_rowBuf.size() < w) g_rowBuf.resize(w);
     memcpy(g_rowBuf.data(), row, w);
     for (int r = g_rowHead[dy]; r >= 0; r = g_rowRefs[r].next) {
         const Item& it = g_items[g_rowRefs[r].item];
+        if (noDialog && it.dialog) continue;
         const size_t base = (size_t)(dy - it.offY - it.y) * it.w;
         const int left = it.x + it.offX - dx0;
         const uint8_t* gone = it.gone ? it.gone->data() + base : nullptr;
@@ -905,6 +920,8 @@ void TextOverlay::Latch() {
     if (g_latchedSerial == g_serial) return;
     g_latchedSerial = g_serial;
     g_latched = g_visible;
+    g_latchedPointer = g_pointer;
+    g_latchedDialog = g_dialog;
 }
 
 bool TextOverlay::Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, int frameH, const uint32_t* palette, int& y0, int& y1, std::vector<std::pair<int, int>>& spans, bool& any) {
@@ -986,7 +1003,10 @@ bool TextOverlay::Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, i
         float z = 1;
         Spot p;
         p.v = &v;
-        if (zoomed && !boxed && Centred(fx, fy, it.w, it.h)) {
+        if (zoomed && v.dialog) {                  // at the window's place, not zoomed
+            const RECT to = Zoom::WindowPlace(g_latchedDialog);
+            p.ox = (to.left + fx - g_latchedDialog.left) * kx; p.oy = (to.top + fy - g_latchedDialog.top) * ky;
+        } else if (zoomed && !boxed && Centred(fx, fy, it.w, it.h)) {
             float gx, gy;
             Zoom::GameToDisplay((float)fx, (float)fy, gx, gy);
             z = zoomNow;
@@ -1002,7 +1022,7 @@ bool TextOverlay::Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, i
         }
         const float tkx = p.tkx = kx * z, tky = p.tky = ky * z;
         const bool inPanel = zoomed && fy >= Zoom::InternalH() - Zoom::PanelH();
-        p.yLo = inPanel ? panelTop : 0; p.yHi = inPanel ? ch : panelTop;
+        p.yLo = inPanel && !v.dialog ? panelTop : 0; p.yHi = inPanel || v.dialog ? ch : panelTop;
         any = true;
         const uint32_t ink = g_hd && it.d.blend ? it.d.blend & 0xFFFFFF : palette[it.d.ink & 255] & 0xFFFFFF;
         p.number = Mix(Mix(Mix(Mix(Mix(Mix(3, v.sig), v.goneHash), bits(p.ox, p.oy)), bits(tkx, tky)), ink), pair(p.yLo, p.yHi));
@@ -1036,6 +1056,14 @@ bool TextOverlay::Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, i
         for (const Spot& o : spots) if (IntersectRect(&both, &o.area, &p.area)) p.number = Mix(p.number, o.number);
         rows(p.area.top, p.area.bottom, p.number);
         spots.push_back(p);
+    }
+    const Pointer& ptr = g_latchedPointer;
+    const bool pointer = zoomed && ptr.w > 0;
+    if (pointer) {
+        uint64_t n = Mix(Mix(5, bits(ptr.x, ptr.y)), bits(kx, ky));
+        for (size_t i = 0; i < ptr.px.size(); i++) n = Mix(n, ptr.on[i] ? palette[ptr.px[i]] & 0xFFFFFF : ~0u);
+        rows((int)floorf(ptr.y * ky), (int)ceilf((ptr.y + ptr.h) * ky) + 1, n);
+        any = true;
     }
     const int edge = std::max(1, (int)lroundf(ky));
     int lx = 0, ly = 0;
@@ -1112,6 +1140,15 @@ bool TextOverlay::Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, i
             }
         }
     }
+    if (pointer)                                   // over the texts
+        for (int y = 0; y < ptr.h; y++)
+            for (int x = 0; x < ptr.w; x++) {
+                const size_t i = (size_t)y * ptr.w + x;
+                if (!ptr.on[i]) continue;
+                const int tx0 = std::max((int)lroundf((ptr.x + x) * kx), 0), tx1 = std::min((int)lroundf((ptr.x + x + 1) * kx), cw);
+                const int ty0 = std::max((int)lroundf((ptr.y + y) * ky), 0), ty1 = std::min((int)lroundf((ptr.y + y + 1) * ky), ch);
+                for (int ty = ty0; ty < ty1; ty++) if (wanted(ty)) for (int tx = tx0; tx < tx1; tx++) px[(size_t)ty * cw + tx] = 0xFF000000u | (palette[ptr.px[i]] & 0xFFFFFF);
+            }
     if (labelA > 0) {
         for (int pass = 0; pass < 2; pass++)   // dark outline, then white text
             for (int y = 0; y < g_label.h; y++)

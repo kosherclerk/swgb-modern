@@ -1,6 +1,6 @@
 """Zoom in Expanding Fronts while its own resolution patch is on: the wheel zooms
-in, the panel stays as it is, a click hits what is under the cursor, a menu shows
-100%, and it never zooms out further than EF draws.
+in, the panel stays as it is, a click hits what is under the cursor, a menu leaves
+the view as it is, and it never zooms out further than EF draws.
 usage: efzoom.py battlegrounds_x2.exe [HD text 0|1] [folder with another build's DLLs]"""
 import sys
 import time
@@ -55,8 +55,8 @@ with Session(exe=exe, dlls=sys.argv[2] if len(sys.argv) > 2 else None, ef={'Reso
     check(same(buttons(), panel) > .99, 'the panel stays as it is')
     choose(.62, .36)
     check(same(choose(*zoomed(*near, 1.5)), building) > .99, 'zoomed in: a click selects what is under the cursor')
-    key(0x79); time.sleep(1); side = part(.1, .05, .3, .7); check(same(side, full.crop(0, 0, side.w, side.h)) > .7, 'game menu: 100%')
-    key(0x1B); time.sleep(1); check(same(field(), close) > .6, '... closed: zoomed in again')
+    key(0x79); time.sleep(1); side = part(.1, .05, .3, .7); check(same(side, close.crop(0, 0, side.w, side.h)) > .6, 'game menu: still zoomed in'); grab().save('efzoom_menu.png')
+    key(0x1B); time.sleep(1); check(same(field(), close) > .6, '... closed: zoomed in as before')
     turn(-8); check(same(field(), full) > .7, 'back at 100%')
     check(s.alive(), 'no crash')
 sys.exit(1 if failed else 0)

@@ -74,7 +74,7 @@ Chcesz zostawić grę lub Expanding Fronts dokładnie takie, jakie są, ale z le
 
 ### Dźwięk i wygoda
 - Nowy silnik dźwięku o lepszej jakości. Zawsze używa domyślnego urządzenia audio Windowsa.
-- Podczas gry mysz nie wychodzi poza grę, ale w menu i w czasie pauzy porusza się swobodnie.
+- Mysz pozostaje w grze, podczas bitew i w menu. Alt+Tab lub klawisz Windows ją uwalnia.
 - Filmy wprowadzające znowu działają. Jeśli w Windowsie brakuje starego kodeka, launcher może je przekonwertować.
 - Automatyczny zapis w grze jednoosobowej i kopie, gdy nadpisujesz istniejący zapis.
 - Launcher po polsku, angielsku, francusku, hiszpańsku, niemiecku, portugalsku i ukraińsku.

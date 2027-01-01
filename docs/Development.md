@@ -95,6 +95,7 @@ Two to eight hidden copies of the game play against each other on one PC. They r
 | `scroll`, `scroll_ef` | The map must move by the same distance in every picture that reaches the screen. Also in Expanding Fronts. |
 | `lost` | A message gets lost. The game must not stop for long. |
 | `away` | A player switches to another program for a while. The others must not have to wait. |
+| `menu`, `menu_base`, `menu_ef` | A player opens the game menu and the chat window, and then switches to another program. The battlefield must keep moving, the other player must not have to wait, and both worlds must stay the same. |
 | `saved` | Saving a network game, leaving, loading it and playing on |
 | `line` | A slow connection that loses packets |
 | `fast`, `fastall`, `fastline` | `FastTurns` against a player without the mod, with the mod on both sides, and on a slow connection. The turns must be short and the game must not run faster than the original. |

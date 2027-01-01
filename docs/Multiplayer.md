@@ -4,7 +4,7 @@ The original multiplayer code has two weak points: orders are slow even on a per
 
 [How the original game works](GameEngine.md#multiplayer) explains turns, messages and checksums. This page builds on that.
 
-**On this page:** [In short](#in-short) · [Shorter turns](#shorter-turns) · [Lost messages](#lost-messages) · [Less traffic](#less-traffic) · [The same camera for all](#the-same-camera-for-all) · [Switching to another program](#switching-to-another-program) · [Out-of-sync games](#out-of-sync-games) · [Rules for changes](#rules-for-changes)
+**On this page:** [In short](#in-short) · [Shorter turns](#shorter-turns) · [Lost messages](#lost-messages) · [Less traffic](#less-traffic) · [The same camera for all](#the-same-camera-for-all) · [Menus and other programs](#menus-and-other-programs) · [Out-of-sync games](#out-of-sync-games) · [Rules for changes](#rules-for-changes)
 
 ## In short
 
@@ -14,6 +14,7 @@ The original multiplayer code has two weak points: orders are slow even on a per
 | Start of a match | Everything jerks for about 16 seconds | Smooth after 3–5 seconds, sometimes about 10 on a very bad connection |
 | A message gets lost | Everyone waits for more than half a second | The message is sent again right away |
 | Someone switches to another program | The others may have to wait | The match continues normally |
+| Someone opens a menu | That player sees a still picture, but the match continues | The battlefield keeps moving behind the menu |
 | Players with larger screens | See more of the map | Can be limited to the same view |
 
 **Who needs the mod?**
@@ -22,7 +23,7 @@ The original multiplayer code has two weak points: orders are slow even on a per
 - It works best if everyone has it.
 - The limit for the view only applies to players who have the mod.
 
-In Expanding Fronts, the mod doesn't change turns or messages, because Expanding Fronts has its own solution for both.
+In Expanding Fronts, the mod doesn't change turns or messages, because Expanding Fronts has its own solution for both. It only keeps the match running [while a player is in another program](#menus-and-other-programs).
 
 ## Joining a game
 
@@ -97,9 +98,21 @@ Chat is a good way to do this. It works in every version of the game, it isn't p
 
 Each mod then calculates its own zoom. Screens have different shapes, so everyone gets the same **number of map pixels**, not the same rectangle. For example, with a limit of 1366×768, a player at 2560×1440 plays at a zoom of about 207%, if the interface isn't enlarged.
 
-## Switching to another program
+## Menus and other programs
 
-In the original, a player's game slows down to one step every 50 ms when they switch to another program. That can be too slow, and then everyone waits. The mod keeps multiplayer games running at full speed in the background (`0x425E93`).
+**Menus.** A multiplayer game never stops for a menu. The original only stops *drawing* the battlefield on the PC of the player who opened it. The units still move, and everything is in its new place when the menu closes. The other players notice nothing, and the match stays in sync. The mod [keeps drawing](HowItWorks.md#menus-over-the-battlefield), so you can watch the battle behind the menu.
+
+**Another program.** In the original, a player's game slows down to about 16 steps per second when they switch to another program. Each turn needs at least one step, so short turns get much longer, and everyone waits. The match stays in sync, but it is slow for all players. The mod keeps multiplayer games running at full speed in the background (`0x425E93`) and also keeps drawing them.
+
+Up to version 2.1.6.1, the mod didn't do this in Expanding Fronts. We measured matches between two players on one PC while the second player did something else. The table shows how many seconds passed in the game for each real second, at the speed "Fast":
+
+| Player 2 | Clone Campaigns with the mod | Expanding Fronts, mod 2.1.6.1 | Expanding Fronts, mod now |
+|---|---|---|---|
+| is playing | 2.22 | 1.83 | 1.84 |
+| has the game menu open | 2.22 | 1.83 | 1.84 |
+| is in another program | 2.22 | **0.57** | 1.84 |
+
+In Expanding Fronts, one turn took about 800 ms instead of 40 in the slow case. The checksums of both worlds were equal in all of these matches.
 
 ## Out-of-sync games
 

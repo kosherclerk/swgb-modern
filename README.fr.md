@@ -74,7 +74,7 @@ Vous voulez garder le jeu ou Expanding Fronts exactement tel quel, mais avec une
 
 ### Son et confort
 - Nouveau moteur audio avec un meilleur son. Il suit le périphérique audio par défaut de Windows.
-- La souris reste dans le jeu pendant que vous jouez, mais pas dans les menus ni en pause.
+- La souris reste dans le jeu, pendant les batailles et dans les menus. Alt+Tab ou la touche Windows la libère.
 - Les vidéos d'introduction fonctionnent de nouveau. Si l'ancien codec manque dans Windows, le lanceur peut les convertir pour vous.
 - Sauvegarde automatique des parties en solo, et copies quand vous sauvegardez par-dessus une partie existante.
 - Lanceur en français, allemand, anglais, espagnol, polonais, portugais et ukrainien.

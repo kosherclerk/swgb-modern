@@ -44,6 +44,16 @@ struct Draw {                 // one TextOut / DrawText call
 };
 
 void Configure(bool hd);
+// A window over the zoomed battlefield, which is shown at its normal size (dialoglayer.h): where
+// it is in the game's picture, before Prepare. Its texts go with it.
+void SetDialog(const RECT& r);
+// With such a window, the pointer is drawn here, because it can be over both.
+struct Pointer {
+    int w = 0, h = 0;
+    std::vector<uint8_t> px, on;     // palette numbers, and 1 where it is
+    float x = 0, y = 0;              // on the display
+};
+void SetPointer(Pointer&& p);
 bool Wanted(const DDSurface* s);   // record text drawn into this surface?
 // text drawn into surface s; before/after = the box's pixels around the call,
 // mask = 1 for its letters
@@ -68,7 +78,7 @@ void Shift(const DDSurface* s, const RECT& d, int dx, int dy);
 // replaced by their background), or the row itself. The rectangles may be
 // enlarged to the whole screen when texts outside them changed.
 bool Prepare(const DDSurface* src, RECT& d, RECT& s, int primaryW, int primaryH);
-const uint8_t* Patch(int dy, const uint8_t* row, int dx0, int w);
+const uint8_t* Patch(int dy, const uint8_t* row, int dx0, int w, bool noDialog = false);   // noDialog: leaves the window's texts out
 // presenter, with the frame snapshot (same lock): the texts of that frame
 void Latch();
 // presenter: (re)draw the overlay (cw x ch, premultiplied BGRA) covering the

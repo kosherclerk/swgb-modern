@@ -9,6 +9,7 @@
 #include "presenter.h"
 #include "hook.h"
 #include "capture.h"
+#include "dialoglayer.h"
 #include "zoom.h"
 #include "patches.h"
 #include <windowsx.h>
@@ -141,10 +142,10 @@ RECT ViewportScreenRect() {
     return {p.x, p.y, p.x + v.w, p.y + v.h};
 }
 
-// Mouse lock ([Display] LockCursor): the pointer stays on the picture while a
-// battle is played, so it stops at the edge that scrolls the map instead of
-// moving to the next monitor. Free in the menus, with a dialog open, while the
-// game is paused and in other programs. Checked at every event that can change
+// Mouse lock ([Display] LockCursor): the pointer stays on the picture, in a battle
+// as well as in all menus and windows, so it stops at the edge that scrolls the map
+// instead of moving to the next monitor. Only another program in front (Alt+Tab, the
+// Windows key) lets it go. Checked at every event that can change
 // it and ten times a second: Windows drops the lock on its own (focus changes,
 // security prompts, display changes) and says nothing. By a window timer: a
 // paused game sleeps until a message comes.
@@ -156,7 +157,7 @@ RECT g_lockRect = {};
 
 void ApplyCursorClip() {
     if (!g_hwnd) return;
-    const bool want = g_lockCursor && g_active && !g_sizing && GetForegroundWindow() == g_hwnd && Patches::Playing();
+    const bool want = g_lockCursor && g_active && !g_sizing && GetForegroundWindow() == g_hwnd;
     RECT now = {}, r = want ? ViewportScreenRect() : RECT{};
     GetClipCursor(&now);
     if (want && r.right > r.left && r.bottom > r.top) {
@@ -386,6 +387,8 @@ void NoticeSwitch() {
 }
 
 // --------------------------------------------------------------- hooks
+struct { int gx, gy; float dx, dy; } g_pointer = {};      // see Window::PointerAt
+float g_lastX = 0, g_lastY = 0;                           // ClientToGame: on the display
 BOOL WINAPI H_GetCursorPos(LPPOINT p) {
     if (!pGetCursorPos(p)) return FALSE;
     if (g_hwnd) {
@@ -395,9 +398,10 @@ BOOL WINAPI H_GetCursorPos(LPPOINT p) {
         const bool outside = !PtInRect(&client, *p);
         int x = p->x, y = p->y;
         Window::ClientToGame(x, y);
-        if (outside && g_lockCursor && !g_locked) {
-            // the pointer was let go and left the window: not on the edge, a
-            // paused map would scroll away
+        g_pointer = {x, y, g_lastX, g_lastY};
+        if (!g_active || (outside && g_lockCursor && !g_locked)) {
+            // the player is in another program, or the pointer was let go and left the
+            // window: not on the edge, the map would scroll away
             x = std::max(8, std::min(g_gw - 9, x));
             y = std::max(8, std::min(g_gh - 9, y));
         }
@@ -409,6 +413,11 @@ BOOL WINAPI H_SetCursorPos(int x, int y) {
     if (g_hwnd) {
         Window::GameToClient(x, y);
         POINT p = {x, y};
+        // When a screen opens, the engine puts the pointer in the middle of its picture. With
+        // zoom that is larger than the scenario editor's page, and the middle can lie outside of
+        // it: the mouse lock would hold the pointer at the edge there, and the map would scroll.
+        RECT client = {};
+        if (pGetClientRect(g_hwnd, &client) && !PtInRect(&client, p)) p = {client.right / 2, client.bottom / 2};
         pClientToScreen(g_hwnd, &p);
         x = p.x; y = p.y;
     }
@@ -578,7 +587,7 @@ LRESULT CALLBACK SubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     // F10 is the one we send ourselves (WM_ACTIVATEAPP)
     if (g_imeProc && (msg == WM_INPUTLANGCHANGEREQUEST || (g_away && (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && wp != VK_F10))) WaylandSwitch(false);
     if (msg == WM_TIMER && wp == kFocusTimer) { TakeFocus(); return 0; }
-    if (msg == WM_TIMER && wp == kLockTimer) { Patches::WatchJoin(g_hwnd); KeepMonitorSize(); NoticeSwitch(); ApplyCursorClip(); Window::PlaceLines(); if (Zoom::AfterMenu()) Presenter::Get().FrameReady(false); return 0; }
+    if (msg == WM_TIMER && wp == kLockTimer) { Patches::WatchJoin(g_hwnd); KeepMonitorSize(); NoticeSwitch(); ApplyCursorClip(); Window::PlaceLines(); return 0; }
     if (msg == WM_TIMER && wp == kLineTimer) { Window::PlaceLines(); return 0; }
     if (msg == WM_APP + 0x5157) { // settings changed on disk
         g_windowed = CfgWord("Display", "Mode", {"borderless", "windowed"}) == "windowed";
@@ -745,6 +754,7 @@ bool Window::IsActive() { return g_active; }
 // texts: it is a window of its own, and can't move in the same picture as the rest. So
 // it is hidden on the way, for about 0.3 seconds, and shown in its place at the end.
 void Window::PlaceLines() {
+    DialogLayer::Look();
     const bool moving = Zoomed() && Zoom::Animating();
     if (!moving) KillTimer(g_hwnd, kLineTimer);
     for (Line& l : g_lines) {
@@ -775,6 +785,8 @@ void Window::ClientToGame(int& x, int& y) {
         float dx = (float)(x - v.x) * Zoom::DisplayW() / v.w, dy = (float)(y - v.y) * Zoom::DisplayH() / v.h;
         dx = std::max(0.0f, std::min((float)Zoom::DisplayW() - 1, dx));
         dy = std::max(0.0f, std::min((float)Zoom::DisplayH() - 1, dy));
+        g_lastX = dx; g_lastY = dy;
+        if (GetCurrentThreadId() == GetWindowThreadProcessId(g_hwnd, nullptr)) DialogLayer::Look();
         Zoom::DisplayToGame(dx, dy, x, y);
         return;
     }
@@ -797,6 +809,8 @@ void Window::GameToClient(int& x, int& y) {
     x = v.x + (int)(((int64_t)x * v.w + v.w / 2) / g_gw);
     y = v.y + (int)(((int64_t)y * v.h + v.h / 2) / g_gh);
 }
+
+void Window::PointerAt(int& gx, int& gy, float& dx, float& dy) { gx = g_pointer.gx; gy = g_pointer.gy; dx = g_pointer.dx; dy = g_pointer.dy; }
 
 void Window::NotifyFlip() { InterlockedIncrement(&g_flipCounter); }
 

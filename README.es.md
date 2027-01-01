@@ -74,7 +74,7 @@ El mod solo añade archivos y nunca cambia los del juego. Si ya usas otro `ddraw
 
 ### Sonido y comodidad
 - Nuevo motor de audio con mejor sonido. Usa siempre el dispositivo de audio predeterminado de Windows.
-- El ratón se queda dentro del juego mientras juegas, pero no en los menús ni en pausa.
+- El ratón se queda dentro del juego, en las batallas y en los menús. Alt+Tab o la tecla Windows lo libera.
 - Los vídeos de introducción vuelven a funcionar. Si a Windows le falta el códec antiguo, el lanzador puede convertirlos.
 - Guardado automático en las partidas de un jugador, y copias cuando guardas encima de una partida existente.
 - Lanzador en español, alemán, francés, inglés, polaco, portugués y ucraniano.

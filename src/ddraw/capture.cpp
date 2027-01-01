@@ -418,9 +418,10 @@ void Capture::OnFrame(const Frame& f) {
         if (!g_free.empty()) { r = g_free.front(); g_free.pop_front(); }
     }
     if (!r) return;   // recorder busy: skip this frame
-    r->t = now; r->w = f.width; r->h = f.height;
+    r->t = now; r->w = f.width; r->h = f.Rows();
     memcpy(r->pal, f.palette, sizeof(r->pal));
-    r->px.assign(f.pixels.begin(), f.pixels.end());
+    r->px.assign(f.pixels.begin(), f.pixels.begin() + (size_t)r->w * r->h);
+    for (int y = f.dialog.top; y < f.dialog.bottom; y++) f.DialogRow(y, &r->px[(size_t)y * r->w]);
     // the key was just pressed: keep this frame as the screenshot. Before the
     // recorder gets it, which takes its pixels away at once.
     if (g_trigger.load() > 0) {

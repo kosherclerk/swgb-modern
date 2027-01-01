@@ -97,13 +97,27 @@ The engine has no zoom. The mod lets the game draw a picture that is large enoug
 
 **Saving time.** Drawing the large picture takes longer. While the zoom is changing, the game draws all of it. About 1.5 seconds after it stops, the mod makes the game's map view as small as the part you can see.
 
-**Menus.** The game draws its menus and dialogs into the battlefield. While one is open, the zoom goes to 100%, and it returns when you close it. Between a menu and its submenu, the game shows the battlefield without any window for a moment. The mod therefore waits a quarter of a second before the zoom returns, so the picture stays still. The line you type into is a Windows control of its own. It is hidden while the zoom changes, because it can't move in step with the picture.
+**Menus.** They keep their normal size while the battlefield stays zoomed. [See below](#menus-over-the-battlefield).
 
 **Full-screen pages.** Save Game and the scenario editor would fill the entire large picture, with tiny text or with buttons outside of the visible part. The mod gives these pages the size of your screen instead (`0x4B7970`) and shows only that part of the picture.
 
 **A fixed view of the map.** The setting `Camera=1366x768` shows as much of the map as a screen of this size. The mod multiplies the width by the height without the panel (250 rows, or 200 at the smallest sizes) and gets a number of map pixels. It then finds the zoom at which your battlefield shows that many. This zoom becomes the starting point and the furthest zoom-out. The scenario editor is left out, because there you need to see as much as possible.
 
 **Expanding Fronts.** If its own resolution patch is on, the mod can't make the picture larger. You can then zoom in, but not out.
+
+### Menus over the battlefield
+
+The game draws its menus and dialogs into the same picture as the battlefield, so they would be zoomed too. The mod separates them (`src/ddraw/dialoglayer.cpp`):
+
+1. Before the game draws the window, the mod saves the battlefield at that place. Before the game draws the battlefield the next time, it puts the saved part back. So both pictures stay complete.
+2. The battlefield is shown with your zoom, and the window on top of it at its normal size.
+3. The windows have round corners and an empty border. To find them, the mod lets the game draw each new window twice, over two different colors. Where the color shows through, the window is empty, and you see the battlefield.
+4. The mouse pointer is part of the same picture. The mod finds it by comparing the picture before and after the game draws it, and shows it on top of everything.
+5. Mouse positions inside the window are converted without the zoom.
+
+Up to version 2.1.6.1, the zoom went to 100% while a menu was open. In multiplayer games with a limited view, black areas then hid the rest of the map. Neither is needed anymore. The short line for chat messages has no layer of its own. It is shown with the battlefield's texts, and the scenario editor still uses 100%.
+
+**In multiplayer, the battlefield keeps moving** behind a menu and while you are in another program. [The original stops drawing there](GameEngine.md#drawing-behind-a-menu). The mod changes the two places where the game asks if the battlefield is active, and lets it draw in the background. This only changes what is drawn. The simulation isn't touched. Single-player games stop while a menu is open, so nothing changes for them.
 
 ## HD text
 
@@ -231,7 +245,7 @@ We also tried calculating the world less often when a battle gets too slow. The 
 
 **The focus at the start.** Windows can refuse the game the focus when it starts, for example if you click in another window while it loads. The mod then sends an empty mouse input, which moves nothing. Windows gives the focus to the program with the last input, so the game may take it. Up to version 2.1.6, the mod shared the input of the other window instead (`AttachThreadInput`). The game was in front then, but Alt+Tab skipped it: you couldn't get back to the game with these keys. This is now only the last resort.
 
-**Mouse lock.** Setting: `LockCursor`. During a battle, the mouse stays inside the picture, so you can scroll at the edge when you have several monitors. It is free in menus, when the game is paused and in other programs.
+**Mouse lock.** Setting: `LockCursor`. The mouse stays inside the picture, in battles and in menus, so you can scroll at the edge when you have several monitors and don't leave the game by accident. It is free as soon as another program is in front, for example after Alt+Tab or the Windows key. Up to version 2.1.6.1, it was also free in menus and when the game was paused.
 
 **Keys.** The mod returns only the [two defined bits](GameEngine.md#text-and-input) of each key's state. This stops the map from scrolling by itself.
 

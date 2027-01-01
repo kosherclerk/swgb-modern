@@ -41,7 +41,7 @@ Fixes for crashes and for multiplayer games that go out of sync stay on.
 | `Filter` | `auto` | `auto`, `nearest`, `sharp` or `bilinear`. Experimental: `bicubic`, `lanczos`. `auto` uses `nearest` when the picture is enlarged by a whole number, such as 2x, and `sharp` otherwise. |
 | `VSync` | `1` | Sync frames to the monitor to prevent tearing |
 | `MaxFPS` | `0` | Frame rate limit. `0` uses the monitor's refresh rate when VSync is on. |
-| `LockCursor` | `1` | Keep the mouse inside the game while playing. It is released in menus, when paused and when you switch to another program. |
+| `LockCursor` | `1` | Keep the mouse inside the game, in battles and in menus. It is free when you switch to another program, for example with Alt+Tab or the Windows key. This also applies to windowed mode. |
 | `WindowWidth` | `0` | Window width in windowed mode. `0` sets it automatically. |
 | `WindowHeight` | `0` | Window height in windowed mode |
 | `AllowTearing` | `1` | Allow tearing when VSync is off, for the lowest input lag |
@@ -109,7 +109,7 @@ Fixes for crashes and for multiplayer games that go out of sync stay on.
 
 **Large interface, wide view of the map.** On a 4K monitor, set `GameWidth` and `GameHeight` to 1920 × 1080 and set `MaxOut` and `Start` to `50`. The interface is then twice as large as at 3840 × 2160, but you see just as much of the map. In the launcher, choose *Smaller, to see more of the map* under *Units on the map* on the Display tab.
 
-**Menus.** You can only zoom while you play. When you open a menu or a window such as the objectives, the zoom goes to 100%. It returns when you close the window. While you type a chat message, the zoom keys do nothing.
+**Menus.** You can only zoom while you play. When you open a menu or a window such as the objectives, the battlefield keeps your zoom, and the window has its normal size. While you type a chat message, the zoom keys do nothing.
 
 ### How much of the map you see
 
@@ -127,7 +127,6 @@ With `CameraForAll=1`, all players in the multiplayer games you create get your 
 - **Who decides?** The player who creates the game. If that player has turned this on, their choice replaces yours for this match. If not, your own setting limits only your own view.
 - **How do I know that it works?** A few seconds after the start, a chat message tells all players about the limit. About ten seconds later, a second message says whether it works for everyone, or names the players who don't have the mod. Their view can't be limited.
 - **My resolution is smaller than the limit.** Then you may see less than the others. Ask the host to choose your screen size, or set the same limit in your own settings before the game starts.
-- **Why are there black areas when I open a menu?** In multiplayer, menus are shown at 100%, where you could see more of the map than allowed. The mod hides that part. In single player, nothing is hidden.
 
 Up to version 2.1.6, `Camera` only worked in multiplayer and always counted for all players. If your settings file has `Camera` but no `CameraForAll`, it still counts for all players. [How multiplayer works](Multiplayer.md#the-same-camera-for-all) explains the technical side.
 

@@ -32,10 +32,8 @@ bool Adopted();
 void Adopt(int w, int h, int battlefieldH);
 // How much of the map is seen, see camera.cpp: no more than `area` game pixels of the
 // battlefield are shown, and the player may zoom out exactly that far. 0: no limit. The view
-// starts there. In a menu it goes to 100%: with hideRest (network games), the rest of the
-// battlefield is black then, so that nobody gets to see more by opening a menu.
-void SetLimit(int area, bool hideRest);
-bool HidesRest();
+// starts there, and stays there in a menu, so that nobody gets to see more by opening one.
+void SetLimit(int area);
 bool On();
 int DisplayW();
 int DisplayH();
@@ -51,15 +49,13 @@ bool Crops(int w, int h);    // is a part of it left out (a battle or a corner)?
 int PanelH();        // bottom panel rows (same in both)
 // current zoom (1 = original scale, < 1 zoomed out); animated towards the target
 float Current();
-// A menu or dialog is over the battlefield: the wheel does nothing and the view
-// goes to 100%, or its buttons could end up behind the panel. Closing it brings
-// the player's zoom back. keepView: only the wheel is off (the chat line).
+// Not on the open battlefield: the wheel does nothing. The view stays as it is behind a menu or
+// window; only in the scenario editor (keepView false) it is at 100%.
 void SetMenu(bool open, bool keepView);
-// Between a menu and the window it opens, the game shows the bare battlefield for a
-// picture or two. The view would start to go back and turn around, so it waits a
-// quarter of a second after a menu. Called often; true when the view starts to go
-// back. now: without the wait, the player zooms.
-bool AfterMenu(bool now = false);
+// The window over the battlefield, in the game's picture (dialoglayer.h); empty: there is none.
+// It is shown at its normal size, and the mouse is on it where it is shown. Game's thread.
+void SetWindow(const RECT& r);
+RECT WindowPlace(const RECT& r);   // where such a window is on the display: in the middle, as the game does it
 // wheel: +1 per notch towards zooming in, -1 out; returns true if consumed
 bool OnWheel(int notches);
 // The same from the keyboard ([Zoom] KeyIn, KeyOut, KeyReset), only on the open battlefield;
@@ -80,8 +76,10 @@ void Drawn(const RECT& part);
 void Latch();                      // the presenter took that picture
 // source rectangle of the battlefield for the current zoom (game pixels)
 void BattlefieldSource(float& x, float& y, float& w, float& h);
-// the two regions (battlefield, panel) for a viewport showing the display image
-void Regions(const Viewport& vp, int frameW, int frameH, Filter filter, std::vector<Region>& out);
+// The place in the game's picture that is seen at a place of the display when no window is there
+POINT Behind(int dx, int dy);
+// the regions (battlefield, panel, window) for a viewport showing the display image
+void Regions(const Viewport& vp, const Frame& f, Filter filter, std::vector<Region>& out);
 } // namespace Zoom
 
 } // namespace swgbm

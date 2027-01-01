@@ -325,8 +325,10 @@ static void Activated(HWND h) {
 }
 static HWND WINAPI hSetFocus(HWND h) { return Focus(h); }
 // the engine paints, and takes its pointer back after a screen change, only while
-// GetFocus names its window (0x428AD5); else it crashes at 0x49FB77
+// GetFocus names its window (0x428AD5); else it crashes at 0x49FB77. No window of the game
+// has it while the player is in another program
 static HWND WINAPI hGetFocus() {
+    if (!g->front) return nullptr;
     if (g_focus && !IsWindow(g_focus)) { g_focus = nullptr; Focus(g_main); }      // the chat line closed
     return g_focus;
 }

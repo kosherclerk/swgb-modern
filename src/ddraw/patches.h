@@ -7,7 +7,6 @@ void SetDisplayRate(int hz);   // pictures shown per second (monitor or limiter)
 void KeepMenuPause();  // called when the game is in front again: the open menu keeps the battle paused
 void WatchJoin(HWND hwnd);   // now and then: a player does not wait for a room for ever
 bool OnBattlefield();  // the battlefield is on top, no menu or dialog over it
-bool Playing();        // ... and the game is not paused (true as well if we cannot tell)
 void TrackScreen();    // at every screen copy: which kind of screen is shown (for zoom)
 bool ShownPart(RECT& part);   // the game draws only this part of the battlefield (zoom); false: all of it
 void BeforePicture(); // a whole picture is about to be copied to the screen

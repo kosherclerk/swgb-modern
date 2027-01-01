@@ -354,7 +354,7 @@
  "Command panel": "Panneau de commande",
  "Zoom out": "Zoom arrière",
  "Zoom in": "Zoom avant",
- "Keep the mouse inside the game while playing (not in menus or when paused)": "Garder la souris dans le jeu pendant que vous jouez (pas dans les menus ni en pause)",
+ "Keep the mouse inside the game (Alt+Tab or the Windows key frees it)": "Garder la souris dans le jeu (Alt+Tab ou la touche Windows la libère)",
  "Faster orders in multiplayer (only the player who creates the game needs this)": "Ordres plus rapides en multijoueur (seul le créateur de la partie en a besoin)",
  "Your units react about 0.1 seconds after an order instead of 0.4, if the connection is good. The game speed stays the same, and the jerky first seconds of a match are over sooner. Has no effect in Expanding Fronts, where orders are already fast.": "Vos unités réagissent environ 0,1 seconde après un ordre au lieu de 0,4, si la connexion est bonne. La vitesse du jeu reste la même, et les premières secondes saccadées d'une partie passent plus vite. Sans effet dans Expanding Fronts, où les ordres sont déjà rapides.",
  "Open the game menu when you Alt+Tab (pauses single-player games)": "Ouvrir le menu du jeu avec Alt+Tab (met en pause les parties en solo)",

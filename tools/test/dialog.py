@@ -1,7 +1,7 @@
 """Zoom and the windows over the battlefield, with HD text. While a menu or window
-is open the wheel does nothing and the view is at 100%; closing it brings the
-zoom back. A button's label stays in its button on the way there, and moving the
-cursor over the OK button must not take its letters apart.
+is open the wheel does nothing and the battlefield stays as it was zoomed. The window
+has its normal size, and its buttons are hit where they are seen. A button's label stays
+in its button, and moving the cursor over the OK button must not take its letters apart.
 usage: dialog.py [program] [folder with another build's DLLs]"""
 import sys
 
@@ -10,6 +10,7 @@ from gamelib import *
 exe = program()
 
 failed = 0
+ZOOMED = {'in': 1.331, 'out': .751}        # three notches of 10%
 
 
 def check(ok, what):
@@ -67,6 +68,9 @@ def line():
 def objectives(): click(*s.game(1868, 937))
 
 
+def shown(): return re.findall(r'screen: (.*)', s.log())[-1].strip()
+
+
 with Session(exe=exe, dlls=sys.argv[1] if len(sys.argv) > 1 else None, Display__Filter='nearest', Enhancements__HDText=1, Enhancements__SmoothFog=1,
              Zoom__Enabled=1, Zoom__MaxOut=70, Zoom__MaxIn=150, Debug__DumpFrameSeconds=1) as s:
     s.campaign()
@@ -76,10 +80,16 @@ with Session(exe=exe, dlls=sys.argv[1] if len(sys.argv) > 1 else None, Display__
         check(not same(zoomed, full), 'zoomed %s: the wheel works on the battlefield' % name)
         for what, open_ in (('game menu', lambda: key(0x79)), ('objectives', objectives)):
             open_(); time.sleep(1); opened = view()
-            check(same(opened, full), '%s opened while zoomed %s: 100%%' % (what, name))
+            check(same(opened, zoomed), '%s opened while zoomed %s: the view stays' % (what, name))
+            if name == 'in' and what == 'objectives': grab().save('dialog_in.png')
             zoom_to(2); check(same(view(), opened), '%s: the wheel does nothing' % what)
-            key(0x1B); time.sleep(1)
-            check(same(view(), zoomed), '%s closed: zoomed %s again' % (what, name))
+            key(0x1B); time.sleep(.6)
+            check(same(view(), zoomed), '%s closed: still zoomed %s' % (what, name))
+        objectives(); time.sleep(1); there = shown()
+        # OK is at 1141, 743. Beside the window, where the zoomed battlefield of the game's picture has that button
+        z = ZOOMED[name]; click(*s.game(960 + (1141 - 960) * z, 415 + (743 - 415) * z)) if z > 1.3 else None
+        time.sleep(.6); check(there.endswith('Dialog') and shown() == there, 'objectives, zoomed %s: open until OK is hit (%s, %s)' % (name, there, shown()))
+        click(*s.game(1141, 743)); time.sleep(.6); check(shown() == 'Game Screen', '... and OK is hit where it is seen: %s' % shown())
         key(0x0D); time.sleep(.5); zoom_to(1)
         check(same(view(), zoomed), 'chat line: zoomed %s as before, the wheel does nothing' % name)
         key(0x1B); time.sleep(.5)
@@ -95,12 +105,12 @@ with Session(exe=exe, dlls=sys.argv[1] if len(sys.argv) > 1 else None, Display__
         came = re.findall(r'screen: (.*)', s.log()[seen:])
         moved = sum(not same(p, still) for p in film)
         check(len(came) == 2 and came[0].strip() == 'Game Screen' and not moved, 'menu, %s: the view stays, %d of %d pictures moved %s' % (what, moved, len(film), came))
-        key(0x1B); time.sleep(1.2); check(same(view(), zoomed), '... closed: zoomed in again')
+        key(0x1B); time.sleep(1.2); check(same(view(), zoomed), '... closed: zoomed in as before')
     if BACKGROUND:
         click(*s.game(1868, 965)); typing(); places, end = [], time.time() + 1
         while time.time() < end: places.append(line()); time.sleep(.004)
-        shown = [p[0] for p in places if p[1]]
-        check(not places[0][1] and len(shown) > 20 and len(set(shown)) == 1, 'chat window: its line is seen only in its place: %s' % sorted(set(shown)))
+        seen = [p[0] for p in places if p[1]]
+        check(len(seen) > 20 and len(set(seen)) == 1, 'chat window: its line is seen only in its place: %s' % sorted(set(seen)))
         key(0x1B); time.sleep(1.2)
         key(0x0D); typing(); time.sleep(.3); at = line(); check(at[1], 'chat line: seen'); text('HI'); time.sleep(.2); check(line() == at, '... and stays'); key(0x1B); time.sleep(.5)
     zoom_to(-3)
@@ -117,7 +127,7 @@ with Session(exe=exe, dlls=sys.argv[1] if len(sys.argv) > 1 else None, Display__
         if n < 4: key(0x1B); time.sleep(.6)
     different = {p.data: p for p in film}.values()
     moved = [abs(o - still) for o in map(offset, different) if o is not None]
-    check(len(moved) > 5 and max(moved, default=1) < .08, 'label in its button while the view goes to 100%%: at most %.0f%% of its height off, %d pictures' % (max(moved, default=1) * 100, len(moved)))
+    check(len(moved) > 0 and max(moved, default=1) < .08, 'label in its button while the window opens: at most %.0f%% of its height off, %d pictures' % (max(moved, default=1) * 100, len(moved)))
     move(*s.game(1050, 600)); time.sleep(.5)
     before = dump()
     for path in ([(1141, 700 + k) for k in range(0, 40, 3)] + [(1141, 722)] * 10, [(1141 - k, 740 - k) for k in range(0, 90, 8)]):

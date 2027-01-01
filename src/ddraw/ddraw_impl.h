@@ -161,6 +161,7 @@ struct DDState {
     int partY = 0, partX0 = 0, partX1 = 0;   // above this row only these columns can have changed (0: all)
     bool paletteDirty = true;
     volatile LONG version = 0;
+    struct { bool shown = false; RECT at = {}, part = {}; std::vector<uint8_t> px, hole; } dialog;      // see dialoglayer.h
 };
 DDState& State();
 

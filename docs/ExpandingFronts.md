@@ -104,7 +104,7 @@ The first time you open EF or its Configurator, it shows "Preparing game files..
 - It detects EF by the `.patch` section, so a renamed `battlegrounds_x1.exe` (the GameRanger setup) also works.
 - It applies its graphics, audio, input, DPI and volume features, and smooth fog. It reads the engine's screen and pause state for the mouse lock and the Alt+Tab menu, but never changes it.
 - If `Resolution Patch Enabled` is 0 in EF's registry settings, it also applies widescreen, the full zoom and the technology tree fix. A comparison of EF's program in memory with Clone Campaigns showed that EF leaves all of those places unchanged in that case. With the setting on, it changes most of them.
-- It never changes EF's frame rate or game speed.
+- It never changes EF's frame rate or game speed. It does keep multiplayer games running at full speed [while a player is in another program](Multiplayer.md#menus-and-other-programs), which EF alone doesn't do.
 - It makes scrolling smooth. EF's 60 FPS option doesn't do that: the map still jumps by 48 pixels, about 20 times per second. EF also rounds the position of the camera to quarters of a tile, and sometimes moves it to the middle of a tile. While `SmoothScroll` is on, the mod skips both, as the camera needs its exact position.
 - EF marks its window thread as DPI-unaware, which made Windows enlarge and crop the image on scaled displays. SWGB Modern creates the game window as per-monitor DPI aware to avoid this.
 - It leaves crashes in the game's main thread to EF's own reporter, and only adds a line to our log. It saves a crash dump for crashes in other threads. See [Crash reports](#crash-reports).

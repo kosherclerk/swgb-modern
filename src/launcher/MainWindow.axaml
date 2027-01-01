@@ -223,7 +223,7 @@
             <TextBlock Classes="hint" Text="You can also zoom with Ctrl+Plus and Ctrl+Minus. Ctrl+Backspace returns to the normal size. Zooming out uses more CPU. Zoom needs widescreen."/>
 
             <TextBlock Classes="section" Text="MOUSE AND ALT+TAB"/>
-            <CheckBox Content="Keep the mouse inside the game while playing (not in menus or when paused)" IsChecked="{Binding LockCursor}"/>
+            <CheckBox Content="Keep the mouse inside the game (Alt+Tab or the Windows key frees it)" IsChecked="{Binding LockCursor}"/>
             <CheckBox Content="Open the game menu when you Alt+Tab (pauses single-player games)" IsChecked="{Binding PauseOnFocusLoss}"/>
 
             <TextBlock Classes="section" Text="ADVANCED"/>

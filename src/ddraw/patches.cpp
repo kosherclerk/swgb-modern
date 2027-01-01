@@ -12,6 +12,7 @@
 #include "netturn.h"
 #include "netfix.h"
 #include "camera.h"
+#include "dialoglayer.h"
 #include "presenter.h"
 #include "ftol.h"
 #include "largebattle.h"
@@ -77,6 +78,7 @@ struct ExeLayout {
     uintptr_t chatSend, chatShow;          // see camera.cpp
     uintptr_t ftol;                        // see ftol.h
     uintptr_t playError;                   // see NetFix::NoteErrors
+    DialogLayer::Places dialogs;            // see dialoglayer.cpp
     uintptr_t shuffle;                     // start of a match: first of the two calls of rand() that mix the players
     uint32_t layoutTableId;                // "Resolution Specific Rects" table
     std::vector<ImmSite> sites;            // 1280x1024 mode identification
@@ -110,6 +112,7 @@ const ExeLayout kCloneCampaigns = {
     .chatSend = 0x438140, .chatShow = 0x42d5e0,
     .ftol = 0x632bac,
     .playError = 0x4305d0,
+    .dialogs = {0x4f7e60, 0x4b6a00, {0x4f8da1, 0x4f7ec5}, 0x428ad5, 0x428b02},
     .shuffle = 0x519e91,
     .layoutTableId = 53290,
     .sites = {
@@ -152,6 +155,7 @@ const ExeLayout kBaseGame = {
     .chatSend = 0x4378a0, .chatShow = 0x42cd30,
     .ftol = 0x62ee3c,
     .playError = 0x42fd30,
+    .dialogs = {0x4f6a70, 0x4b64b0, {0x4f79b1, 0x4f6ad5}, 0x428225, 0x428252},
     .shuffle = 0x518651,
     .layoutTableId = 50006,
     .sites = {
@@ -759,7 +763,6 @@ PanelFn g_viewDraw = nullptr;
 DeleteFn g_viewDelete = nullptr;
 uint8_t* g_view = nullptr;             // the view drawn last, while it exists
 bool g_wholeDrawn = false;             // the next picture has the whole battlefield again
-bool g_newDialog = false;              // a menu or window has opened or closed since the last picture
 
 // Where the view is and where it should be. False: not in the middle of the
 // battlefield, so neither as it was made nor as it was left here.
@@ -828,28 +831,8 @@ void* __fastcall ViewDeleteHook(uint8_t* view, void* edx, int flags) {
     return g_viewDelete(view, edx, flags);
 }
 
-// The background around the view, black instead of the pink the engine fills it with. With a
-// common camera (camera.cpp) a menu shows the battlefield at 100%, where more of it would be
-// seen than the players have agreed on. Texts there stay.
-void Blacken(const RECT& all, const RECT& part) {
-    const auto area = At<const uint8_t*>(g_view, 0x20);
-    DDSurface* s = area ? At<DDSurface*>(area, 0x3C) : nullptr;
-    if (!s || s->w_ < all.right || s->h_ < all.bottom) return;
-    if (part.left <= 0 && part.top <= 0) return;
-    const uint8_t pink = s->bits_[0];
-    int black = 0, least = 766;
-    if (const DDPalette* pal = State().primaryPal)
-        for (int i = 0; i < 256; i++) { const PALETTEENTRY& e = pal->entries_[i]; if (e.peRed + e.peGreen + e.peBlue < least) { least = e.peRed + e.peGreen + e.peBlue; black = i; } }
-    for (int y = 0; y < all.bottom; y++) {
-        uint8_t* row = s->bits_ + (size_t)y * s->pitch_;
-        const bool beside = y >= part.top && y < part.bottom;
-        std::replace(row, row + (beside ? part.left : all.right), pink, (uint8_t)black);
-        if (beside) std::replace(row + part.right, row + all.right, pink, (uint8_t)black);
-    }
-}
-
-// Under some windows (objectives) the engine draws nothing of the battle, so the zoom
-// could not go to 100%. The screen and the window on it are then painted once more,
+// Under most windows the engine draws nothing of the battle, so a zoom that is still moving
+// could show places that are not drawn. The screen and the window on it are then painted once more,
 // the way the engine does it: +2Ch redraw(2), then +60h, which draws a panel and all
 // panels on it if redraw was set. Called before the engine's picture is copied.
 void PaintUnderDialog() {
@@ -857,15 +840,12 @@ void PaintUnderDialog() {
     const char *name = ScreenName(), *dialog = DialogName();
     RECT all, now, need;
     if (busy || !g_view || !Zoom::On() || !name || !dialog || strcmp(name, "Game Screen") != 0) return;
-    const bool black = g_newDialog && Zoom::HidesRest();
-    g_newDialog = false;
-    if (!ViewPlace(g_view, all, now, need) || (EqualRect(&now, &need) && !black)) return;
+    if (!ViewPlace(g_view, all, now, need) || (now.left <= need.left && now.top <= need.top)) return;
     busy = true;
     for (int field : {0x10, 0x1C}) {
         const auto panel = At<uint8_t*>(g_panels, field);
         At<RedrawFn>(*(uint8_t**)panel, 0x2C)(panel, nullptr, 2);
         At<PanelFn>(*(uint8_t**)panel, 0x60)(panel, nullptr);
-        if (field == 0x10 && Zoom::HidesRest()) Blacken(all, need);      // before the window on it
     }
     busy = false;
 }
@@ -1145,6 +1125,7 @@ void ApplyCommon(const ExeLayout& L, bool ef) {
     ApplyScrollKeys(L.keyScroll);
     ApplyScreens(L);                       // EF has not touched the fades (compared in memory, EF 1.5.5)
     ApplyMapView(L);
+    if (g_panels) DialogLayer::Apply(L.dialogs, (uintptr_t)g_panels, L.game);
     ApplyAutoSave(L);
     ApplyShuffle(L);
     NetLog::Apply(L.game, L.rand);
@@ -1292,12 +1273,6 @@ static bool InEditor() {
     return name && strcmp(name, "Scenario Editor Screen") == 0;
 }
 
-bool Playing() {
-    if (!g_panels) return true;   // unknown program
-    const uint8_t* world = World();
-    return OnBattlefield() && world && !world[0x28];
-}
-
 // The engine pauses a battle by itself while another program is in front, and notes that at
 // game +B3Ch (WM_ACTIVATEAPP: 0x429BE0 in Clone Campaigns, 0x429330 in the base game). Coming
 // back it goes on, also if the game menu was opened meanwhile: the battle ran behind the menu.
@@ -1345,7 +1320,6 @@ void TrackScreen() {
     if (g_game) NetLog::Watch(*g_game, OnBattlefield());
     if (g_game && *g_game) Camera::Look(*g_game, OnBattlefield(), InEditor());
     if (g_game) Presenter::Get().Hurry((g_ownTurns || NetTurn::Short()) && NetLog::NetworkGame(*g_game));
-    if (Zoom::AfterMenu()) Presenter::Get().FrameReady(false);
     const char *name = ScreenName(), *dialog = DialogName();
     if (!name) return;
     if (!dialog) dialog = "";
@@ -1355,8 +1329,9 @@ void TrackScreen() {
     snprintf(lastDialog, sizeof(lastDialog), "%s", dialog);
     LOG("screen: %s%s%s", last, *dialog ? " / " : "", lastDialog);
     g_loadingScreen = strcmp(name, "Status Screen") == 0;
-    g_newDialog = true;
-    Zoom::SetMenu(!OnBattlefield(), strcmp(lastDialog, "Send Quick Message Dialog") == 0);
+    Zoom::SetMenu(!OnBattlefield(), !InEditor());
+    if (strcmp(name, "Game Screen") != 0) DialogLayer::Forget();
+    DialogLayer::Look();
     // The technology tree, loading and others fill the picture: no battlefield to cut out
     const bool battle = strcmp(name, "Game Screen") == 0 || InEditor();
     Zoom::SetPicture(IsPage() ? Zoom::Picture::Corner : battle ? Zoom::Picture::Battle : Zoom::Picture::Whole);
@@ -1365,7 +1340,8 @@ void TrackScreen() {
 } // namespace Patches
 bool Patches::ShownPart(RECT& part) {
     RECT all, need;
-    return g_view && Zoom::On() && OnBattlefield() && ViewPlace(g_view, all, part, need) && !EqualRect(&part, &all);
+    const char* name = ScreenName();
+    return g_view && Zoom::On() && name && strcmp(name, "Game Screen") == 0 && ViewPlace(g_view, all, part, need) && !EqualRect(&part, &all);
 }
 void Patches::BeforePicture() { PaintUnderDialog(); }
 

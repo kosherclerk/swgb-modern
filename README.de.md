@@ -74,7 +74,7 @@ Du möchtest das Spiel oder Expanding Fronts genau so lassen, wie es ist, nur mi
 
 ### Ton und Komfort
 - Neue Audio-Engine mit besserem Klang. Sie verwendet immer das Standard-Audiogerät von Windows.
-- Die Maus bleibt beim Spielen im Spiel, aber nicht in Menüs oder wenn das Spiel angehalten ist.
+- Die Maus bleibt im Spiel, in Schlachten und in Menüs. Alt+Tab oder die Windows-Taste gibt sie frei.
 - Die Introvideos funktionieren wieder. Falls in Windows der alte Codec fehlt, kann der Launcher sie für dich umwandeln.
 - Automatisches Speichern im Einzelspielermodus und Sicherungen, wenn du einen Spielstand überschreibst.
 - Launcher auf Deutsch, Englisch, Französisch, Polnisch, Portugiesisch, Spanisch und Ukrainisch.

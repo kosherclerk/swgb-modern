@@ -653,6 +653,33 @@ def away():
         m.play(10); m.same(3)
 
 
+def menu(folder='Game', exe='battlegrounds_x1.exe'):
+    """a player opens the menu, the chat window, and is in another program: the battlefield goes on moving, as the
+    player had zoomed it, and nobody waits. The original draws nothing of it until the player is back"""
+    with Match(dict(ALL, Zoom__Start=120), dict(ALL, Zoom__Start=120), exe=(exe,) * 2, folder=folder) as m:
+        m.room(); m.start(0); m.play(12); b = m.b
+        b("look = lambda sec: (lambda end, film: ([film.append(grab(0, SH // 30, SW, SH // 2).data) for _ in iter(lambda: time.time() < end, False)], sum(x != y for x, y in zip(film, film[1:])))[1])(time.time() + sec, [])")
+        usual = pace(m.a, 4)
+        for what, begin, back in (('the menu is open', 'key(0x79)', 'key(0x1B)'), ('the chat window is open', 'click(%s)' % spot(3736, 1930), 'key(0x1B)'),
+                                  ('in another program', 'Agent.away(True)', "(Agent.away(False), time.sleep(1), n.screen() == 'Game Screen' or key(0x1B))")):
+            b('(%s, time.sleep(1.2))' % begin); b.send('look(5)'); speed = pace(m.a, 4); ms = turns(m.a, 1.5); new = b.answer()
+            b("grab().save('menu%s_%s.png')" % ('_ef' * (folder == 'EF'), what.split()[-2])); where = b('n.screen()')
+            check('player 2, %s: %d new pictures' % (what, new), new > 3, where)
+            check('... %s' % where, where != 'Game Screen')
+            check('... and the other goes on at the same speed: %.2f of %.2f, %.0f ms per turn' % (speed, usual, ms), speed > .97 * usual)
+            b('(%s, time.sleep(1))' % back); check('... back in the battle', b('n.screen()') == 'Game Screen', b('n.screen()'))
+        # away without the menu, and the pointer at the edge of the screen: the map stays where it is
+        b('(Agent.away(True), time.sleep(1), key(0x1B), time.sleep(1))'); where = b('n.screen()'); near = '(lambda g: [g.data[i:i + 3] for i in range(0, len(g.data), 404)])(grab(SW // 10, SH // 10, SW // 2, SH // 2))'
+        first = b(near); b('(move(SW - 1, SH // 3), time.sleep(2.5))'); then = b(near); stays = sum(x == y for x, y in zip(first, then)) / len(first)
+        check('player 2, in another program, no menu: the map does not scroll, %.0f%% of it is the same' % (100 * stays), stays > .6 and where == 'Game Screen', where)
+        b("(move(SW // 2, SH // 3), Agent.away(False), time.sleep(1), n.screen() == 'Game Screen' or key(0x1B), time.sleep(1))")
+        m.play(4); m.same(3)
+
+
+def menu_base(): menu(exe='Battlegrounds.exe')
+def menu_ef(): with_ef(lambda: menu('EF', 'battlegrounds_x2.exe'))
+
+
 def resent(log):
     """from the last line about it: how many messages there were, and how many were sent again"""
     rows = re.findall(r'network game: after \d+ s: (\d+) messages, (\d+) sent again', log)
@@ -775,7 +802,7 @@ def again():
         check('autosave works again when playing alone', re.search(r'^autosave \d', m.log(0), re.M), m.log(0)[-600:])
 
 
-SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, fast, fastall, fastline, lost, begins, overlap, difference, unlucky, unlucky_base, unlucky_ef, noanswer, noanswer_base, noanswer_ef, join_ef, saved, vanished, host, again, rule, ownview, rule_ef, scroll, scroll_ef, ef)}
+SCENARIOS = {f.__name__: f for f in (settings, eight, four, two, unmodded, versions, base, gungans, line, away, menu, menu_base, menu_ef, fast, fastall, fastline, lost, begins, overlap, difference, unlucky, unlucky_base, unlucky_ef, noanswer, noanswer_base, noanswer_ef, join_ef, saved, vanished, host, again, rule, ownview, rule_ef, scroll, scroll_ef, ef)}
 
 
 if __name__ == '__main__':

@@ -354,7 +354,7 @@
  "Command panel": "Befehlsleiste",
  "Zoom out": "Herauszoomen",
  "Zoom in": "Hineinzoomen",
- "Keep the mouse inside the game while playing (not in menus or when paused)": "Maus beim Spielen im Spiel festhalten (nicht in Menüs oder bei Pause)",
+ "Keep the mouse inside the game (Alt+Tab or the Windows key frees it)": "Maus im Spiel festhalten (Alt+Tab oder die Windows-Taste gibt sie frei)",
  "Faster orders in multiplayer (only the player who creates the game needs this)": "Schnellere Befehle im Mehrspielermodus (nur wer das Spiel erstellt, braucht das)",
  "Your units react about 0.1 seconds after an order instead of 0.4, if the connection is good. The game speed stays the same, and the jerky first seconds of a match are over sooner. Has no effect in Expanding Fronts, where orders are already fast.": "Bei guter Verbindung reagieren deine Einheiten etwa 0,1 statt 0,4 Sekunden nach einem Befehl. Die Spielgeschwindigkeit bleibt gleich, und die ruckeligen ersten Sekunden einer Partie sind schneller vorbei. Hat keine Wirkung in Expanding Fronts, wo Befehle schon schnell sind.",
  "Open the game menu when you Alt+Tab (pauses single-player games)": "Bei Alt+Tab das Spielmenü öffnen (pausiert Einzelspielerspiele)",

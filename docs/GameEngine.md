@@ -52,6 +52,24 @@ The menus always run at 800×600. When a battle starts, the game switches to the
 
 Every screen and dialog has a name inside the engine, such as `Main Menu`, `Game Screen` or `Objective Dialog`. The engine remembers which screen is open and which dialog is on top of it.
 
+### Drawing behind a menu
+
+A screen consists of panels: the battlefield, the minimap, the buttons and so on. A menu or dialog in a battle is one more panel, and it is drawn last. All of them are drawn into one picture.
+
+| Place | Meaning |
+|---|---|
+| `0x6ADBB8` | The list of screens. `+10h` is the current screen, `+1Ch` the window on top of it. |
+| Panel `+0Ch` | Position and size |
+| Panel `+1Ch` | Name |
+| Panel `+38h` | What must be redrawn: 0 is nothing, 2 is everything |
+| Panel `+58h` | List of the panels inside this one |
+| `0x4F7E60` (base game `0x4F6A70`) | Draws the battle screen |
+| `0x4B6A00` (base game `0x4B64B0`) | Draws all other panels |
+
+**While a menu or dialog is open, the original only draws that window.** It asks whether the battlefield is active (`0x4B7440`) in two places: before drawing (`0x4F7EC5`, base game `0x4F6AD5`) and at the end of each step, when it would ask for a new picture (`0x4F8DA1`, base game `0x4F79B1`). Only the line for chat messages and the help window are exceptions.
+
+In a single-player game you don't notice this, because the battle is paused. In a multiplayer game, the battle continues behind the menu, and only the picture stands still. The steps, the turns and the messages to the other players go on as usual, so this has no effect on the speed or on the sync of the match.
+
 ### Interface layout
 
 The positions of the interface elements in a battle come from a text table called "Resolution Specific Rects" (resource 53290). It has one column for each of the three resolutions. The game compares its width with 800, 1024 and 1280 to pick a column, so it has no layout for any other size.
@@ -210,7 +228,17 @@ The engine has several places where it waits longer than it needs to:
 
 ### Switching to another program
 
-The game learns from Windows that it is in front or not (`WM_ACTIVATEAPP`, handled at `0x429BE0` in Clone Campaigns and `0x429330` in the base game). While it is in the background, its main loop (`0x425E60`) only waits for messages. It doesn't draw anything.
+The game learns from Windows that it is in front or not (`WM_ACTIVATEAPP`, handled at `0x429BE0` in Clone Campaigns and `0x429330` in the base game). While it is in the background, its main loop (`0x425E60`) only waits for messages. A Windows timer still gives it one step about every 60 ms (16 per second, `0x428E80`).
+
+**It doesn't draw anything then.** Several places prevent it, one after the other (Clone Campaigns):
+
+| Address | What it checks |
+|---|---|
+| `0x428AD5` (base game `0x428225`) | `WM_PAINT`: does one of the game's windows have the keyboard (`GetFocus`)? |
+| `0x428402` | The start of the paint routine: is the field `+30h` set? If not, it only shows the old picture again. |
+| `0x4F7E8D`, `0x4B6A2A` | The battle screen and all other panels check `+30h` once more. |
+
+When the game loses the focus, it also gives up the surfaces of its mouse pointer (`0x49EB00`).
 
 **The game pauses by itself.** If a single-player battle is running and the player switches away, the game pauses it. When the player comes back, it goes on. These fields belong to the game object (its address is at `0x6A3684` in Clone Campaigns):
 
@@ -236,6 +264,8 @@ The game learns from Windows that it is in front or not (`WM_ACTIVATEAPP`, handl
 **The order of drawing changes.** Messages, scores and the clock are drawn again in every frame while the view scrolls. The texts of the bottom panel are only drawn when the panel is. Code that remembers texts in the order they were drawn sees a new order in many frames, although nothing on the screen has changed.
 
 **Typing.** The fields for names and chat are normal Windows text boxes placed on top of the game window.
+
+**The mouse pointer at the start of a screen.** The engine moves the pointer to the middle of its window or picture (`0x49FB70`). With the mod's zoom, the picture is larger than the screen, so this point can lie outside. The mod then uses the middle of the screen. Otherwise, the mouse lock would hold the pointer at the edge, and the map of the scenario editor would scroll by itself.
 
 **Keys.** The engine reads the state of all keys from Windows. Only two bits of each state have a defined meaning: "held down" and "switched on" (for keys like Caps Lock). The engine treats every value above 1 as "held down". If any other bit is set, the map scrolls although nobody is pressing a key.
 
@@ -337,7 +367,8 @@ The checksums round the position of every unit to whole tiles. A difference can 
 
 ### When a player leaves or switches away
 
-- **Switching to another program:** the game of that player only takes one step every 50 ms (`0x428E80`). That can be too slow for the turns, and then everyone waits.
+- **Opening a menu:** the match continues at the same speed. Only [the picture of that player stands still](#drawing-behind-a-menu).
+- **Switching to another program:** the game of that player only takes about 16 steps per second (`0x428E80`). That can be too slow for the turns, and then everyone waits. The worlds stay the same. Expanding Fronts changes the main loop (`0x425EA6`, `0x425EC1`), so that it never waits during a battle, but it keeps the question before that, whether the game is in front (`0x425E9B`). So it has the same problem, and its short turns make it worse.
 - **A PC that disappears:** if a player's game crashes or loses its connection, the others have to wait. In a test in which the host's game was ended suddenly, the match continued after about 72 seconds.
 
 ## Data in memory

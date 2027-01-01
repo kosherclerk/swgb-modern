@@ -74,7 +74,7 @@ Quer deixar o jogo ou o Expanding Fronts exatamente como é, mas com uma imagem 
 
 ### Som e conforto
 - Novo motor de áudio com som melhor. Ele usa sempre o dispositivo de áudio padrão do Windows.
-- O mouse fica dentro do jogo enquanto você joga, mas não nos menus nem em pausa.
+- O mouse fica dentro do jogo, nas batalhas e nos menus. Alt+Tab ou a tecla Windows o libera.
 - Os vídeos de introdução voltam a funcionar. Se o codec antigo faltar no Windows, o launcher pode convertê-los para você.
 - Salvamento automático nas partidas de um jogador, e cópias quando você salva por cima de um jogo existente.
 - Launcher em português, alemão, espanhol, francês, inglês, polonês e ucraniano.

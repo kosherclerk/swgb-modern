@@ -57,7 +57,7 @@ void Say(uint8_t* net, const char* text, uint32_t only = 0) {
 // in a network game
 void Limit(int w, int h, const char* whose) {
     LOG("camera: like a screen of %dx%d, %s", w, h, whose);
-    Zoom::SetLimit(Area(w, h), true);
+    Zoom::SetLimit(Area(w, h));
 }
 
 // Without the key: up to 2.1.6, Camera was a rule for all.
@@ -122,7 +122,7 @@ void Look(const uint8_t* game, bool battlefield, bool editor) {
     if (!world || !NetLog::NetworkGame(game)) {
         // The limit of a network game stays when the others have left. "Only the picture" leaves
         // the game as it is, except where the players have to be equal.
-        if (!m.world) Zoom::SetLimit(editor || PictureOnly() ? 0 : Wanted(), false);
+        if (!m.world) Zoom::SetLimit(editor || PictureOnly() ? 0 : Wanted());
         return;
     }
     uint8_t* net = At<uint8_t*>(game, 0x1B4);

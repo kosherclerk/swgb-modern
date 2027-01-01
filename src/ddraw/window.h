@@ -18,6 +18,8 @@ namespace Window {
     // Translate between real client coordinates and game coordinates.
     void ClientToGame(int& x, int& y);
     void GameToClient(int& x, int& y);
+    // What the game was told last when it asked for the pointer, and where that is on the display
+    void PointerAt(int& gx, int& gy, float& dx, float& dy);
 }
 
 } // namespace swgbm

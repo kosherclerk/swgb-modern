@@ -173,7 +173,7 @@ static void DumpFrameBMP(const Frame& f) {
     FILE* fp = _wfopen(path.c_str(), L"wb");
     if (!fp) return;
     // 8-bit indexed: the exact palette indices the engine drew, plus its palette
-    int w = f.width, h = f.height, stride = (w + 3) & ~3;
+    int w = f.width, h = f.Rows(), stride = (w + 3) & ~3;
     BITMAPFILEHEADER fh = {};
     BITMAPINFOHEADER ih = {};
     fh.bfType = 0x4D42;
@@ -186,6 +186,7 @@ static void DumpFrameBMP(const Frame& f) {
     std::vector<uint8_t> row(stride, 0);
     for (int y = h - 1; y >= 0; y--) {
         memcpy(row.data(), f.pixels.data() + (size_t)y * w, w);
+        f.DialogRow(y, row.data());
         fwrite(row.data(), 1, stride, fp);
     }
     fclose(fp);
@@ -351,7 +352,7 @@ struct Stats {
         const DWORD ms = GetTickCount() - since;
         if (ms < 5000) return;
         LOG("present: %.1f fps (%.1f with new content, %.1f/s identical skipped), game %dx%d -> viewport %dx%d @%d,%d (%s)",
-            shown * 1000.0 / ms, fresh * 1000.0 / ms, skipped * 1000.0 / ms, f.width, f.height, vp.w, vp.h, vp.x, vp.y, backend);
+            shown * 1000.0 / ms, fresh * 1000.0 / ms, skipped * 1000.0 / ms, f.width, f.Rows(), vp.w, vp.h, vp.x, vp.y, backend);
         if (CfgBool("Debug", "ThreadReport", false)) {
             LOG("present: time per 5s: snapshot %.0f ms, present %.0f ms", snapshot * 1000.0 / TicksPerSecond(), present * 1000.0 / TicksPerSecond());
             LogThreadReport();
@@ -363,8 +364,8 @@ struct Stats {
 } // namespace
 
 Viewport Presenter::ViewportFor(const Frame& f, int cw, int ch) {
-    return Zoom::Crops(f.width, f.height) ? ComputeViewport(cw, ch, Zoom::DisplayW(), Zoom::DisplayH())
-                                           : ComputeViewport(cw, ch, f.width, f.height);
+    return Zoom::Crops(f.width, f.Rows()) ? ComputeViewport(cw, ch, Zoom::DisplayW(), Zoom::DisplayH())
+                                           : ComputeViewport(cw, ch, f.width, f.Rows());
 }
 
 // No primary surface yet (intro videos during startup): the overlay is shown
@@ -375,7 +376,7 @@ bool Presenter::BlankFrame(Frame& f) {
             if (!ovShared_.visible && !ovRender_.visible) return false;
     }
     const int w = std::max(1, State().modeW), h = std::max(1, State().modeH);
-    if (f.width != w || f.height != h) { f.width = w; f.height = h; f.pixels.assign((size_t)w * h, 0); }
+    if (f.width != w || f.height != h) { f.width = w; f.height = h; f.pixels.assign((size_t)w * h, 0); f.extra = 0; f.dialog = {}; }
     memset(f.palette, 0, sizeof(f.palette));
     f.MarkAll();
     return true;
@@ -387,7 +388,7 @@ bool Presenter::UpdateText(const Frame& f, int cw, int ch) {
     const Viewport vp = ViewportFor(f, cw, ch);
     int y0 = 0, y1 = 0;
     bool any = false;
-    if (!TextOverlay::Build(textOv_.pixels, vp.w, vp.h, f.width, f.height, f.palette, y0, y1, textOv_.spans, any)) {
+    if (!TextOverlay::Build(textOv_.pixels, vp.w, vp.h, f.width, f.Rows(), f.palette, y0, y1, textOv_.spans, any)) {
         textOv_.dirtyY0 = textOv_.dirtyY1 = 0;
         return false;
     }
@@ -534,7 +535,7 @@ void Presenter::Run() {
         const int cw = rc.right, ch = rc.bottom;
         // The zoom moves first: the text layer and the picture below must use the
         // same step, or the texts trail behind while it moves.
-        const bool zoomed = Zoom::Splits(frame.width, frame.height);
+        const bool zoomed = Zoom::Splits(frame.width, frame.Rows());
         const bool zoomMoving = zoomed && Zoom::Animate();
         if (zoomMoving) SetEvent(frameEvent_);   // keep presenting until the zoom settles
         const bool textDirty = UpdateText(frame, cw, ch);
@@ -568,13 +569,18 @@ void Presenter::Run() {
             const Viewport vp = ViewportFor(frame, cw, ch);
             opt.regions.clear();
             if (autoFilter_) {        // exact at whole-number sizes; at others nearest would make some pixels wider than their neighbours
-                const bool crops = Zoom::Crops(frame.width, frame.height);
-                const int gw = crops ? Zoom::DisplayW() : frame.width, gh = crops ? Zoom::DisplayH() : frame.height;
+                const bool crops = Zoom::Crops(frame.width, frame.Rows());
+                const int gw = crops ? Zoom::DisplayW() : frame.width, gh = crops ? Zoom::DisplayH() : frame.Rows();
                 opt.filter = vp.w % gw == 0 && vp.h % gh == 0 ? Filter::Nearest : Filter::Sharp;
             }
             // zoom: the game frame is larger than what is shown; the battlefield
             // and the panel are drawn as two regions, a page as one (see zoom.h)
-            if (Zoom::Crops(frame.width, frame.height)) Zoom::Regions(vp, frame.width, frame.height, opt.filter, opt.regions);
+            if (Zoom::Crops(frame.width, frame.Rows())) Zoom::Regions(vp, frame, opt.filter, opt.regions);
+            else if (frame.extra) {            // only the game's picture
+                opt.regions.push_back({vp.x, vp.y, vp.w, vp.h});
+                opt.regions[0].v1 = (float)frame.Rows() / frame.height;
+                opt.regions[0].filter = opt.filter;
+            }
             if (frame.Dirty()) { stats.fresh++; totalNew++; }
             const int64_t t1 = Ticks();
             const bool ok = r->Present(frame, vp, cw, ch, opt);

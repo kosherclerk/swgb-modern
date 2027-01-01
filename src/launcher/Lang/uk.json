@@ -354,7 +354,7 @@
  "Command panel": "Панель команд",
  "Zoom out": "Зменшення",
  "Zoom in": "Збільшення",
- "Keep the mouse inside the game while playing (not in menus or when paused)": "Утримувати мишу в межах гри під час гри (не в меню і не на паузі)",
+ "Keep the mouse inside the game (Alt+Tab or the Windows key frees it)": "Утримувати мишу в межах гри (Alt+Tab або клавіша Windows звільняє її)",
  "Faster orders in multiplayer (only the player who creates the game needs this)": "Швидші накази в мережевій грі (потрібно лише гравцеві, який створює гру)",
  "Your units react about 0.1 seconds after an order instead of 0.4, if the connection is good. The game speed stays the same, and the jerky first seconds of a match are over sooner. Has no effect in Expanding Fronts, where orders are already fast.": "За доброго з’єднання юніти реагують приблизно через 0,1 секунди після наказу, а не через 0,4. Швидкість гри не змінюється, а ривки на початку матчу тривають менше. Не діє в Expanding Fronts, де накази вже швидкі.",
  "Open the game menu when you Alt+Tab (pauses single-player games)": "Відкривати меню гри після Alt+Tab (ставить одиночну гру на паузу)",
