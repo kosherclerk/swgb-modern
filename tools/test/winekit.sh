@@ -5,10 +5,11 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../.." && pwd); to=$(realpath -m "$1")
 top=$(mktemp -d); trap 'rm -rf "$top"' EXIT; kit=$top/swgbm-wine-tests
-mkdir -p "$kit"/{tools/test,config,build/out,build/agent}
+mkdir -p "$kit"/{tools/test,config,build/out,build/agent,src/launcher/Core}
 (cd "$here" && py -3.15 -c 'import gamelib; gamelib.Agent.build()')
 cp "$here"/{*.py,agent.cpp,agent_start.cpp,wine.sh} "$kit/tools/test/"
 cp "$root/config/SWGBModern.ini" "$kit/config/"
+cp "$root/src/launcher/Core/Hotkeys.cs" "$kit/src/launcher/Core/"                      # the game's own hotkeys, for scrollkeys.py
 cp "$root"/build/out/{ddraw,dsound}.dll "$kit/build/out/"
 cp "$root"/build/agent/{agent.dll,agent_start.exe} "$kit/build/agent/"
 if [ $# -gt 1 ]; then mkdir "$kit/build/old"; cp "$2"/{ddraw,dsound}.dll "$kit/build/old/"; fi

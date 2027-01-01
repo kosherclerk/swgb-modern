@@ -520,10 +520,15 @@ class Session:
         if getattr(self, 'ef_set', False): EfRegistry.restore()       # only its own: other tests may be using them
         for f in self.FILES:
             kept, there = os.path.join(self.keep, f), os.path.join(GAME, f)
-            if os.path.exists(kept):
-                shutil.copy2(kept, there)
-            elif os.path.exists(there):
-                os.remove(there)
+            end = time.time() + 10
+            while True:                                               # after a crash under Wine, the files stay open for a while
+                try:
+                    if os.path.exists(kept): shutil.copy2(kept, there)
+                    elif os.path.exists(there): os.remove(there)
+                    break
+                except PermissionError:
+                    if time.time() > end: raise
+                    time.sleep(.2)
         shutil.rmtree(self.keep)
 
     def keep_crash(self):
@@ -532,7 +537,8 @@ class Session:
             if self.wrapper or 'CRASH' not in self.log(): return
             to = os.path.join(ROOT, 'build', 'crashes', time.strftime('%m-%d %H.%M.%S ') + os.path.basename(sys.argv[0]) + ' %d' % self.p.pid); logs = os.path.dirname(logged('SWGBModern.log'))
             os.makedirs(to, exist_ok=True); shutil.copy2(os.path.join(logs, 'SWGBModern.log'), to)
-            shutil.copytree(os.path.join(logs, 'crash dumps'), to, dirs_exist_ok=True); shutil.copy2(os.path.join(self.dlls, 'ddraw.map'), to)
+            shutil.copytree(os.path.join(logs, 'crash dumps'), to, dirs_exist_ok=True)
+            if os.path.exists(map_ := os.path.join(self.dlls, 'ddraw.map')): shutil.copy2(map_, to)      # the kit for other PCs has none
             print('  the crash is kept in ' + to, file=sys.stderr)
         except (OSError, AttributeError) as e: print('  the crash could not be kept: %s' % e, file=sys.stderr)
 
