@@ -42,7 +42,7 @@ public static class WindowTest
     private static void Dialog(Window owner, Window w, string name)
     {
         var closed = w.ShowDialog(owner);
-        Picture(w, name);
+        Picture(w, name); FitBoth(w, w, name);
         w.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null); Settle();
         Check($"{name}: Esc closes it", closed.IsCompleted);
         if (!closed.IsCompleted) w.Close();
@@ -82,12 +82,24 @@ public static class WindowTest
     /// <summary>No text may be cut off, on one line or on several. Ending in "..." is fine for a path.</summary>
     private static void FitTest(Visual of, string where)
     {
-        foreach (var t in of.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.Bounds.Size != default && t.Text is { Length: > 3 }))   // 0x0: taken out of a list, not drawn
+        foreach (var t in of.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.Bounds.Size != default && TextOf(t).Length > 3))   // 0x0: taken out of a list, not drawn
         {
             // the space at the end of a wrapped line may be outside
             double wide = t.TextWrapping == TextWrapping.NoWrap ? t.TextLayout.WidthIncludingTrailingWhitespace : t.TextLayout.Width, high = t.TextLayout.Height;
-            if (wide > t.Bounds.Width + 1 || high > t.Bounds.Height + 1) Check($"{where}: no room for \"{t.Text}\" ({wide:0}x{high:0} in {t.Bounds.Width:0}x{t.Bounds.Height:0})", false);
+            if (wide > t.Bounds.Width + 1 || high > t.Bounds.Height + 1) Check($"{where}: no room for \"{TextOf(t)}\" ({wide:0}x{high:0} in {t.Bounds.Width:0}x{t.Bounds.Height:0})", false);
         }
+    }
+
+    /// <summary>Also of a text made of several parts, which has no Text of its own.</summary>
+    private static string TextOf(TextBlock t) => t.Inlines is { Count: > 0 } parts ? parts.Text ?? "" : t.Text ?? "";
+
+    /// <summary>In the font of Windows and in Inter: Linux has no Segoe UI, and the launcher brings Inter, which is wider.</summary>
+    private static void FitBoth(Window w, Visual of, string where)
+    {
+        FitTest(of, where);
+        w.FontFamily = new FontFamily("fonts:Inter#Inter"); Settle();
+        FitTest(of, where + ", Inter");
+        w.ClearValue(Window.FontFamilyProperty); Settle();
     }
 
     /// <summary>The first start takes the system's language, or English without a translation. A choice stays.</summary>
@@ -199,12 +211,16 @@ public static class WindowTest
                 SizeTest(vm, language);
             }
             foreach (var t in tabs.GetVisualDescendants().OfType<TextBlock>()) if (t.Text is { Length: > 3 } s) texts.Add(s);
-            FitTest(tabs, $"{language}, tab {i + 1}");
-            // Linux has no Segoe UI. The launcher brings Inter, which is wider.
-            w.FontFamily = new FontFamily("fonts:Inter#Inter"); Settle();
-            FitTest(tabs, $"{language}, tab {i + 1}, Inter");
-            if (i == 5) Picture(w, $"{language} {i + 1} Inter");
-            w.ClearValue(Window.FontFamilyProperty); Settle();
+            FitBoth(w, tabs, $"{language}, tab {i + 1}");
+            if (i == 5)
+            {
+                // what it says about DirectPlay depends on the PC, so each text is shown once
+                var said = (Avalonia.Controls.Documents.Run)tabs.GetVisualDescendants().OfType<TextBlock>().First(t => t.Inlines is { Count: 2 } && TextOf(t).StartsWith("DirectPlay")).Inlines![1];
+                foreach (var text in new[] { "Installed", "Not installed (the game may not start without it)", "Wine's own version is installed. Single player works, but multiplayer needs Microsoft's version." })
+                { said.Text = Lang.T(text); Settle(); FitBoth(w, tabs, $"{language}, tab {i + 1}, DirectPlay"); }
+                w.FontFamily = new FontFamily("fonts:Inter#Inter"); Picture(w, $"{language} {i + 1} Inter"); tabs.GetVisualDescendants().OfType<ScrollViewer>().First(v => v.IsEffectivelyVisible).ScrollToEnd(); Picture(w, $"{language} {i + 1} Inter end");
+                w.ClearValue(Window.FontFamilyProperty); Settle();
+            }
             var scroll = tab.GetVisualDescendants().Concat(tabs.GetVisualDescendants()).OfType<ScrollViewer>().First();
             if (scroll.Extent.Height > scroll.Viewport.Height + 1) { scroll.ScrollToEnd(); Picture(w, $"{language} {i + 1} end"); }
         }
@@ -252,8 +268,11 @@ public static class WindowTest
         {
             tabs.SelectedIndex = 0; Settle();
             var part = (StackPanel)tabs.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "LINUX").Parent!;
-            ((TextBlock)part.Children[1]).Text = Lang.T("The game runs with {0}.").Replace("{0}", "Wine 11.23") + " " + Lang.T("Ready for single player and multiplayer.");
-            part.IsVisible = true; tabs.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.IsEffectivelyVisible).ScrollToHome(); Picture(w, $"{language} 1 linux"); part.IsVisible = false; Settle();
+            part.IsVisible = true;
+            string runs = Lang.T("The game runs with {0}.").Replace("{0}", "Wine 11.23") + " ";
+            foreach (var text in new[] { Lang.T("Wine is missing. The launcher helps you set it up when you click Play."), Lang.T("Your Wine can't run the game. Click \"Set up...\"."), runs + Lang.T("Ready for single player. Multiplayer needs one more download."), runs + Lang.T("Ready for single player and multiplayer.") })
+            { ((TextBlock)part.Children[1]).Text = text; Settle(); FitBoth(w, tabs, $"{language} 1 linux"); }
+            tabs.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.IsEffectivelyVisible).ScrollToHome(); Picture(w, $"{language} 1 linux"); part.IsVisible = false; Settle();
         }
 
         // the setup on Linux: without Wine, with one that fails, where the launcher can't install, and when only DirectPlay or nothing is missing

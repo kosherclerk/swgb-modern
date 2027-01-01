@@ -57,7 +57,7 @@
             </StackPanel>
             <StackPanel IsVisible="{x:Static local:MainViewModel.OnLinux}">
               <TextBlock Classes="section" Text="LINUX"/>
-              <TextBlock Text="{Binding LinuxText, Mode=OneWay}"/>
+              <TextBlock Text="{Binding LinuxText, Mode=OneWay}" TextWrapping="Wrap"/>
               <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                 <Button Content="Set up..." Click="LinuxSetup_Click"/>
                 <Button Content="Reset Wine..." Click="LinuxReset_Click" IsEnabled="{x:Static local:MainViewModel.CanResetWine}"/>
@@ -68,7 +68,7 @@
             <RadioButton GroupName="Use" Content="Only the picture: the game plays as it does without the mod" IsChecked="{Binding PictureOnly}"/>
             <TextBlock Classes="hint" Text="Only the picture: the mod draws the game on your screen, with your renderer, scaling and filter. Text, fog, zoom, sound, resolution, frame rate and multiplayer timing stay as in the original game or in Expanding Fronts. Fixes for crashes and for multiplayer games going out of sync stay on, and so does the camera for multiplayer if you set one. You can choose this for each version, and your other settings are kept."/>
             <TextBlock Classes="section" Text="MOD STATUS"/>
-            <TextBlock Text="{Binding InstallStateText}"/>
+            <TextBlock Text="{Binding InstallStateText}" TextWrapping="Wrap"/>
             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
               <Button Content="Install / Repair" Click="Install_Click" IsEnabled="{Binding CanInstall}"/>
               <Button Content="Uninstall..." Click="Uninstall_Click" IsEnabled="{Binding CanUninstall}"/>
@@ -116,7 +116,7 @@
               <ComboBox ItemsSource="{Binding ModPrograms}" SelectedValue="{Binding ModProgram}" SelectedValueBinding="{Binding Value}" MinWidth="240"/>
             </StackPanel>
             <TextBlock Classes="section" Text="MULTIPLAYER"/>
-            <TextBlock><Run Text="Rules code for the selected version: "/><Run Text="{Binding RulesCode, Mode=OneWay}" Foreground="{StaticResource Accent}"/></TextBlock>
+            <TextBlock TextWrapping="Wrap"><Run Text="Rules code for the selected version: "/><Run Text="{Binding RulesCode, Mode=OneWay}" Foreground="{StaticResource Accent}"/></TextBlock>
             <TextBlock Classes="hint" Text="All players need the same code. If the codes differ, the game will go out of sync. To see what is different, use 'Multiplayer check...' on the Play tab."/>
             <TextBlock Classes="section" Text="MODS FOLDER"/>
             <Grid IsEnabled="{Binding ModIdle}">
@@ -134,7 +134,7 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8,4">
           <StackPanel>
             <TextBlock Classes="section" Text="PROFILE"/>
-            <TextBlock><Run Text="Current: "/><Run Text="{Binding ProfileText, Mode=OneWay}" Foreground="{StaticResource Accent}"/></TextBlock>
+            <TextBlock TextWrapping="Wrap"><Run Text="Current: "/><Run Text="{Binding ProfileText, Mode=OneWay}" Foreground="{StaticResource Accent}"/></TextBlock>
             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
               <Button Content="Faithful (original look)" Click="ProfileFaithful_Click"/>
               <Button Content="Enhanced (all improvements)" Click="ProfileEnhanced_Click"/>
@@ -311,7 +311,7 @@
             <TextBlock Classes="section" Text="MULTIPLAYER"/>
             <CheckBox Content="Faster orders in multiplayer (only the player who creates the game needs this)" IsChecked="{Binding FastTurns}"/>
             <TextBlock Classes="hint" Text="Your units react about 0.1 seconds after an order instead of 0.4, if the connection is good. The game speed stays the same, and the jerky first seconds of a match are over sooner. Has no effect in Expanding Fronts, where orders are already fast."/>
-            <TextBlock><Run Text="DirectPlay: "/><Run Text="{Binding DirectPlayText, Mode=OneWay}"/></TextBlock>
+            <TextBlock TextWrapping="Wrap"><Run Text="DirectPlay: "/><Run Text="{Binding DirectPlayText, Mode=OneWay}"/></TextBlock>
             <Button Content="Enable DirectPlay (requires administrator rights)" HorizontalAlignment="Left" Margin="0,8,0,0"
                     IsVisible="{Binding DirectPlayMissing}" Click="DirectPlay_Click"/>
             <StackPanel IsVisible="{Binding ShowMultiplayerNeeds, Mode=OneWay}">
