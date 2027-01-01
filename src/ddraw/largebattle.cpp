@@ -23,7 +23,7 @@ uint32_t __stdcall GroundHook(const float* speed) {
     static const uint8_t* known = nullptr;
     if (!memcmp(tail, own, sizeof(own))) return Ground(speed, kind, tail[5]);
     if (tail[0] != 0xE9) return g_oldGround(speed);
-    const uint8_t* to = tail + 5 + At<int32_t>(tail, 1);
+    const auto to = (const uint8_t*)CallTarget((uintptr_t)tail);
     if (to != known) {
         known = to;
         number = !memcmp(to, ef, sizeof(ef)) && to[9] == 0xB8 && At<uint32_t>(to, 10) == (uint32_t)(uintptr_t)(tail + 6) && to[14] == 0xFF && to[15] == 0xE0

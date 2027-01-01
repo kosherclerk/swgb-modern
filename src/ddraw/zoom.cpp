@@ -35,13 +35,6 @@ volatile float g_zDrawn = 0;       // the same for the picture being presented
 double g_lastChange = -100;
 Shortcut g_keyIn, g_keyOut, g_keyReset;
 
-double Seconds() {
-    static LARGE_INTEGER f = [] { LARGE_INTEGER x; QueryPerformanceFrequency(&x); return x; }();
-    LARGE_INTEGER c;
-    QueryPerformanceCounter(&c);
-    return (double)c.QuadPart / f.QuadPart;
-}
-
 void ReadSettings() {
     g_enabled = CfgBool("Zoom", "Enabled", false);
     g_zMin = g_zPlayer = g_enabled ? std::clamp(CfgInt("Zoom", "MaxOut", 70), 40, 100) / 100.0f : 1;

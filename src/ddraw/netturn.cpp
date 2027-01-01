@@ -311,8 +311,6 @@ int __fastcall Calc(uint8_t* speed, void* edx, uint32_t* gran, uint32_t* buf, in
     return 1;
 }
 
-uintptr_t Target(uintptr_t call) { return call + 5 + At<int32_t>((const void*)call, 1); }
-
 void ApplyTurns(uintptr_t calc, uintptr_t end) {
     const uintptr_t step = calc - 0x4D0, frame = calc - 0x10, received = calc - 0x6E0, least = calc - 0x5AE, send = calc + 0x254;
     static const uint8_t calcIs[] = {0x83, 0xEC, 0x10, 0x53, 0x55, 0x56}, stepIs[] = {0x56, 0x8B, 0xF1, 0x8B, 0x86, 0x3C, 0x02, 0, 0},
@@ -321,7 +319,7 @@ void ApplyTurns(uintptr_t calc, uintptr_t end) {
     if (!PatchCheck(calc, calcIs, sizeof(calcIs)) || !PatchCheck(step, stepIs, sizeof(stepIs)) || !PatchCheck(frame, frameIs, sizeof(frameIs)) ||
         !PatchCheck(received, receivedIs, sizeof(receivedIs)) || !PatchCheck(least, leastIs, sizeof(leastIs)) || !PatchCheck(end, endIs, sizeof(endIs)) ||
         !PatchCheck(step + 0x13, call, 1) || !PatchCheck(step + 0x1A, call, 1) || !PatchCheck(send, call, 1)) { LOG("shorter turns: not recognised"); Patched("shorter turns", false); return; }
-    g_lap = (TimerFn)Target(step + 0x13); g_reset = (TimerFn)Target(step + 0x1A); g_send = (SendFn)Target(send);
+    g_lap = (TimerFn)CallTarget(step + 0x13); g_reset = (TimerFn)CallTarget(step + 0x1A); g_send = (SendFn)CallTarget(send);
     Cave c;
     c.raw({0x60, 0x55}); c.call((uintptr_t)&Hold);                 // pushad; push ebp (net); call
     c.raw({0x83, 0xC4, 0x04, 0x85, 0xC0, 0x61, 0x75, 0x07});       // add esp,4; test eax,eax; popad; jne on

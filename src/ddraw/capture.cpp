@@ -25,13 +25,6 @@ Shortcut g_key;
 double g_pre = 3, g_post = 3;   // seconds before / after the key press
 int g_fps = 30;
 
-double Now() {
-    static LARGE_INTEGER f = [] { LARGE_INTEGER x; QueryPerformanceFrequency(&x); return x; }();
-    LARGE_INTEGER c;
-    QueryPerformanceCounter(&c);
-    return (double)c.QuadPart / f.QuadPart;
-}
-
 // ---------------------------------------------------------------- recorder
 struct Raw { double t = 0; int w = 0, h = 0; uint32_t pal[256]; std::vector<uint8_t> px; };
 struct Rec { double t = 0; int w = 0, h = 0; bool key = false; uint32_t pal[256]; std::vector<uint8_t> data; };
@@ -118,7 +111,7 @@ DWORD WINAPI RecorderThread(LPVOID) {
             bytes += rec.data.size();
             g_ring.push_back(std::move(rec));
         }
-        double now = Now(), trig = g_trigger.load();
+        double now = Seconds(), trig = g_trigger.load();
         // keep the pre-roll (back to its keyframe); while a capture runs, everything since t0 - pre
         double keepFrom = (trig > 0 ? std::min(trig, now) : now) - g_pre - 1.1;
         // drop everything before the newest keyframe that is still older than keepFrom
@@ -416,7 +409,7 @@ bool Capture::IsHotkeyMessage(UINT msg, WPARAM wp) {
 void Capture::OnFrame(const Frame& f) {
     if (g_saving) return;                    // its pictures still take their memory
     if (!g_on || f.width <= 0 || f.pixels.size() != (size_t)f.width * f.height) return;
-    double now = Now();
+    double now = Seconds();
     if (now - g_lastQueued < 1.0 / g_rate.load() - 0.002) return;
     g_lastQueued = now;
     Raw* r = nullptr;
@@ -452,7 +445,7 @@ void Capture::OnFrame(const Frame& f) {
 void Capture::OnGameFrame() {
     if (!g_on) return;
     if (!g_gameTid) { g_gameTid = GetCurrentThreadId(); g_gameThread = OpenThread(THREAD_QUERY_INFORMATION, FALSE, g_gameTid); }
-    double now = Now();
+    double now = Seconds();
     if (g_lastGameFrame > 0) {
         double gap = now - g_lastGameFrame;
         int us = (int)(gap * 1e6);
@@ -475,7 +468,7 @@ static bool Press(double now) {
 
 void Capture::Tick(HWND hwnd, int presented, int newContent, double presentMs) {
     if (!g_on) return;
-    double now = Now();
+    double now = Seconds();
     g_st.presentMs += presentMs; g_st.presentCount++;
     // hotkey (edge-triggered, only while the game window is in front)
     static bool down = false;
@@ -518,4 +511,4 @@ void Capture::Tick(HWND hwnd, int presented, int newContent, double presentMs) {
 } // namespace swgbm
 
 // For tools/test/fakegame.cpp: presses the capture key if asked; how many captures were saved.
-extern "C" LONG WINAPI SwgbmCapture(BOOL press) { if (press && swgbm::g_on) swgbm::Press(swgbm::Now()); return swgbm::g_saved; }
+extern "C" LONG WINAPI SwgbmCapture(BOOL press) { if (press && swgbm::g_on) swgbm::Press(swgbm::Seconds()); return swgbm::g_saved; }

@@ -24,6 +24,13 @@ private:
 // A value of the engine or of a file, at any address.
 template <class T> T At(const void* p, int offset = 0) { T v; memcpy(&v, (const uint8_t*)p + offset, sizeof(v)); return v; }
 
+// The exact clock of the PC.
+inline double Milliseconds() {
+    static const double f = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return 1000.0 / q.QuadPart; }();
+    LARGE_INTEGER q; QueryPerformanceCounter(&q); return q.QuadPart * f;
+}
+inline double Seconds() { return Milliseconds() / 1000; }
+
 // Directory of the game (where the exe lives); config file lives here.
 const std::wstring& GameDir();
 const std::wstring& LogDir();     // logs, crash dumps and captures: <game>\SWGBModern\logs, or [Debug] LogFolder

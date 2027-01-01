@@ -257,13 +257,6 @@ struct LateScroll {
 } g_late;
 constexpr double kShow = 2;               // from the finished picture until the graphics card has it (ms, at most)
 
-double Milliseconds() {
-    static const double f = [] { LARGE_INTEGER n; QueryPerformanceFrequency(&n); return 1000.0 / n.QuadPart; }();
-    LARGE_INTEGER t;
-    QueryPerformanceCounter(&t);
-    return t.QuadPart * f;
-}
-
 extern "C" float __cdecl SwgbmScrollDistance(float ratio, int intervalMs, int routine) {
     const double elapsed = (double)ratio * intervalMs, most = floor(70.0 / g_framePeriod);
     if (intervalMs <= 0) return 0;
@@ -533,10 +526,10 @@ void ApplyScrollKeys(uintptr_t keyScroll) {
     if (!keyScroll || !PatchCheck(call, callIs, 2) || !PatchCheck(call + 6, gameIs, 1) || !PatchCheck(ask - 3, askIs, sizeof(askIs))) { LOG("scroll keys: not recognised"); Patched("scroll keys", false); return; }
     g_scrollKeys.state = At<BOOL(WINAPI**)(PBYTE)>((uint8_t*)call, 2);
     g_scrollKeys.game = At<void**>((uint8_t*)call, 7);
-    g_scrollKeys.keyOf = (ScrollKeys::KeyOf)(ask + 5 + At<int32_t>((uint8_t*)ask, 1));
+    g_scrollKeys.keyOf = (ScrollKeys::KeyOf)CallTarget(ask);
     std::vector<uintptr_t> asks;
     for (uintptr_t at = ask; at < keyScroll; at++)
-        if (*(uint8_t*)at == 0xE8 && at + 5 + At<int32_t>((uint8_t*)at, 1) == (uintptr_t)g_scrollKeys.keyOf) asks.push_back(at);
+        if (*(uint8_t*)at == 0xE8 && CallTarget(at) == (uintptr_t)g_scrollKeys.keyOf) asks.push_back(at);
     bool ok = asks.size() == 8 && PatchJump(call, (void*)&ScrollKeyState, 6, true);
     for (uintptr_t at : asks) ok = ok && PatchJump(at, (void*)&ScrollKey, 5, true);
     g_scrollKeys.newest = ok && CfgBool("Fixes", "SmoothScroll", true) && NewestTreeKey();
@@ -1136,7 +1129,7 @@ void ApplyShuffle(const ExeLayout& L) {
     const auto calls = [&](uintptr_t at) {
         static const uint8_t after[] = {0x0F, 0xAF, 0xF0, 0xB8, 0x03, 0x00, 0x01, 0x80};      // imul esi,eax; mov eax,the number for "/ 32767"
         const uint8_t call = 0xE8;
-        return PatchCheck(at, &call, 1) && at + 5 + At<int32_t>((void*)at, 1) == L.rand && PatchCheck(at + 5, after, sizeof(after));
+        return PatchCheck(at, &call, 1) && CallTarget(at) == L.rand && PatchCheck(at + 5, after, sizeof(after));
     };
     bool ok = calls(first) && calls(second);
     if (ok) {
@@ -1146,25 +1139,30 @@ void ApplyShuffle(const ExeLayout& L) {
     LOG("crash at the start of a match: %s", Patched("start of a match", ok) ? "fixed" : "not recognised");
 }
 
-void ApplyEngine(const ExeLayout& L) {
-    LOG("engine patches for %s", L.name);
+// The fixes that are the same for all three programs. One list, so that none is missing for one of them.
+void ApplyCommon(const ExeLayout& L, bool ef) {
     ApplyFtol(L);
-    ApplyFrameRate(L);
-    ApplySmoothScroll(L);
     ApplyScrollKeys(L.keyScroll);
-    ApplyViewRounding(L);
-    ApplyScreens(L);
+    ApplyScreens(L);                       // EF has not touched the fades (compared in memory, EF 1.5.5)
     ApplyMapView(L);
     ApplyAutoSave(L);
     ApplyShuffle(L);
     NetLog::Apply(L.game, L.rand);
     LargeBattle::Apply();
     MapGround::Apply(L.game, L.groundRule, L.mapMaker, L.seen);
-    NetTurn::Apply(L.loop, L.turnCalc, L.turnEnd);
-    Camera::Apply(L.chatSend, L.chatShow);
+    Camera::Apply(L.chatSend, L.chatShow, ef);
     NetFix::NoteErrors(L.playError);
     g_trace = CfgBool("Debug", "CameraTrace", false);
     Effects::InstallEngineHooks(L.blitter, L.blitState);
+}
+
+void ApplyEngine(const ExeLayout& L) {
+    LOG("engine patches for %s", L.name);
+    ApplyFrameRate(L);
+    ApplySmoothScroll(L);
+    ApplyViewRounding(L);
+    ApplyCommon(L, false);
+    NetTurn::Apply(L.loop, L.turnCalc, L.turnEnd);      // EF has its own netturn.cpp: turns from 34 ms, and it goes on in the background
     ApplyScreenSize(L);
 }
 
@@ -1226,24 +1224,12 @@ void ApplyExpandingFronts(const ExeLayout& L) {
     g_ownTurns = true;
     LOG("engine patches for Expanding Fronts, screen size: %s", own ? "EF's own" : "this mod's");
     ApplyFirstAttack();
-    ApplyFtol(L);
     if (CfgBool("Fixes", "SmoothScroll", true)) {
         ApplySmoothScroll(L);
         ApplyViewRounding(L);
         LOG("Expanding Fronts, exact camera: %s", Patched("exact camera", ExactCamera()) ? "ok" : "not recognised");
     }
-    ApplyScrollKeys(L.keyScroll);
-    ApplyScreens(L);                       // EF has not touched the fades (compared in memory, EF 1.5.5)
-    ApplyMapView(L);
-    ApplyAutoSave(L);
-    ApplyShuffle(L);
-    NetLog::Apply(L.game, L.rand);
-    LargeBattle::Apply();
-    MapGround::Apply(L.game, L.groundRule, L.mapMaker, L.seen);   // EF has its own netturn.cpp: turns from 34 ms, and it goes on in the background
-    Camera::Apply(L.chatSend, L.chatShow, true);
-    NetFix::NoteErrors(L.playError);
-    g_trace = CfgBool("Debug", "CameraTrace", false);
-    Effects::InstallEngineHooks(L.blitter, L.blitState);
+    ApplyCommon(L, true);
     if (!own) { ApplyScreenSize(L); return; }
     Zoom::Wait();
     ApplyTooltip(L);
@@ -1390,11 +1376,8 @@ static const uint8_t* TracedView() {
     return g_trace && Patches::OnBattlefield() ? view : nullptr;   // after a battle the view is freed memory
 }
 static void Trace(FILE* f, int x, int y) {
-    static LARGE_INTEGER q = [] { LARGE_INTEGER n; QueryPerformanceFrequency(&n); return n; }();
     if (!f) return;
-    LARGE_INTEGER t;
-    QueryPerformanceCounter(&t);
-    fprintf(f, "%.2f,%d,%d\n", t.QuadPart * 1000.0 / q.QuadPart, x, y);
+    fprintf(f, "%.2f,%d,%d\n", Milliseconds(), x, y);
     fflush(f);
 }
 static struct { bool any; int x, y; } g_copied;                    // the picture on the primary surface, under its lock

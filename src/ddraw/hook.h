@@ -16,6 +16,8 @@ void* HookIAT(HMODULE module, const char* dll, const char* func, void* replaceme
 // Write bytes into code/data of the main module (handles page protection).
 bool PatchBytes(void* addr, const void* data, size_t len);
 bool PatchCheck(uintptr_t addr, const void* expect, size_t len);
+// Where the 5-byte call or jump at addr goes.
+inline uintptr_t CallTarget(uintptr_t addr) { return addr + 5 + At<int32_t>((const void*)addr, 1); }
 // Write a 5-byte relative JMP/CALL at addr to target (pads with NOPs up to len).
 bool PatchJump(uintptr_t addr, void* target, size_t len, bool call = false);
 // A few instructions of our own, for places in the engine that need more than a changed

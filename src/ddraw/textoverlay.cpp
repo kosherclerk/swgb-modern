@@ -81,13 +81,6 @@ bool IsZoomScreen(const DDSurface* s) {
     return s && !s->IsPrimary() && Zoom::Splits(s->w_, s->h_);
 }
 
-double Now() {
-    static LARGE_INTEGER f = [] { LARGE_INTEGER x; QueryPerformanceFrequency(&x); return x; }();
-    LARGE_INTEGER c;
-    QueryPerformanceCounter(&c);
-    return (double)c.QuadPart / f.QuadPart;
-}
-
 inline uint64_t Mix(uint64_t h, uint64_t v) { return (h ^ v) * 0x9E3779B97F4A7C15ull ^ (h >> 29); }
 
 uint64_t Signature(const Item& it, const TextOverlay::Draw& d) {
@@ -927,7 +920,7 @@ bool TextOverlay::Build(std::vector<uint32_t>& px, int cw, int ch, int frameW, i
     const bool crops = Zoom::Crops(frameW, frameH);
     const int dispW = crops ? Zoom::DisplayW() : frameW, dispH = crops ? Zoom::DisplayH() : frameH;
     const float kx = (float)cw / dispW, ky = (float)ch / dispH;
-    double since = zoomed ? Now() - Zoom::LastChange() : 99;
+    double since = zoomed ? Seconds() - Zoom::LastChange() : 99;
     const float labelA = zoomed && since < 1.5 ? 1.0f : since < 2.0 ? (float)(1.0 - (since - 1.5) / 0.5) : 0.0f;
     static float lastLabelA = -1, lastKx = 0, lastKy = 0, lastZoom = 0;
     const float zoomNow = zoomed ? Zoom::Current() : 1.0f;
