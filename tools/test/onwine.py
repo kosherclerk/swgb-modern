@@ -4,6 +4,7 @@ the mouse lock, Alt+Enter, and quitting.
 usage: onwine.py [folder with the dlls] [renderers...]"""
 import sys
 from gamelib import *
+from netstate import Net
 
 args = sys.argv[1:]
 dlls = args.pop(0) if args and os.path.isdir(args[0]) else None
@@ -60,6 +61,10 @@ for name in names:
             a = camera(); move(SW - 1, SH // 2 - 100); time.sleep(.8); move(SW // 2, SH // 2 - 200); check(name, 'the edge scrolls the map', camera() != a)
             time.sleep(.3); a = camera(); key(0x25, True); time.sleep(.6); key(0x25, False); check(name, 'an arrow key does too', camera() != a)
             time.sleep(.5); a = camera(); time.sleep(1); check(name, 'then it stands still', camera() == a)
+            net = Net(s.p._handle)
+            for what, k in (('F3', 0x72), ('the Pause key', 0x13)):
+                for n, paused in ((1, True), (2, False)) * 2:
+                    key(k); check(name, '%s, press %d: %s' % (what, n, 'paused' if paused else 'playing'), settles(net.paused, paused, 2) == paused)
             key(0x12, True); key(0x0D); key(0x12, False); time.sleep(1.5)
             r = rect(w); check(name, 'Alt+Enter: a window %s' % (r,), r != whole)
             key(0x12, True); key(0x0D); key(0x12, False)

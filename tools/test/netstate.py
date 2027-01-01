@@ -25,6 +25,11 @@ class Net:
 
     def u(self, at): return struct.unpack('<I', self.read(at, 4))[0]
 
+    def paused(self):
+        """also in a single-player game: the engine's own flag, so no guess from the picture"""
+        world = self.u(self.u(self.at) + 0x420)
+        return bool(world and self.read(world + 0x28, 1)[0])
+
     def text(self, at): return self.read(at, 40).split(b'\0')[0].decode('latin1')
 
     def screen(self):

@@ -345,6 +345,7 @@ The mod and its tests read these places. The mod's [faster calculations](HowItWo
 | Game `+9C4h` | The team of each place, one byte each. 6 is random. |
 | Game `+13F4h` | The civilization of each place, one byte each. 30 is random. |
 | World `+10h` | Time of the battle. It stands still while the game is paused. |
+| World `+28h` | 1 while the battle is paused, one byte |
 | World `+48h`, `+4Ch` | Number of players, and the list of players. The first one owns the animals and plants. |
 | World `+ACh`, `+B4h` | List of all things on the map by their number, and how many there are. Things with a negative number are in a second list at `+B8h`, `+C0h`. |
 | Player `+78h` | The player's units: `+4` is the list, `+8` is their number |

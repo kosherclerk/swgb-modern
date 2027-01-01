@@ -54,7 +54,7 @@ ingame = [('panels of all civilizations, Clone Campaigns', game('panels.py', 'ba
           ('focus and screens', game('screens.py')), ('focus taken from another program', game('behind.py')), ('Alt+Tab pauses the battle', game('alttab.py')), ('Alt+Tab pauses the battle, base game', game('alttab.py', 'Battlegrounds.exe')), ('focus and screens with zoom, base game', game('screens.py', 'Battlegrounds.exe', 1)),
           ('leaving the game on Wayland', game('wayland.py')), ('leaving the game on Wayland, base game', game('wayland.py', 'Battlegrounds.exe')), ('mouse lock', game('mouse.py')), ('mouse lock, base game, windowed', game('mouse.py', 'Battlegrounds.exe', 'windowed')),
           ('window, closing in the intro, odd settings', game('window.py')),
-          ('menus without freezes', game('menus.py')), ('menus without freezes, base game', game('menus.py', 'Battlegrounds.exe')),
+          ('menus without freezes', game('menus.py')), ('every press of the pause key counts', game('pausekey.py')), ('menus without freezes, base game', game('menus.py', 'Battlegrounds.exe')),
           ('first start without a wait', game('start.py')), ('first start without a wait, base game', game('start.py', 'Battlegrounds.exe')),
           ('only the picture', game('picture.py')), ('automatic filter', game('autofilter.py')),
           ('autosave', game('autosave.py')), ('autosave, 20 fps', game('autosave.py', '20')), ('autosave, base game', game('autosave.py', 'Battlegrounds.exe')),
@@ -81,7 +81,7 @@ eftests = [('Expanding Fronts: ' + n, game(*a)) for n, a in (
     ('only the visible part is drawn', ('zoomview.py', ef, 1)), ('hint while zoomed', ('hint.py', ef)),
     ('tooltip while zoomed', ('tooltip.py', ef)), ('technology tree', ('techtree.py', ef, 1)), ('HD text', ('hdtext.py', ef)),
     ('4 GB option', ('fourgb.py', ef)), ('names and chat while typing', ('inputline.py', ef)), ('Save Game with zoom', ('savezoom.py', ef, 1)), ('first attack', ('firstattack.py', ef)), ('network game', ('multiplayer.py', 'ef')), ('network game, the unlucky number at the start', ('multiplayer.py', 'unlucky_ef')), ('network game, somebody joins', ('multiplayer.py', 'join_ef')), ('network game, the host does not answer', ('multiplayer.py', 'noanswer_ef')),
-    ('focus and screens', ('screens.py', ef, 1)), ('Alt+Tab pauses the battle', ('alttab.py', ef)), ('leaving the game on Wayland', ('wayland.py', ef)), ('the panels of all civilizations', ('panels.py', ef)), ('mouse lock', ('mouse.py', ef)), ('menus without freezes', ('menus.py', ef)), ('autosave', ('autosave.py', ef)), ('nothing grows from battle to battle', ('leaks.py', ef)), ('first start without a wait', ('start.py', ef)))]
+    ('focus and screens', ('screens.py', ef, 1)), ('Alt+Tab pauses the battle', ('alttab.py', ef)), ('leaving the game on Wayland', ('wayland.py', ef)), ('the panels of all civilizations', ('panels.py', ef)), ('mouse lock', ('mouse.py', ef)), ('menus without freezes', ('menus.py', ef)), ('every press of the pause key counts', ('pausekey.py', ef)), ('autosave', ('autosave.py', ef)), ('nothing grows from battle to battle', ('leaks.py', ef)), ('first start without a wait', ('start.py', ef)))]
 everything = offline + nogame + ingame + eftests
 
 # which tests a source file needs (the first that fits); a file not listed here needs all of them
@@ -89,7 +89,7 @@ NEEDS = [(r'ddraw/inputline', 'inputline'), (r'src/launcher/Core/(Installer|CdMu
          (r'ddraw/text(layer|overlay)', 'leaks hdtext zoom zoomview savezoom dialog tooltip techtree'), (r'ddraw/effects', 'fog camera leaks'),
          (r'ddraw/camera', 'viewlimit multiplayer'), (r'ddraw/zoom', 'viewlimit zoom zoomkeys efzoom zoomstart zoomview hint savezoom dialog tooltip partial screens'), (r'ddraw/(resources|slp)', 'panels techtree tooltip savebackup savezoom'),
          (r'ddraw/patches', 'firstattack panels inputline camera rate fog zoom zoomview hint savezoom dialog tooltip techtree screens alttab mouse autosave start menus multiplayer'), (r'ddraw/netlog', 'multiplayer autosave mouse'), (r'ddraw/(mapground|netturn|netlost)', 'multiplayer'), (r'test/(peer|netstate)\.py', 'multiplayer'),
-         (r'ddraw/(presenter|backends/)|shaders', 'vkcheck autofilter partial renderers screenrate safestart inputline'), (r'ddraw/window', 'keys zoomkeys mouse screens behind alttab wayland window dialog inputline savezoom'),
+         (r'ddraw/(presenter|backends/)|shaders', 'vkcheck autofilter partial renderers screenrate safestart inputline'), (r'ddraw/window', 'keys pausekey zoomkeys mouse screens behind alttab wayland window dialog inputline savezoom'),
          (r'ddraw/(audiofix|netfix)|src/dsound/', 'sanitize menus versions multiplayer'), (r'ddraw/video', 'window'),
          (r'ddraw/crash', 'efcrash failures sanitize renderers'), (r'ddraw/(capture|diag)', 'sanitize textlayer renderers'), (r'ddraw/dllmain', 'versions menus start autosave sanitize')]
 

@@ -3,6 +3,7 @@ of that size, from the first picture on, also after a menu; the scenario editor 
 usage: viewlimit.py [program] [own: Expanding Fronts with its own resolution patch] [folder with an older build's DLLs]"""
 import sys
 from gamelib import *
+from netstate import Net
 
 own = 'own' in sys.argv and not sys.argv.remove('own')
 exe = program(); dlls = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else None
@@ -46,7 +47,13 @@ def dark(p):
 
 
 def battle(s, kind):
-    move(SW // 2, SH // 20); key(0x72); time.sleep(1)                       # F3: nothing moves
+    move(SW // 2, SH // 20)
+    net = Net(s.p._handle, 'x1' not in exe and not ef)
+    for n in range(3):                                                      # F3: nothing moves
+        key(0x72); time.sleep(1)
+        if net.paused(): break
+        print('     F3 number %d did not pause the battle' % (n + 1))
+    check('%s: paused for the comparison' % kind, net.paused())
     now, want = seen(s); start = grab(); start.save(name_ + kind + '.png')
     check('%s: as much of the map as with 1366x768 (%d of %d pixels)' % (kind, now, want), .97 < now / want < 1.03, s.log()[-900:])
     for n in range(3): wheel(-1); time.sleep(.3)
