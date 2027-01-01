@@ -391,7 +391,15 @@ The random number is between 0 and 32767. For all numbers except the highest, th
 - **How it looks:** the game closes at the waiting screen, right before the battle. The error is `c0000005` at an address from `00000000` to `00000007`.
 - **Where:** `0x519E91` and `0x519EBB` in Clone Campaigns and Expanding Fronts, `0x518651` and `0x51867B` in the base game.
 
-The game calculates many other random choices in the same way. We haven't checked if the highest number causes problems there too.
+The game calculates random choices this way in 115 places in Clone Campaigns. We looked for those that use the result as a position in a list, by reading the code:
+
+| Where | What it does | Can it go wrong? |
+|---|---|---|
+| `0x519E91`, `0x519EBB` | Shuffles the places of the room | Yes, this is the crash above |
+| `0x4DE00D`, `0x4DE02E`, `0x4E6B51`, `0x4E6B70` | Picks a random tile of the map | No, it multiplies by the size minus 1 |
+| `0x6236A8`, `0x6236D1` (base game `0x61F938`, `0x61F961`) | Gives the players of a scenario random places | It would leave one player without units, but the game never uses it: both calls that start a scenario (`0x61E393`, `0x61E640`) turn this option off |
+
+The search followed the result for 40 instructions, and not into other functions. So it can have missed a place.
 
 [How the mod fixes it](HowItWorks.md#crash-at-the-start-of-a-match)
 

@@ -200,6 +200,8 @@ The first and second change lower the load only a little, by 1 to 4 percentage p
 
 The changes for cliffs and enemies matter most. Computer players choose the targets of all their units at once, about twice per second. In a battle with 7 computer players at Hardest, a frame with these calculations took 60 to 80 ms instead of 17 ms, so the game stuttered. In about 80 seconds of this battle, there were 80 such frames before the change and 2 after it. The average rose from 51 to 55 fps.
 
+After version 2.1.6, we measured two saved battles of this kind again, for about 2,450 frames each. 99% of the frames took less than 27 ms, and none took more than 33 ms. The rest of the work is spread over many small parts of the engine. The largest single place needs about 1% of the time of the game's thread.
+
 **On slower PCs.** These changes matter more there, because a slow processor has no time to spare. We played the same saved battle in two copies of Expanding Fronts, one with all these changes and one with only the first few (ground, distances, waits, and a slower check for cliffs). Both could use only a limited share of one processor core:
 
 | Share of a core | View | Before | After |
