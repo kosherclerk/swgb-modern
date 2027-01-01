@@ -38,8 +38,9 @@ DDState& State() {
 struct Lock_ : Locked { Lock_() : Locked(State().lock) {} };
 
 static void NotifyPrimaryChanged(bool flip) {
-    if (flip) Capture::OnGameFrame();
-    Presenter::Get().FrameReady(flip);
+    if (!flip) { Presenter::Get().FrameReady(false); return; }
+    Capture::OnGameFrame();
+    Patches::PictureShown([] { Presenter::Get().FrameReady(true); });
 }
 
 // Copy one row to the screen surface, writing only the 16-byte blocks that

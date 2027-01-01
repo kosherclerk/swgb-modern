@@ -1,6 +1,7 @@
 """Technology tree: while it scrolls, every picture must be a part of the tree
 as it looks at rest - no torn pieces, no texts left behind or missing.
 Without zoom only: scaled by a fraction, no picture is another one shifted.
+With both arrow keys down, it must go the way of the one pressed last.
 The numbers of the levels must not cover the text below them.
 On a high screen (1440) only: the tree must reach the bottom.
 usage: techtree.py [program] <hdtext 0|1> [height] [folder with the dlls]"""
@@ -71,6 +72,22 @@ with Session(exe=exe, dlls=sys.argv[3] if len(sys.argv) > 3 else None, Display__
             prev = p
         print('  steps', steps)
         if not any(steps): bad.append(name + ': it did not scroll')
+    if H == 1080:
+        def way():
+            time.sleep(.1); out = set(); a = grab(x0, y0, w, h)
+            for _ in range(4):
+                b = grab(x0, y0, w, h)
+                out.add('right' if offset(a, b) else 'left' if offset(b, a) else 'stands'); a = b
+            return out - {'stands'} or {'stands'}
+        keys = {'right': 0x27, 'left': 0x25}
+        scroll(keys['right'], .5)                               # away from the end
+        for old, new in (('left', 'right'), ('right', 'left')):
+            key(keys[old], True); alone = way()
+            key(keys[new], True); both = way()
+            key(keys[new], False); again = way()
+            key(keys[old], False); time.sleep(.3)
+            print('%s, then %s too: %s, %s, and %s again: %s' % (old, new, alone, both, old, again))
+            if (alone, both, again) != ({old}, {new}, {old}): bad.append('%s was held when %s was pressed: it went %s' % (old, new, both))
     if not s.alive(): bad.append('the game ended')
 print('\n'.join(bad) if bad else 'ok')
 sys.exit(1 if bad else 0)

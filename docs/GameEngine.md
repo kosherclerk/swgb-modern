@@ -178,7 +178,15 @@ The engine turns the time since the last step into a distance and rounds it down
 
 The keys aren't fixed. The engine looks them up in its table of shortcuts, group 2 (`0x486B20`, the table is at `+0x12AC` in the game object). Commands 0 to 3 are left, right, up and down. Commands 4 to 7 are the same for a second set of keys.
 
-We found the same order in the technology tree, *left* before *right* (`0x464A99`). This is only read from the code, not tried.
+The technology tree has the same order, *left* before *right* (`0x464A99` in Clone Campaigns, `0x464069` in the base game). It always uses the Left and Right keys, not the table of shortcuts. We tried it: with both keys down, the tree went on to the left until its end.
+
+**Scrolling comes before the calculation.** For each picture, the game does three things in this order:
+
+1. It moves the camera. The main loop's function calls the screen's idle function (`0x5EF5BB` calls `0x429330` in Clone Campaigns, `0x5EB85B` calls `0x428A80` in the base game). In the map view this is `0x616960`, entry `+58h` of its function table. It calls one routine for the mouse at the edge (`0x616B60`) and one for the keys (entry `+148h`).
+2. It calculates the next step of the world (`0x5EFAD7` calls `0x4F8290`; `0x5EBD77` calls `0x4F6EA0`).
+3. It draws the picture, at the end of the same function (`0x4F8E45`, `0x4F7A55`).
+
+In a large battle, step 2 can take longer than the screen shows one picture. The camera was moved before that, so the late picture shows a position that is already old. The next picture then has to make up for it with a step twice as long. Players see this as a jerk while scrolling. The time of the last step is in the map view, `+D40h` for the mouse and `+D5Ch` for the keys. `+D44h` and `+D60h` say whether it is scrolling.
 
 ### Waiting
 

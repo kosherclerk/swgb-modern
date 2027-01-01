@@ -1,11 +1,14 @@
 """Camera movement test in the real game: every displayed frame of a scroll must
 move the picture by the same number of pixels, and only in the scroll direction.
 Uses the exact view positions the DLL records ([Debug] CameraTrace), so it needs
-no guessing from screenshots. Also changes of direction with both keys down.
+no guessing from screenshots. Also changes of direction with both keys down, and
+pictures that come late because the world takes long to calculate.
 usage: camera.py [program] [smoothfog 0|1] [renderer] [hz] [own]
 hz: as on a monitor that fast (VSync off, limited to that many pictures)
 own: Expanding Fronts sets the size of the game itself"""
+import ctypes as C
 import os
+import struct
 import sys
 import time
 from collections import Counter
@@ -23,13 +26,33 @@ RUNS = [('mouse right', (SW - 1, SH // 2 - 100)), ('mouse left', (0, SH // 2 - 1
         ('keys right', (0x27,)), ('keys left', (0x25,)), ('keys down', (0x28,)), ('keys up', (0x26,)), ('keys down-right', (0x28, 0x27, 1)), ('keys up-left', (0x26, 0x25, 1))]
 
 
-def rows():
+def rows(name='camera.csv'):
+    """time and place of every picture: that the game made, or (shown.csv) that the presenter took for the screen"""
     out = []
-    for line in open(os.path.join(GAME, 'camera.csv')).read().splitlines():
+    for line in open(os.path.join(GAME, name)).read().splitlines():
         a = line.split(',')
         if len(a) == 3:
             out.append((float(a[0]), int(a[1]), int(a[2])))
     return out
+
+
+def slow_world(pid, ms):
+    """Every eighth calculation of the world takes so much longer, as in a large battle: the call of
+    the game screen's update (0x5EFAD7 in Clone Campaigns) goes through a loop that reads the clock."""
+    k = C.windll.kernel32
+    k.OpenProcess.restype = k.VirtualAllocEx.restype = C.c_void_p
+    h = C.c_void_p(k.OpenProcess(0x38, 0, pid))
+    at, now = 0x5EFAD7, C.create_string_buffer(5)
+    k.ReadProcessMemory(h, C.c_void_p(at), now, 5, None)
+    if now.raw != b'\xe8' + struct.pack('<i', 0x4F8290 - at - 5): return False
+    page = k.VirtualAllocEx(h, None, 0x1000, 0x3000, 0x40)
+    clock = b'\xff\x15' + struct.pack('<I', 0x6543EC)            # call [timeGetTime]
+    wait = b'\x53' + clock + b'\x8b\xd8' + clock + b'\x2b\xc3\x83\xf8' + bytes([ms]) + b'\x72\xf3\x5b'   # push ebx; mov ebx,eax; again: sub eax,ebx; cmp eax,ms; jb again; pop ebx
+    count = struct.pack('<I', page + 0x800)
+    code = b'\x51\xff\x05' + count + b'\xf6\x05' + count + b'\x07\x75' + bytes([len(wait)]) + wait + b'\x59\xe9'    # push ecx; inc [count]; test byte [count],7; jne on; ...; on: pop ecx; jmp
+    code += struct.pack('<i', 0x4F8290 - page - len(code) - 4)
+    call = b'\xe8' + struct.pack('<i', page - at - 5)
+    return bool(k.WriteProcessMemory(h, C.c_void_p(page), code, len(code), None) and k.WriteProcessMemory(h, C.c_void_p(at), call, 5, None))
 
 
 failed = 0
@@ -88,6 +111,32 @@ with Session(exe=exe, ef={'Resolution Patch Enabled': 1} if own else None, dlls=
         ok = first == [back] and both in ([way], [back, way]) and again in ([back], [way, back]) and after in ([way], [back, way])
         failed += not ok
         print('%-5s %-16s %s' % ('ok' if ok else 'FAIL', name, '' if ok else 'old key %s, both %s, old key %s, new key %s' % (first, both, again, after)))
+    # A late picture has to show the map where it belongs at that time. The engine moves the camera
+    # before it calculates the world: the late picture then moved one step, and the next one two.
+    # The addresses are those of Clone Campaigns and Expanding Fronts; the base game has the same code.
+    period = 1000 / hz if hz else 1000 / 60
+    if slow_world(s.p.pid, round(period * 2.4 - 4)):
+        good, bad = 0, []
+        for k in (0x27, 0x25) * 2:
+            start = len(rows('shown.csv'))
+            key(k, True); time.sleep(1.2); key(k, False); time.sleep(.3)
+            r = rows('shown.csv')[max(0, start - 1):]
+            r = r[:1] + [b for a, b in zip(r, r[1:]) if a[1:] != b[1:]]   # the presenter also looks when there is nothing new
+            steps = [abs(b[1] - a[1]) for a, b in zip(r, r[1:])]
+            gaps = [b[0] - a[0] for a, b in zip(r, r[1:])]
+            moving = [i for i, d in enumerate(steps) if d]
+            if len(moving) < 20: bad.append('no movement'); continue
+            one = Counter(steps[i] for i in moving).most_common(1)[0][0]
+            for i in range(moving[0] + 5, moving[-1] - 5):
+                if 2.1 < gaps[i] / period < 2.8 and max(gaps[i - 1], gaps[i + 1]) < 1.3 * period:
+                    if (steps[i], steps[i + 1]) == (2 * one, one): good += 1
+                    else: bad.append((steps[i] / one, steps[i + 1] / one))
+        ok = good + len(bad) >= 12 and len(bad) <= (good + len(bad)) // 5
+        failed += not ok
+        print('%-5s %-16s %d of %d move on in time %s' % ('ok' if ok else 'FAIL', 'late pictures', good, good + len(bad), dict(Counter(bad).most_common(4)) if bad else ''))
+    elif exe != 'Battlegrounds.exe':
+        failed += 1
+        print('FAIL late pictures: the call is not where it was')
     if not s.alive():
         failed += 1
         print('FAIL the game crashed')

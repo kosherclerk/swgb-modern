@@ -59,7 +59,7 @@ py -3.15 tools/test/run.py all --version=steam     # the game tests as another v
 
 `all` covers:
 
-- smooth scrolling, zoom and smooth fog
+- smooth scrolling, also when the game is too slow for the screen, zoom and smooth fog
 - HD text in the Databank, the technology tree, the score display and the Objectives window
 - pixel-by-pixel comparison of all six renderers, and their CPU usage in the menus
 - handles, windows and memory after several battles, which must not grow. [Files that the game itself leaves open](GameEngine.md#what-the-game-leaves-open) are only shown.

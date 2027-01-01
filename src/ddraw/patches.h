@@ -12,6 +12,7 @@ void TrackScreen();    // at every screen copy: which kind of screen is shown (f
 bool ShownPart(RECT& part);   // the game draws only this part of the battlefield (zoom); false: all of it
 void BeforePicture(); // a whole picture is about to be copied to the screen
 void PictureCopied(); // ... and was, with the surfaces still locked
+void PictureShown(void (*show)());   // show() hands the finished picture to the presenter and waits until it was taken
 void TraceCamera();   // at every screen copy ([Debug] CameraTrace)
 void TraceShown();    // at every picture taken for the screen, with the surfaces locked
 } }

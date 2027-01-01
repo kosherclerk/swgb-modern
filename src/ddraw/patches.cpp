@@ -236,17 +236,94 @@ int PicturesSinceMove(int routine, double elapsed) {
     return n;
 }
 
+// Pictures that take longer. The engine scrolls first, then calculates the world, then draws
+// (CC 0x5EF5BB, 0x5EFAD7). In a large battle, that calculation often takes longer than the
+// screen shows a picture. The camera was then too far back for the moment in which the picture
+// came, and the next one made up for it with a double step. So the camera moves right before
+// drawing, by as many steps as the screen changes its picture until this one is there.
+//
+// When does the screen change? A game that is fast enough waits until the picture before is
+// shown (Presenter::FrameReady): the end of such a wait is a change, the others follow from it.
+struct LateScroll {
+    uintptr_t viewAt = 0;                 // offset of the map view in the game screen, 0: not patched
+    int(__thiscall* byEdge)(void*) = nullptr;
+    int(__thiscall* byKeys)(void*) = nullptr;
+    bool now = false;                     // the move right before drawing is being made
+    int steps = 0;                        // ... with so many steps
+    bool scrolling = false, moved = false;  // since the picture before; this picture shows a move
+    double asked = -1000;                 // when the last one was made or not needed
+    double slot = 0, at = 0;              // change of the screen with the last picture; with the last one that showed a move
+    double draw = 5;                      // from the move to the finished picture (ms, mean)
+} g_late;
+constexpr double kShow = 2;               // from the finished picture until the graphics card has it (ms, at most)
+
+double Milliseconds() {
+    static const double f = [] { LARGE_INTEGER n; QueryPerformanceFrequency(&n); return 1000.0 / n.QuadPart; }();
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    return t.QuadPart * f;
+}
+
 extern "C" float __cdecl SwgbmScrollDistance(float ratio, int intervalMs, int routine) {
     const double elapsed = (double)ratio * intervalMs, most = floor(70.0 / g_framePeriod);
     if (intervalMs <= 0) return 0;
     double frames;
     if (Presenter::Get().Hurried()) frames = std::min(most, (double)PicturesSinceMove(routine, elapsed));
+    else if (g_late.now) frames = std::min(most, (double)g_late.steps);
+    else if (Milliseconds() - g_late.asked < 250) return 0;       // right before drawing
     else frames = elapsed < g_framePeriod * 0.6 ? 0 : std::max(1.0, std::min(most, floor(elapsed / g_framePeriod + 0.5)));
     if (frames <= 0) return 0;                                    // once per frame: not moved, the time keeps counting
     const double px = 96.0 * g_scrollScale * g_framePeriod / intervalMs;
     const double step = std::max(1.0, floor(px / g_viewStep + 0.5)) * g_viewStep;
     g_scrollStart = (float)(step / 96.0);   // the first frame of a scroll moves the same
     return (float)(frames * step / 96.0);
+}
+
+extern "C" void __cdecl SwgbmLateScroll(uint8_t* screen) {
+    LateScroll& l = g_late;
+    uint8_t* view = At<uint8_t*>(screen, l.viewAt);
+    if (Presenter::Get().Hurried() || !view || At<void*>(At<uint8_t*>(view), 0x148) != (void*)l.byKeys) { l.scrolling = false; return; }
+    l.asked = Milliseconds();
+    const double change = l.slot + std::max(1.0, floor((l.asked + l.draw + kShow - l.slot) / g_framePeriod)) * g_framePeriod;
+    // A scroll that has just begun: the engine has made the first step already.
+    l.steps = l.scrolling ? std::max(1, (int)((change - l.at) / g_framePeriod + 0.5)) : 0;
+    l.now = true;
+    l.byEdge(view);
+    l.byKeys(view);
+    l.now = false;
+    l.scrolling = l.moved = At<int>(view, 0xD44) || At<int>(view, 0xD60);   // by the mouse, by the keys
+}
+
+// The game's picture was copied to the screen and taken by the presenter.
+void NoteShown(double finished, double taken) {
+    LateScroll& l = g_late;
+    if (l.moved) l.draw += (std::min(finished - l.asked, 30.0) - l.draw) / 16;
+    const double changes = floor((taken + kShow - l.slot) / g_framePeriod);
+    l.slot = taken - finished > kShow || changes > 100 ? taken : l.slot + std::max(0.0, changes) * g_framePeriod;
+    if (l.moved) l.at = l.slot;
+    l.moved = false;
+}
+
+bool ApplyLateScroll(uintptr_t mapView) {
+    // the end of the game screen's update: mov eax,[esi+view]; mov ecx,[eax+38h] (draw it again?);
+    // test ecx,ecx; je; mov ecx,[game]; call UpdateWindow
+    static const int16_t code[] = {0x8B, 0x86, -1, -1, 0, 0, 0x8B, 0x48, 0x38, 0x85, 0xC9, 0x74, 0x0B, 0x8B, 0x0D, -1, -1, -1, -1, 0xE8, -1, -1, -1, -1, 0x8B, 0x4C, 0x24};
+    // the map view, when the game has nothing else to do: push esi; mov esi,ecx; call by mouse;
+    // mov eax,[esi]; mov ecx,esi; call [eax+148h] (by keys)
+    static const int16_t idleIs[] = {0x56, 0x8B, 0xF1, 0xE8, -1, -1, -1, -1, 0x8B, 0x06, 0x8B, 0xCE, 0xFF, 0x90, 0x48, 0x01, 0, 0};
+    uint8_t* at = FindCode(code);
+    uint8_t* idle = At<uint8_t*>((void*)mapView, 0x58);
+    if (!at || FindCode(idleIs) != idle) return false;
+    g_late.viewAt = At<uint32_t>(at, 2);
+    g_late.byEdge = (int(__thiscall*)(void*))(idle + 8 + At<int32_t>(idle, 4));
+    g_late.byKeys = At<int(__thiscall*)(void*)>((void*)mapView, 0x148);
+    Cave c;
+    c.raw({0x56});                             // push esi: the game screen
+    c.call((uintptr_t)&SwgbmLateScroll);
+    c.raw({0x83, 0xC4, 0x04});                 // add esp,4
+    c.copy((uintptr_t)at, 6);
+    c.jmp((uintptr_t)at + 6);
+    return c.From((uintptr_t)at, 6);
 }
 
 // ftol replacement that rounds DOWN (the CRT's rounds toward zero). The map
@@ -385,7 +462,19 @@ struct ScrollKeys {
     KeyOf keyOf = nullptr;
     void** game = nullptr;                // the game object; its key table is at +12ACh
     BOOL(WINAPI** state)(PBYTE) = nullptr;
-    struct { bool held[2]; int first; } axis[2] = {{{}, -1}, {{}, -1}};
+    BOOL(WINAPI** treeState)(PBYTE) = nullptr;
+    struct Axis {
+        bool held[2] = {}; int first = -1;
+        // key[side]: up to two keys for left or up, and for right or down
+        void KeepNewest(PBYTE keys, const int (&key)[2][2]) {
+            const bool now[2] = {Down(keys, key[0]), Down(keys, key[1])};
+            if (!(now[0] && now[1])) first = -1;
+            else if (first < 0 && held[0] != held[1]) first = held[1];
+            held[0] = now[0]; held[1] = now[1];
+            if (first >= 0) for (int v : key[first]) keys[v] = 0;
+        }
+        static bool Down(const BYTE* keys, const int (&key)[2]) { return (key[0] && keys[key[0]] > 1) || (key[1] && keys[key[1]] > 1); }
+    } axis[2], tree;
 } g_scrollKeys;
 
 BOOL WINAPI ScrollKeyState(PBYTE keys) {
@@ -395,21 +484,31 @@ BOOL WINAPI ScrollKeyState(PBYTE keys) {
     if (!ok || !table) return ok;
     for (int a = 0; a < 2; a++) {
         int key[2][2];
-        bool held[2] = {};
         for (int side = 0; side < 2; side++)
             for (int set = 0; set < 2; set++) {
                 uint8_t mod[3];
                 const int v = k.keyOf(table, 2, set * 4 + a * 2 + side, &mod[0], &mod[1], &mod[2]);
                 key[side][set] = v > 0 && v < 256 ? v : 0;
-                held[side] |= key[side][set] && keys[key[side][set]] > 1;
             }
-        auto& before = k.axis[a];
-        if (!(held[0] && held[1])) before.first = -1;
-        else if (before.first < 0 && before.held[0] != before.held[1]) before.first = before.held[1];
-        before.held[0] = held[0]; before.held[1] = held[1];
-        if (before.first >= 0) for (int v : key[before.first]) keys[v] = 0;
+        k.axis[a].KeepNewest(keys, key);
     }
     return ok;
+}
+
+// The same in the technology tree (CC 0x464A86), which always scrolls with Left and Right.
+BOOL WINAPI TreeKeyState(PBYTE keys) {
+    const BOOL ok = (*g_scrollKeys.treeState)(keys);
+    if (ok) g_scrollKeys.tree.KeepNewest(keys, {{VK_LEFT, 0}, {VK_RIGHT, 0}});
+    return ok;
+}
+
+bool NewestTreeKey() {
+    // lea eax,[keys]; push eax; call GetKeyboardState; mov al,[keys+VK_LEFT]; mov [way],ebx (0); cmp al,1; jbe
+    static const int16_t code[] = {0x8D, 0x44, 0x24, 0x18, 0x50, 0xFF, 0x15, -1, -1, -1, -1, 0x8A, 0x44, 0x24, 0x3D, 0x89, 0x5C, 0x24, 0x10, 0x3C, 0x01, 0x76};
+    uint8_t* at = FindCode(code);
+    if (!at) return false;
+    g_scrollKeys.treeState = At<BOOL(WINAPI**)(PBYTE)>(at, 7);
+    return PatchJump((uintptr_t)at + 5, (void*)&TreeKeyState, 6, true);
 }
 
 bool NewestScrollKey(uintptr_t keyScroll) {
@@ -470,9 +569,10 @@ void ApplySmoothScroll(const ExeLayout& L) {
             how = "2 px (the fog checkerboard's period)";
         }
     }
-    const bool newest = NewestScrollKey(L.keyScroll);
-    LOG("smooth scroll: %d of 3 scroll routines patched, view steps %s, speed %d%%, the newest key wins: %s", ok, how, (int)(g_scrollScale * 100 + 0.5f), newest ? "ok" : "no");
-    Patched("smooth scrolling", ok == 3 && how != unchanged && newest);
+    const bool newest = NewestScrollKey(L.keyScroll) && NewestTreeKey();
+    const bool late = ok == 3 && ApplyLateScroll(L.mapView);
+    LOG("smooth scroll: %d of 3 scroll routines patched, view steps %s, speed %d%%, the newest key wins: %s, late pictures: %s", ok, how, (int)(g_scrollScale * 100 + 0.5f), newest ? "ok" : "no", late ? "ok" : "no");
+    Patched("smooth scrolling", ok == 3 && how != unchanged && newest && late);
 }
 
 // Palette fades. The engine changes the palette in a busy loop for 130 ms per
@@ -1129,6 +1229,12 @@ void ApplyExpandingFronts(const ExeLayout& L) {
 } // namespace
 
 namespace Patches {
+void PictureShown(void (*show)()) {
+    const double finished = Milliseconds();
+    show();
+    NoteShown(finished, Milliseconds());
+}
+
 // The presenter shows hz pictures per second. The view is redrawn for each of
 // them, or for every second, third... one, so that all are shown equally long:
 // [Fixes] GameFPS=60 gives 60 at 60, 120 and 240 Hz, 72 at 144 Hz; 165 gives

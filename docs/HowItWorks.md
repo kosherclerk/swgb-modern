@@ -75,7 +75,13 @@ The position is a multiple of 2 pixels, so that the fog's checkerboard still fit
 
 The mod also fixes the vertical jumps on slopes.
 
-If you hold two opposite arrow keys, the map follows the key you pressed last. In the original, [left and up always win](GameEngine.md#scrolling), so the map seemed to get stuck when you changed direction quickly. This also works with your own shortcuts for scrolling.
+**Pictures that take longer.** In a large battle, the game sometimes needs more time for a picture than the screen shows one. It [moves the camera before it calculates the battle](GameEngine.md#scrolling). So the late picture moved one step, and the next one two: the map jerked. The mod now moves the camera right before the picture is drawn. It works out how many times the screen will have changed its picture by then, and moves the map by as many steps.
+
+We measured this while scrolling in a saved battle with many units, in Expanding Fronts at 60 Hz. The step of a picture should fit the time since the picture before. The difference was 7.7 ms on average, and is now 4.2 ms. In 25% of the pictures it was more than 12 ms, now in 9%. The pictures don't come more often than before: only their position is right.
+
+In network games with short turns, this stays as it was, see below.
+
+If you hold two opposite arrow keys, the map follows the key you pressed last. In the original, [left and up always win](GameEngine.md#scrolling), so the map seemed to get stuck when you changed direction quickly. This also works with your own shortcuts for scrolling, and in the technology tree with Left and Right.
 
 In multiplayer games with short turns, the game [doesn't wait for the screen](Multiplayer.md#shorter-turns), so it runs several times for each picture. The mod then counts the pictures that really reach the screen and moves the map once for each of them.
 
