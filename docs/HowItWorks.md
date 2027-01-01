@@ -172,6 +172,8 @@ The result is still an ordinary 8-bit picture. That's why scrolling, zoom and al
 | always on | Measures the processor's speed for 5 seconds at the first start | Uses the speed that Windows reports |
 | always on | Fades the colors of a screen that is already empty | Skips the fade |
 
+Up to version 2.1.6, the last one was missing in Expanding Fronts. Leaving a battle now stops the game for 0.40 instead of 0.65 seconds there, and a battle starts about 0.7 seconds sooner.
+
 ## Large battles
 
 Setting: `LargeBattles`

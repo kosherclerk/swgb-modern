@@ -198,7 +198,7 @@ The engine has several places where it waits longer than it needs to:
 | First start on a PC | It measures the speed of the processor to choose the level of detail. | 5 s |
 | Clicking *Start Game* | It plays the music of your civilization and only then starts the battle. The screen stands still. | 6–9 s |
 | Returning to the menu | It tries every type of network connection to see which ones work. | 2–3 s |
-| Changing screens | It fades the colors in a loop and does nothing else in that time. Leaving a mission has four of these fades. | 130 ms each |
+| Changing screens | It fades the colors in a loop (`0x42DDA0`) and does nothing else in that time. Leaving a mission has four of these fades. Expanding Fronts doesn't change this. | 130 ms each |
 
 ### Switching to another program
 

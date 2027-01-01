@@ -6,7 +6,7 @@ import threading
 from gamelib import *
 
 exe, dlls = sys.argv[1] if len(sys.argv) > 1 else 'battlegrounds_x1.exe', sys.argv[2] if len(sys.argv) > 2 else None
-LIMIT = .8 if 'x2' in ' '.join(sys.argv) else .6
+LIMIT = .6
 bad = []
 
 
@@ -34,7 +34,9 @@ def step(s, name, do, to):
     time.sleep(.5); p.end = True; p.thread.join()
     ok = to in screens(s)[n:] and p.worst < LIMIT
     print('%s %s: %.2f s%s' % ('ok    ' if ok else 'WRONG ', name, p.worst, '' if to in screens(s)[n:] else ', got ' + ' > '.join(screens(s)[n:])))
-    if not ok: bad.append(name)
+    if not ok:
+        bad.append(name)
+        print('      ' + '\n      '.join(s.log().splitlines()[-14:]))      # what the mod saw meanwhile
 
 
 user.GetForegroundWindow.restype = C.c_void_p

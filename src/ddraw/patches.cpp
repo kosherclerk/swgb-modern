@@ -1210,7 +1210,7 @@ void ApplyExpandingFronts(const ExeLayout& L) {
         ApplyViewRounding(L);
         LOG("Expanding Fronts, exact camera: %s", Patched("exact camera", ExactCamera()) ? "ok" : "not recognised");
     }
-    WatchScreens(L);
+    ApplyScreens(L);                       // EF has not touched the fades (compared in memory, EF 1.5.5)
     ApplyMapView(L);
     ApplyAutoSave(L);
     ApplyShuffle(L);
