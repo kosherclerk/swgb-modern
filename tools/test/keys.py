@@ -39,11 +39,12 @@ class Noise:
         self.h = C.c_void_p(k32.OpenProcess(0x1F0FFF, False, pid))
         self.at = self.export()
         old = self.read(self.at, 6)
-        if old[:2] != b'\xff\x25': raise RuntimeError('GetKeyboardState starts with ' + old.hex())
+        # Windows: jmp [..]. Wine: mov edi,edi; push ebp; mov ebp,esp; pop ebp, and then it goes on behind them.
+        if old[:2] != b'\xff\x25' and old != b'\x8b\xff\x55\x8b\xec\x5d': raise RuntimeError('GetKeyboardState starts with ' + old.hex())
         m = k32.VirtualAllocEx(self.h, None, 4096, 0x3000, 0x40)
         # push [esp+4]; call original; pushad; mov ecx,256; mov edx,[esp+36]; or byte [edx+ecx-1],2; loop; popad; ret 4
         code = b'\xff\x74\x24\x04\xe8\x19\x00\x00\x00\x60\xb9\x00\x01\x00\x00\x8b\x54\x24\x24\x80\x4c\x0a\xff\x02\xe2\xf9\x61\xc2\x04\x00'
-        code += b'\x90' * (34 - len(code)) + old
+        code += b'\x90' * (34 - len(code)) + old + b'\xe9' + struct.pack('<i', self.at + 6 - (m + 34 + 6 + 5))
         self.write(m, code); self.write(self.at, b'\xe9' + struct.pack('<i', m - self.at - 5) + b'\x90')
 
     def read(self, a, n):
