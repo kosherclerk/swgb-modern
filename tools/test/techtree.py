@@ -75,8 +75,8 @@ with Session(exe=exe, dlls=sys.argv[3] if len(sys.argv) > 3 else None, Display__
     if H == 1080:
         def way():
             time.sleep(.1); out = set(); a = grab(x0, y0, w, h)
-            for _ in range(4):
-                b = grab(x0, y0, w, h)
+            for _ in range(6):                                  # the tree moves every 30 to 60 ms
+                time.sleep(.035); b = grab(x0, y0, w, h)
                 out.add('right' if offset(a, b) else 'left' if offset(b, a) else 'stands'); a = b
             return out - {'stands'} or {'stands'}
         keys = {'right': 0x27, 'left': 0x25}
